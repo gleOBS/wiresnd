@@ -733,7 +733,7 @@ namespace WireSnd.Tests
 
                 remote.Start();
                 Assert.True(WaitFor(() => local.GetRooms().Count == 2 && remote.GetRooms().Count == 2 && Room(remote, 1) != null, 4000));
-                Assert.True(Volatile.Read(ref listEvents) >= 1);
+                Assert.True(WaitFor(() => Volatile.Read(ref listEvents) >= 1, 3000));   // raised from the receiving thread, may trail the list
                 var other = Room(local, 2);
                 Assert.Equal("Кухня", other.Name);
                 Assert.False(other.IsSelf);
