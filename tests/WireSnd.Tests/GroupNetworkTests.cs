@@ -508,7 +508,7 @@ namespace WireSnd.Tests
                 t.A.SetVolume(420, true);
                 t.A.TrimMs = -15;
                 Assert.True(WaitFor(() => { var r = Room(t.B, 111); return r.VolumePermille == 420 && r.Muted && r.TrimMs == -15; }, 3000));
-                Assert.True(Volatile.Read(ref events) >= 1);
+                Assert.True(WaitFor(() => Volatile.Read(ref events) >= 1, 3000));   // raised from the receiving thread
                 Assert.Equal(111u, t.A.GetRooms().Single(r => r.IsSelf).RoomId);
 
                 // a third sink joins: both see it

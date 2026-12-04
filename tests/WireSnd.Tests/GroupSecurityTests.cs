@@ -260,7 +260,9 @@ namespace WireSnd.Tests
 
             // 100 packets a second: encrypt + tag on the source and check + decrypt on a sink must stay far below 1 % of a core
             double usPerPacket = sw.Elapsed.TotalMilliseconds * 1000 / N;
-            Assert.True(usPerPacket < 200, $"{usPerPacket:F1} µs per sealed+opened packet");
+            // shared CI runners are several times slower and noisy: there only a gross regression fails
+            double limitUs = Environment.GetEnvironmentVariable("CI") == "true" ? 2000 : 200;
+            Assert.True(usPerPacket < limitUs, $"{usPerPacket:F1} µs per sealed+opened packet");
             Assert.True(allocated / N <= 16, $"{allocated / N} bytes allocated per packet");   // none of our own; the framework's AES may keep a few
         }
 
