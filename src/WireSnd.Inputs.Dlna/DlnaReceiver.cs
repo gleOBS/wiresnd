@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -73,7 +74,7 @@ namespace WireSnd.Inputs.Dlna
             lock (life)
             {
                 if (disposed) throw new ObjectDisposedException(nameof(DlnaReceiver));
-                if (started) throw new InvalidOperationException("Уже запущен");
+                if (started) throw new InvalidOperationException(L.T("dlna.alreadyStarted"));
                 started = true;
             }
             try
@@ -93,7 +94,7 @@ namespace WireSnd.Inputs.Dlna
                 ssdp.Announce(true);
                 work.Post(() => ssdp?.Announce(true), 400);
                 work.Post(AliveTick, opt.AliveSeconds * 1000);
-                Raise("DLNA: «" + identity.FriendlyName + "» доступна, порт " + http.Port);
+                Raise(L.T("dlna.available", identity.FriendlyName, http.Port));
             }
             catch (Exception)
             {
@@ -184,7 +185,7 @@ namespace WireSnd.Inputs.Dlna
                 if (refusedLogged.Count > 200) refusedLogged.Clear();
                 refusedLogged[dev.Id] = now;
             }
-            Raise("DLNA: отказано устройству " + dev);
+            Raise(L.T("dlna.refusedDev", dev));
         }
 
         static HttpResponse Xml(string body) => HttpResponse.Make(200, "OK", "text/xml; charset=\"utf-8\"", body);
@@ -240,12 +241,12 @@ namespace WireSnd.Inputs.Dlna
             catch (UpnpException e)
             {
                 if (act.Name == "SetAVTransportURI" || act.Name == "Play" || act.Name == "Seek" || act.Name == "SetNextAVTransportURI")
-                    Raise("DLNA: " + act.Name + " отклонено: код " + e.Code + " «" + e.Message + "», контроллер " + dev);
+                    Raise(L.T("dlna.actRejected", act.Name, e.Code, e.Message, dev));
                 return Fault(e.Code, e.Message);
             }
             catch (Exception e)
             {
-                Raise("DLNA: ошибка действия " + act.Name + ": " + e.Message);
+                Raise(L.T("dlna.actErr", act.Name, e.Message));
                 return Fault(501, "Action Failed");
             }
         }
@@ -340,7 +341,7 @@ namespace WireSnd.Inputs.Dlna
             try { http?.Dispose(); } catch (Exception) { }
             try { hub?.Dispose(); } catch (Exception) { }
             try { work?.Dispose(); } catch (Exception) { }
-            if (bye) Raise("DLNA: остановлена");
+            if (bye) Raise(L.T("dlna.stopped"));
         }
     }
 }

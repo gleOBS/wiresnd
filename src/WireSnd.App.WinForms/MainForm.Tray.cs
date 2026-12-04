@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Drawing;
 using System.Windows.Forms;
 using WireSnd.App.WinForms.Ui;
@@ -20,7 +21,7 @@ namespace WireSnd.App.WinForms
         string trayText;
         readonly TrayIcons trayIcons = new TrayIcons();
         Icon trayShownIcon;
-        ToolStripMenuItem miSync;
+        ToolStripMenuItem miSync, miOpen, miRooms, miExit;
         TrayPanel trayPanel;
         RoomsList roomsTrayList;
         readonly Timer trayClickTimer = new Timer();   // a single click waits for the double-click time
@@ -32,16 +33,16 @@ namespace WireSnd.App.WinForms
             chkAutostart.Checked = Autostart.IsEnabled();
             chkCloseToTray.Checked = settings.CloseToTray;
 
-            var miOpen = new ToolStripMenuItem("Открыть", null, (s, e) => ShowFromTray());
+            miOpen = new ToolStripMenuItem("", null, (s, e) => ShowFromTray());
             miOpen.Font = new Font(miOpen.Font, FontStyle.Bold);
-            miSource = new ToolStripMenuItem("Транслировать звук этого ПК", null, (s, e) => chkSource.Checked = !chkSource.Checked) { Checked = chkSource.Checked };
-            miSink = new ToolStripMenuItem("Принимать и воспроизводить звук", null, (s, e) => chkSink.Checked = !chkSink.Checked) { Checked = chkSink.Checked };
-            var miRooms = new ToolStripMenuItem("Комнаты…", null, (s, e) => ShowTrayPanel());
-            miSync = new ToolStripMenuItem("Щелчки для проверки синхронности", null, (s, e) =>
+            miSource = new ToolStripMenuItem("", null, (s, e) => chkSource.Checked = !chkSource.Checked) { Checked = chkSource.Checked };
+            miSink = new ToolStripMenuItem("", null, (s, e) => chkSink.Checked = !chkSink.Checked) { Checked = chkSink.Checked };
+            miRooms = new ToolStripMenuItem("", null, (s, e) => ShowTrayPanel());
+            miSync = new ToolStripMenuItem("", null, (s, e) =>
             {
                 if (groupAdapter.Available) groupAdapter.SetSyncTest(!groupAdapter.SyncTest);
             });
-            var miExit = new ToolStripMenuItem("Выход", null, (s, e) => ExitApp());
+            miExit = new ToolStripMenuItem("", null, (s, e) => ExitApp());
             var menu = new ContextMenuStrip();
             menu.Items.AddRange(new ToolStripItem[] { miOpen, miRooms, new ToolStripSeparator(), miSource, miSink, miSync, new ToolStripSeparator(), miExit });
             menu.Opening += (s, e) =>
@@ -69,7 +70,7 @@ namespace WireSnd.App.WinForms
             {
                 if (loading) return;
                 if (Autostart.Set(chkAutostart.Checked)) return;
-                Log("Не удалось изменить автозапуск в реестре Windows.");
+                Log(L.T("app.autostartFail"));
                 loading = true;
                 chkAutostart.Checked = Autostart.IsEnabled();
                 loading = false;
@@ -149,9 +150,7 @@ namespace WireSnd.App.WinForms
             if (settings.TrayHintShown || tray == null) return;
             settings.TrayHintShown = true;
             settings.Save();
-            tray.ShowBalloonTip(5000, "WireSnd продолжает работать",
-                "Окно свёрнуто в область уведомлений. Двойной щелчок по значку — открыть, «Выход» в его меню — закрыть программу.",
-                ToolTipIcon.Info);
+            tray.ShowBalloonTip(5000, L.T("tray.balloonTitle"), L.T("tray.balloonText", L.T("tray.exit")), ToolTipIcon.Info);
         }
 
         void ExitApp()

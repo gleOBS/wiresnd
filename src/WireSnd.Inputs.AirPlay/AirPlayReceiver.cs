@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -85,7 +86,7 @@ namespace WireSnd.Inputs.AirPlay
         {
             lock (sync)
             {
-                if (started || disposed) throw new InvalidOperationException("AirPlay: приёмник нельзя запустить повторно");
+                if (started || disposed) throw new InvalidOperationException(L.T("air.noRestart"));
                 started = true;
             }
             try
@@ -102,7 +103,7 @@ namespace WireSnd.Inputs.AirPlay
                 gate.Changed += OnGateChanged;
                 acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "AirPlay accept" };
                 acceptThread.Start();
-                Say("AirPlay: запущен, порт RTSP " + rtspPort + ", имя «" + speakerName + "»");
+                Say(L.T("air.started", rtspPort, speakerName));
             }
             catch (Exception)
             {
@@ -129,7 +130,7 @@ namespace WireSnd.Inputs.AirPlay
                 }
                 catch (SocketException ex) { last = ex; try { l.Stop(); } catch (Exception) { } }
             }
-            throw new InvalidOperationException("AirPlay: нет свободного порта TCP " + opt.PortLow + "–" + opt.PortHigh, last);
+            throw new InvalidOperationException(L.T("air.noPort", opt.PortLow, opt.PortHigh), last);
         }
 
         /// <summary>The TXT strings of the _raop._tcp service, as shairport-sync advertises classic AirPlay (bonjour_strings.c).</summary>
@@ -226,7 +227,7 @@ namespace WireSnd.Inputs.AirPlay
             Conn[] all;
             lock (sync) all = conns.ToArray();
             foreach (var c in all)
-                if (c != keep && c.HasSession) { Say("AirPlay: сеанс " + c.Device + " вытеснен новым"); c.Abort(); }
+                if (c != keep && c.HasSession) { Say(L.T("air.displaced", c.Device)); c.Abort(); }
         }
 
         // ---- shutdown -------------------------------------------------------------------------------
@@ -240,7 +241,7 @@ namespace WireSnd.Inputs.AirPlay
                 disposed = true;
             }
             Teardown();
-            Say("AirPlay: остановлен");
+            Say(L.T("air.stopped"));
         }
 
         void Teardown()
@@ -301,7 +302,7 @@ namespace WireSnd.Inputs.AirPlay
             public void Recheck()
             {
                 if (aborted != 0 || dev == null) return;
-                if (!Allowed()) { o.Say("AirPlay: доступ отозван, соединение с " + dev + " закрыто"); Abort(); }
+                if (!Allowed()) { o.Say(L.T("air.revoked", dev)); Abort(); }
             }
 
             /// <summary>Closes the session, the UDP sockets and the TCP connection. Idempotent, any thread.</summary>
@@ -325,7 +326,7 @@ namespace WireSnd.Inputs.AirPlay
                     // before anything is answered: is this device allowed at all?
                     if (!Allowed())
                     {
-                        o.Say("AirPlay: отказано в соединении " + dev);
+                        o.Say(L.T("air.refusedConn", dev));
                         return;
                     }
                     sock.ReceiveTimeout = o.opt.IdleSecondsBeforeAnnounce * 1000;
@@ -388,7 +389,7 @@ namespace WireSnd.Inputs.AirPlay
                 if (aborted != 0) return false;
                 if (!Allowed())
                 {
-                    o.Say("AirPlay: отказано " + dev);
+                    o.Say(L.T("air.refused", dev));
                     return false;
                 }
 
@@ -429,7 +430,7 @@ namespace WireSnd.Inputs.AirPlay
                 }
                 catch (Exception ex)
                 {
-                    o.Say("AirPlay: ошибка запроса " + req.Method + ": " + ex.Message);
+                    o.Say(L.T("air.reqErr", req.Method, ex.Message));
                     resp = new RtspResponse { Code = 500 };
                     if (cseq != null) resp.Add("CSeq", Clip(cseq, 20));
                     closeAfter = true;
@@ -450,7 +451,7 @@ namespace WireSnd.Inputs.AirPlay
                 if (info.UnsupportedFormat || !info.FmtpAcceptable())
                 {
                     resp.Code = 415;
-                    o.Say("AirPlay: неподдерживаемый формат потока");
+                    o.Say(L.T("air.badFormat"));
                     return;
                 }
                 AlacDecoder dec = null;
@@ -458,7 +459,7 @@ namespace WireSnd.Inputs.AirPlay
                 {
                     if (info.Fmtp == null) { resp.Code = 400; return; }
                     try { dec = new AlacDecoder(info.Fmtp); }
-                    catch (ArgumentException) { resp.Code = 415; o.Say("AirPlay: неподдерживаемый формат потока"); return; }
+                    catch (ArgumentException) { resp.Code = 415; o.Say(L.T("air.badFormat")); return; }
                 }
                 else if (!info.IsL16) { resp.Code = 400; return; }
 
@@ -469,7 +470,7 @@ namespace WireSnd.Inputs.AirPlay
                     var enc = RaopCrypto.FromBase64Lenient(info.RsaAesKey);
                     iv = RaopCrypto.FromBase64Lenient(info.AesIv);
                     key = RaopCrypto.DecryptStreamKey(enc);
-                    if (key == null || key.Length != 16 || iv == null || iv.Length != 16) { resp.Code = 456; o.Say("AirPlay: не удалось расшифровать ключ потока"); return; }
+                    if (key == null || key.Length != 16 || iv == null || iv.Length != 16) { resp.Code = 456; o.Say(L.T("air.keyFail")); return; }
                 }
 
                 IInputSession ses;
@@ -478,7 +479,7 @@ namespace WireSnd.Inputs.AirPlay
                 if (ses == null)
                 {
                     resp.Code = 453;
-                    o.Say("AirPlay: приёмник звука отказал " + dev);
+                    o.Say(L.T("air.sinkRefused", dev));
                     return;
                 }
                 o.opt.Hook?.Invoke("announce-opened");
@@ -507,7 +508,7 @@ namespace WireSnd.Inputs.AirPlay
                 ses.SetVolume(DbToGain(volumeDb));
                 sock.ReceiveTimeout = o.opt.IdleSecondsPlaying * 1000;
                 o.EvictOthers(this);
-                o.Say("AirPlay: сеанс " + dev + (key != null ? " (шифрованный)" : ""));
+                o.Say(L.T("air.session", dev, key != null ? L.T("air.encrypted") : ""));
             }
 
             void Setup(RtspRequest req, RtspResponse resp)
@@ -536,14 +537,14 @@ namespace WireSnd.Inputs.AirPlay
                     MinLatency = info?.MinLatency ?? 0, MaxLatency = info?.MaxLatency ?? 0,
                     AirPlayVersion = airplayVersion,
                     Log = o.Say,
-                    Ended = why => { o.Say("AirPlay: " + why + ", отключаем " + dev); Abort(); },
+                    Ended = why => { o.Say(L.T("air.ended", why, dev)); Abort(); },
                 });
                 try { st.Open(); }
                 catch (Exception)
                 {
                     st.Dispose();
                     resp.Code = 500;
-                    o.Say("AirPlay: нет свободных UDP-портов");
+                    o.Say(L.T("air.noUdp"));
                     return;
                 }
                 o.opt.Hook?.Invoke("setup-opened");

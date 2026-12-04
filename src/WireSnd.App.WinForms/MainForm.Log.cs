@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -73,26 +74,25 @@ namespace WireSnd.App.WinForms
                     string product = k?.GetValue("ProductName") as string, build = k?.GetValue("CurrentBuild") as string,
                         ver = (k?.GetValue("DisplayVersion") ?? k?.GetValue("ReleaseId")) as string;
                     if (!string.IsNullOrEmpty(product))
-                        name = product + (ver != null ? " " + ver : "") + (build != null ? " (сборка " + build + ")" : "");
+                        name = product + (ver != null ? " " + ver : "") + (build != null ? L.T("log.build", build) : "");
                 }
             }
             catch (Exception) { }
-            return name + (Environment.Is64BitOperatingSystem ? ", 64 бита" : ", 32 бита") + ", процесс " + (Environment.Is64BitProcess ? "64" : "32") + " бита";
+            return L.T("log.os", name, Environment.Is64BitOperatingSystem ? 64 : 32, Environment.Is64BitProcess ? 64 : 32);
         }
 
         /// <summary>The start header of the log file.</summary>
         void WriteHeader()
         {
-            AppLog.Write("===== WireSnd " + AppVersion + ": запуск =====");
-            AppLog.Write("ПК: " + Environment.MachineName + "; Windows: " + WindowsName() + "; вид окна: " + (settings.LegacyUi ? "классический" : "современный"));
-            AppLog.Write("Роли: трансляция " + (settings.Source ? "вкл." : "выкл.") + ", приём " + (settings.Sink ? "вкл." : "выкл.")
-                + "; режим захвата: " + settings.CaptureMode);
+            AppLog.Write(L.T("log.start", AppVersion));
+            AppLog.Write(L.T("log.pc", Environment.MachineName, WindowsName(), L.T(settings.LegacyUi ? "log.viewClassic" : "log.viewModern")));
+            AppLog.Write(L.T("log.roles", L.T(settings.Source ? "log.on" : "log.off"), L.T(settings.Sink ? "log.on" : "log.off"), settings.CaptureMode));
             foreach (var o in settings.Outputs)
-                AppLog.Write("Выход «" + (o.Name.Length > 0 ? o.Name : Environment.MachineName) + "» (RoomId " + o.RoomId.ToString("X8") + "): "
-                    + (o.Enabled ? "вкл." : "выкл.") + ", устройство " + (o.DeviceId.Length > 0 ? o.DeviceId : "по умолчанию")
-                    + ", поправка " + o.TrimMs + " мс, громкость " + o.Volume + " %" + (o.Muted ? " (без звука)" : ""));
-            AppLog.Write("Устройство захвата: " + cmbCapture.SelectedItem);
-            AppLog.Write("Форматы устройств записываются при открытии устройства.");
+                AppLog.Write(L.T("log.output", o.Name.Length > 0 ? o.Name : Environment.MachineName, o.RoomId.ToString("X8"),
+                    L.T(o.Enabled ? "log.on" : "log.off"), o.DeviceId.Length > 0 ? o.DeviceId : L.T("log.default"),
+                    o.TrimMs, o.Volume, o.Muted ? L.T("log.mutedSuffix") : ""));
+            AppLog.Write(L.T("log.capDevice", cmbCapture.SelectedItem));
+            AppLog.Write(L.T("log.formatsNote"));
         }
 
         /// <summary>The formats once the devices are open; every minute the statistics (file only).</summary>
@@ -103,7 +103,7 @@ namespace WireSnd.App.WinForms
             if (cap != null && cap != fmtLoggedCapture && capFmt != null && !capFailing)
             {
                 fmtLoggedCapture = cap;
-                Log("Формат захвата: " + capFmt);
+                Log(L.T("log.capFmt", capFmt));
             }
             foreach (var r in outputs)
             {
@@ -111,7 +111,7 @@ namespace WireSnd.App.WinForms
                 if (rend != null && rend != r.FmtLogged && rend.FormatDescription != null && !r.Failing)
                 {
                     r.FmtLogged = rend;
-                    Log("Формат вывода " + Quoted(r) + ": " + rend.FormatDescription + ", буфер " + rend.BufferFrames + " кадров");
+                    Log(L.T("log.outFmt", Quoted(r), rend.FormatDescription, rend.BufferFrames));
                 }
             }
 
@@ -121,21 +121,19 @@ namespace WireSnd.App.WinForms
             if (src != null)
             {
                 var st = src.Snapshot();
-                AppLog.Write(string.Format(Ru, "Статистика, трансляция: приёмников {0}, общая задержка {1} мс, запрошено приёмниками {2} мс, глубина копий {3}, повторов {4}, тишина {5:0}%, {6:0} кбит/с",
-                    st.SinkCount, st.DelayMs, st.WantedBySinks, st.RedDepth, st.Retransmits, 100.0 * st.SilentFrames / Math.Max(1, st.FramesSent), sentKbps) + ", уровень " + st.LevelDb + " дБ");
+                AppLog.Write(L.T("log.statSource",
+                    st.SinkCount, st.DelayMs, st.WantedBySinks, st.RedDepth, st.Retransmits, 100.0 * st.SilentFrames / Math.Max(1, st.FramesSent), sentKbps, st.LevelDb));
             }
             foreach (var r in outputs)
             {
                 var snk = r.Sink;
                 if (snk == null) continue;
                 var st = snk.Snapshot();
-                AppLog.Write(string.Format(Ru, "Статистика, приём «{16}»: ошибка {0:+0.00;-0.00} мс, подстройка {1:+0;-0;0} ppm, буфер {2:0} мс, скачков {3}, потери {4:0.0}%, " +
-                    "восстановлено копиями {5} / повторами {6}, опоздало {7}, пропущено кадров {8}, задержка {9} мс, RTT {10:0.0} мс, расхождение часов {11:+0.0;-0.0;0.0} ppm, " +
-                    "часы: {12}, пакетов {13}, {14}, вывод {15}, поправка {17} (действует {18}) мс, уровень {19} дБ",
+                AppLog.Write(L.T("log.statSink",
                     st.ErrorMs, st.RatePpm, st.BufferedMs, st.Resyncs, st.LossPermille / 10.0, st.RedRecovered, st.RtxRecovered, st.Late,
                     st.ConcealedFrames, st.SourceDelayMs, st.RttMs, st.SkewPpm,
-                    st.ClockValid ? (st.ClockConverged ? "синхронны" : "грубо") : "нет", st.Packets,
-                    st.Playing ? "играет" : "ждёт", st.HasOutput ? "есть" : "нет", NameOf(r), snk.TrimMs, snk.EffectiveTrimMs, st.LevelDb));
+                    st.ClockValid ? L.T(st.ClockConverged ? "stat.clockSync" : "stat.clockRough") : L.T("stat.clockNone"), st.Packets,
+                    L.T(st.Playing ? "stat.playing" : "stat.waiting"), L.T(st.HasOutput ? "log.present" : "log.absent"), NameOf(r), snk.TrimMs, snk.EffectiveTrimMs, st.LevelDb));
             }
         }
 
@@ -146,7 +144,7 @@ namespace WireSnd.App.WinForms
                 Directory.CreateDirectory(AppLog.Folder);
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + AppLog.Folder + "\"") { UseShellExecute = true });
             }
-            catch (Exception ex) { Log("Не удалось открыть папку журналов: " + ex.Message); }
+            catch (Exception ex) { Log(L.T("log.openFail", ex.Message)); }
         }
 
         void CopyLog()
@@ -156,7 +154,7 @@ namespace WireSnd.App.WinForms
                 if (log.TextLength == 0) return;
                 Clipboard.SetText(log.Text);
             }
-            catch (Exception ex) { Log("Не удалось скопировать журнал: " + ex.Message); }
+            catch (Exception ex) { Log(L.T("log.copyFail", ex.Message)); }
         }
     }
 }

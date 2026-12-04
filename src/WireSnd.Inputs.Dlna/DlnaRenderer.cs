@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -399,8 +400,7 @@ namespace WireSnd.Inputs.Dlna
                 }
             }
             if (url != null)
-                Log("DLNA: SetAVTransportURI " + Shorten(url) + ", тип " + (didl.ProtocolInfo.Length > 0 ? didl.ProtocolInfo : "не указан")
-                    + ", контроллер " + Who(caller));
+                Log(L.T("dlna.setUri", Shorten(url), didl.ProtocolInfo.Length > 0 ? didl.ProtocolInfo : L.T("dlna.notSpecified"), Who(caller)));
         }
 
         /// <summary>scheme://host:port/path, no query (it may carry tokens), at most 80 characters.</summary>
@@ -483,7 +483,7 @@ namespace WireSnd.Inputs.Dlna
                     sess = sink.Open(InputService.Dlna, caller);
                     if (sess == null)
                     {
-                        Log("Приёмник отказал в сессии для " + caller);
+                        Log(L.T("dlna.sessRefused", caller));
                         throw new UpnpException(501, "Action Failed");
                     }
                 }
@@ -519,7 +519,7 @@ namespace WireSnd.Inputs.Dlna
                 if (!ok)
                 {
                     try { sess.Dispose(); } catch (Exception) { }
-                    if (denied) { Log("Доступ отозван у " + caller + " до начала воспроизведения"); throw new UpnpException(606, "Action not authorized"); }
+                    if (denied) { Log(L.T("dlna.revokedBefore", caller)); throw new UpnpException(606, "Action not authorized"); }
                     throw new UpnpException(701, "Transition not available");
                 }
             }
@@ -697,7 +697,7 @@ namespace WireSnd.Inputs.Dlna
             }
             if (o != null && !gate.IsAllowed(InputService.Dlna, o))
             {
-                Log("Доступ отозван у " + o + ": воспроизведение остановлено");
+                Log(L.T("dlna.revokedStop", o));
                 StopNow(false, o);
             }
         }
@@ -715,7 +715,7 @@ namespace WireSnd.Inputs.Dlna
         {
             string n = d.GetType().Name;
             if (n.StartsWith("Mf", StringComparison.Ordinal)) return "Media Foundation";
-            if (n.StartsWith("Pcm", StringComparison.Ordinal)) return "встроенный PCM/WAV";
+            if (n.StartsWith("Pcm", StringComparison.Ordinal)) return L.T("dlna.builtinPcm");
             return n;
         }
 
@@ -783,12 +783,12 @@ namespace WireSnd.Inputs.Dlna
                     }
                     catch (Exception e)
                     {
-                        if (!cancel) r.JobEnded(this, End.Error, "DLNA: не удалось открыть " + DlnaRenderer.Shorten(url) + " (" + (string.IsNullOrEmpty(mime) ? "тип не указан" : mime) + "): " + e.GetType().Name + ": " + Brief(e));
+                        if (!cancel) r.JobEnded(this, End.Error, L.T("dlna.openFail", DlnaRenderer.Shorten(url), string.IsNullOrEmpty(mime) ? L.T("dlna.typeNotSpecified") : mime, e.GetType().Name, Brief(e)));
                         return;
                     }
                     if (d == null)
                     {
-                        if (!cancel) r.JobEnded(this, End.Error, "DLNA: формат не поддержан: " + (string.IsNullOrEmpty(mime) ? "тип не указан, " + url.AbsolutePath : mime));
+                        if (!cancel) r.JobEnded(this, End.Error, L.T("dlna.fmtUnsupported", string.IsNullOrEmpty(mime) ? L.T("dlna.typeNotSpecifiedPath", url.AbsolutePath) : mime));
                         return;
                     }
                     lock (decLock)
@@ -798,7 +798,7 @@ namespace WireSnd.Inputs.Dlna
                     }
                     int rate = d.SampleRate;
                     r.JobOpened(this, d.DurationMs);
-                    r.Log("DLNA: играет, " + rate + " Гц, " + (d.DurationMs >= 0 ? Upnp.FormatTime(d.DurationMs) : "длительность неизвестна") + ", декодер " + DecoderName(d));
+                    r.Log(L.T("dlna.playing", rate, d.DurationMs >= 0 ? Upnp.FormatTime(d.DurationMs) : L.T("dlna.durationUnknown"), DecoderName(d)));
                     var buf = new float[4096 * 2];
                     long frames = 0;
                     bool begun = false;
@@ -809,13 +809,13 @@ namespace WireSnd.Inputs.Dlna
                         if (n <= 0) break;
                         if ((Stopwatch.GetTimestamp() - t0) * 1000 / Stopwatch.Frequency > policy.NoDataTimeoutMs)
                         {
-                            if (!cancel) r.JobEnded(this, End.Error, "DLNA: источник слишком долго не отдаёт данные");
+                            if (!cancel) r.JobEnded(this, End.Error, L.T("dlna.stall"));
                             return;
                         }
                         if (cancel) return;   // stopped while the decoder was reading: not a sample more goes to the sink
                         if (!sess.Write(buf, n, rate))
                         {
-                            if (!cancel) r.JobEnded(this, End.SessionClosed, "Сессия воспроизведения закрыта");
+                            if (!cancel) r.JobEnded(this, End.SessionClosed, L.T("dlna.sessClosed"));
                             return;
                         }
                         frames += n;
@@ -826,14 +826,14 @@ namespace WireSnd.Inputs.Dlna
                     long total = startMs + frames * 1000 / rate;
                     while (!cancel && Clock.Position < total)
                     {
-                        if (sess.Closed) { r.JobEnded(this, End.SessionClosed, "Сессия воспроизведения закрыта"); return; }
+                        if (sess.Closed) { r.JobEnded(this, End.SessionClosed, L.T("dlna.sessClosed")); return; }
                         Thread.Sleep(15);
                     }
                     if (!cancel) r.JobEnded(this, End.Eof, null);
                 }
                 catch (Exception e)
                 {
-                    if (!cancel) r.JobEnded(this, End.Error, "DLNA: ошибка воспроизведения: " + e.GetType().Name + ": " + Brief(e));
+                    if (!cancel) r.JobEnded(this, End.Error, L.T("dlna.playErr", e.GetType().Name, Brief(e)));
                 }
                 finally
                 {

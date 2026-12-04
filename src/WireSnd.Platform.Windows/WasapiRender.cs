@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using WireSnd.Core.Audio;
@@ -20,32 +21,32 @@ namespace WireSnd.Platform.Windows
         {
             switch ((uint)hr)
             {
-                case 0x88890001: return "клиент звука не инициализирован";
-                case 0x88890002: return "клиент звука уже инициализирован";
-                case 0x88890003: return "неверный тип устройства";
-                case 0x88890004: return "устройство отключено или перенастроено";
-                case 0x88890005: return "поток звука не остановлен";
-                case 0x88890006: return "запрошенный буфер слишком велик";
-                case 0x88890008: return "формат звука не поддерживается устройством";
-                case 0x88890009: return "неверный размер буфера";
-                case 0x8889000A: return "устройство занято другой программой (монопольный режим)";
-                case 0x8889000E: return "монопольный режим запрещён настройками Windows";
-                case 0x8889000F: return "не удалось создать конечную точку устройства";
-                case 0x88890010: return "служба Windows Audio не запущена";
-                case 0x88890011: return "режим события не поддерживается";
-                case 0x88890012: return "устройство работает только в монопольном режиме";
-                case 0x88890017: return "драйвер не успевает (перегрузка процессора)";
-                case 0x80070490: return "устройство не найдено";
-                case 0x80070005: return "доступ запрещён";
-                case 0x80070057: return "драйвер отверг параметры";
-                case 0x80070032: return "драйвер устройства не поддерживает запрос";
-                case 0x8007001F: return "сбой устройства";
-                case 0x80004001: return "драйвер не реализует функцию";
-                case 0x80004002: return "драйвер не поддерживает нужный интерфейс";
-                case 0x80004005: return "неопределённый сбой драйвера";
-                case 0x8007000E: return "не хватает памяти";
+                case 0x88890001: return L.T("wasapi.hr.88890001");
+                case 0x88890002: return L.T("wasapi.hr.88890002");
+                case 0x88890003: return L.T("wasapi.hr.88890003");
+                case 0x88890004: return L.T("wasapi.hr.88890004");
+                case 0x88890005: return L.T("wasapi.hr.88890005");
+                case 0x88890006: return L.T("wasapi.hr.88890006");
+                case 0x88890008: return L.T("wasapi.hr.88890008");
+                case 0x88890009: return L.T("wasapi.hr.88890009");
+                case 0x8889000A: return L.T("wasapi.hr.8889000a");
+                case 0x8889000E: return L.T("wasapi.hr.8889000e");
+                case 0x8889000F: return L.T("wasapi.hr.8889000f");
+                case 0x88890010: return L.T("wasapi.hr.88890010");
+                case 0x88890011: return L.T("wasapi.hr.88890011");
+                case 0x88890012: return L.T("wasapi.hr.88890012");
+                case 0x88890017: return L.T("wasapi.hr.88890017");
+                case 0x80070490: return L.T("wasapi.hr.80070490");
+                case 0x80070005: return L.T("wasapi.hr.80070005");
+                case 0x80070057: return L.T("wasapi.hr.80070057");
+                case 0x80070032: return L.T("wasapi.hr.80070032");
+                case 0x8007001F: return L.T("wasapi.hr.8007001f");
+                case 0x80004001: return L.T("wasapi.hr.80004001");
+                case 0x80004002: return L.T("wasapi.hr.80004002");
+                case 0x80004005: return L.T("wasapi.hr.80004005");
+                case 0x8007000E: return L.T("wasapi.hr.8007000e");
                 case 0x800706BA:
-                case 0x800706BE: return "служба Windows Audio недоступна";
+                case 0x800706BE: return L.T("wasapi.hr.800706be");
                 default: return null;
             }
         }
@@ -57,7 +58,7 @@ namespace WireSnd.Platform.Windows
             bool com = ex is System.Runtime.InteropServices.COMException || ex is InvalidCastException;
             int hr = com ? ex.HResult : 0;
             string reason = com ? Decode(hr) : null;
-            if (reason == null) reason = com ? ex.Message + " (причина не расшифрована)" : ex.Message;
+            if (reason == null) reason = com ? L.T("wasapi.unknownReason", ex.Message) : ex.Message;
             string text = stage + ": " + reason + (com ? " (0x" + ((uint)hr).ToString("X8") + ")" : "");
             return new AudioDeviceException(text, hr, ex);
         }
@@ -119,14 +120,14 @@ namespace WireSnd.Platform.Windows
             IAudioClock clock = null;
             IntPtr mmcss = IntPtr.Zero;
             var ev = new AutoResetEvent(false);
-            string stage = "поиск устройства";
+            string stage = L.T("wasapi.st.find");
             try
             {
                 en = CoreAudio.CreateEnumerator();
                 dev = WasapiDevices.Open(en, deviceId);
-                stage = "открытие устройства";
+                stage = L.T("wasapi.st.open");
                 client = Activate(dev);
-                stage = "инициализация";
+                stage = L.T("wasapi.st.init");
 
                 WaveFormatInfo devFmt;
                 bool direct;
@@ -147,14 +148,14 @@ namespace WireSnd.Platform.Windows
                     try
                     {
                         devFmt = WaveFormatInfo.Read(mix);
-                        if (!devFmt.IsFloat || devFmt.Bits != 32) throw new NotSupportedException("Формат вывода не поддерживается: " + devFmt);
+                        if (!devFmt.IsFloat || devFmt.Bits != 32) throw new NotSupportedException(L.T("wasapi.outFmtUnsupported", devFmt));
                         client.Initialize(0, CoreAudio.StreamFlagsEventCallback, BufferHns, 0, mix, IntPtr.Zero);
                     }
                     finally { Marshal.FreeCoTaskMem(mix); }
                     direct = devFmt.SampleRate == Rate48 && devFmt.Channels == 2;
                 }
                 finally { Marshal.FreeHGlobal(want); }
-                FormatDescription = devFmt + (direct ? "" : " (своё преобразование)");
+                FormatDescription = direct ? devFmt.ToString() : L.T("wasapi.ownConversion", devFmt);
 
                 client.SetEventHandle(ev.SafeWaitHandle.DangerousGetHandle());
                 int bufferFrames = (int)client.GetBufferSize();
@@ -177,9 +178,9 @@ namespace WireSnd.Platform.Windows
                 long written = bufferFrames;
 
                 mmcss = Mmcss.Join();
-                stage = "запуск";
+                stage = L.T("wasapi.st.start");
                 client.Start();
-                stage = "воспроизведение";
+                stage = L.T("wasapi.st.play");
                 while (!stop)
                 {
                     if (!ev.WaitOne(200)) continue;
@@ -224,7 +225,7 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "вывод", stage));
+                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "output", stage));
             }
             finally
             {

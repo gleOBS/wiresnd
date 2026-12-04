@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -63,7 +64,7 @@ namespace WireSnd.Inputs.Dlna
                 }
                 if (next == null) { wake.WaitOne(wait); continue; }
                 try { next.Run(); }
-                catch (Exception e) { log?.Invoke("Ошибка рабочего потока: " + e.Message); }
+                catch (Exception e) { log?.Invoke(L.T("dlna.workerErr", e.Message)); }
             }
         }
 
@@ -266,7 +267,7 @@ namespace WireSnd.Inputs.Dlna
             lock (sync)
             {
                 if (ok) s.Failures = 0;
-                else if (++s.Failures >= 3) { subs.Remove(s); log?.Invoke("Подписка снята: " + s.Device.Id + " не отвечает"); }
+                else if (++s.Failures >= 3) { subs.Remove(s); log?.Invoke(L.T("dlna.subDropped", s.Device.Id)); }
             }
         }
 

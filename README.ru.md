@@ -5,12 +5,12 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 449](https://img.shields.io/badge/tests-449-brightgreen)
+![Тесты: 502](https://img.shields.io/badge/tests-502-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)
 
-![Главное окно WireSnd, страница «Комнаты»](docs/ui/readme-rooms.png)
+![Главное окно WireSnd, страница «Комнаты»](docs/ui/readme-rooms-ru.png)
 
 ## Назначение
 
@@ -44,10 +44,13 @@ WireSnd берёт звук одного ПК с Windows и воспроизво
 
 **Удобство**
 - Один exe без установки. Мастер первого запуска, панель с громкостью комнат у значка в трее, автозапуск.
+- Интерфейс на английском, русском, украинском, испанском и немецком (по языку Windows, переключается в настройках).
 - Управление комнатами (громкость, «Без звука», поправка) с любого ПК связки.
 - Состояние простыми словами («синхронно», «подстраивается», «связь плохая»); подробная статистика — в журнале.
 
-![Страница «Приём»: несколько выходов на одном ПК](docs/ui/readme-outputs.png)
+![Страница «Приём»: несколько выходов на одном ПК](docs/ui/readme-outputs-ru.png)
+
+![Страница «Плееры»: приём с телефонов и правила доступа](docs/ui/readme-players-ru.png)
 
 ## Как это работает
 
@@ -116,7 +119,9 @@ Windows 7, масштаб экрана 150 %.
 Порты: UDP 47000–47002; для телефонов также UDP 5353, TCP 5000–5999, UDP 6000–6999 (AirPlay), UDP 1900, TCP 8200–8299 (DLNA).
 Правила брандмауэра ограничены локальной подсетью.
 
-![Мастер первого запуска](docs/ui/readme-wizard.png)
+![Мастер первого запуска](docs/ui/readme-wizard-ru.png)
+
+![Панель в трее](docs/ui/tray-panel-ru.png)
 
 ## Сборка и тесты
 

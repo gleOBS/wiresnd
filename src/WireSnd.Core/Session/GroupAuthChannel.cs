@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
 using WireSnd.Core.Clock;
@@ -92,10 +93,10 @@ namespace WireSnd.Core.Session
                 if (lastLog.Count >= 256) lastLog.Clear();
                 lastLog[addr] = now;
             }
-            string reason = !keyed ? "у отправителя задан ключ связки, у этого узла нет"
-                : why == AuthResult.Stale ? "расходятся часы ПК (более 2 минут) или повтор старого пакета"
-                : "неверный ключ связки";
-            log?.Invoke("отклонён " + addr + ": " + reason);
+            string reason = !keyed ? L.T("auth.noKeyHere")
+                : why == AuthResult.Stale ? L.T("auth.stale")
+                : L.T("auth.wrongKey");
+            log?.Invoke(L.T("auth.rejected", addr, reason));
         }
     }
 }

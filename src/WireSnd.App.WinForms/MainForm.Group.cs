@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Drawing;
 using System.Net;
 using System.Windows.Forms;
@@ -11,16 +12,15 @@ namespace WireSnd.App.WinForms
     sealed partial class MainForm
     {
         readonly TextBox txtGroupKey = new TextBox { Name = "txtGroupKey", Width = 240, MaxLength = 64, UseSystemPasswordChar = true };
-        readonly CheckBox chkShowGroupKey = new CheckBox { Name = "chkShowGroupKey", Text = "показать", AutoSize = true };
+        readonly CheckBox chkShowGroupKey = new CheckBox { Name = "chkShowGroupKey", AutoSize = true };
         readonly Label lblGroupKeyHint = new Label
         {
             Name = "lblGroupKeyHint", AutoSize = true, ForeColor = SystemColors.GrayText,
-            Text = "Одинаковый ключ на всех ПК. Без ключа любой ПК в сети может подключиться к трансляции и управлять комнатами; с ключом звук шифруется.",
         };
         readonly Label lblGroupKeyWeak = new Label { Name = "lblGroupKeyWeak", AutoSize = true, ForeColor = Color.FromArgb(140, 95, 0), Visible = false };
         readonly Label lblKeyState = new Label { Name = "lblKeyState", AutoSize = true, ForeColor = Color.Firebrick, Visible = false };
         readonly Label lblSourceInfo = new Label { Name = "lblSourceInfo", AutoSize = true, ForeColor = SystemColors.GrayText };
-        readonly Label lblSyncHint = new Label { Name = "lblSyncHint", AutoSize = true, ForeColor = SystemColors.GrayText, Text = GroupBlock.SyncHint + "." };
+        readonly Label lblSyncHint = new Label { Name = "lblSyncHint", AutoSize = true, ForeColor = SystemColors.GrayText };
         GroupBlock groupPage, groupFlyout;
         GroupSourceAdapter groupAdapter;
         GroupKeyStatus lastKeyLogged = GroupKeyStatus.Off;
@@ -31,7 +31,7 @@ namespace WireSnd.App.WinForms
             txtGroupKey.Text = settings.GroupKey;
             appliedGroupKey = settings.GroupKey.Trim();
             if (settings.GroupKeyUnreadable)
-                Log("Сохранённый ключ связки не удалось расшифровать (файл настроек создан другим пользователем или на другом ПК): ключ пуст, введите его заново.");
+                Log(L.T("grp.unreadable"));
             txtGroupKey.TextChanged += (s, e) => UpdateGroupKeyWeak();
             UpdateGroupKeyWeak();
             chkShowGroupKey.CheckedChanged += (s, e) => txtGroupKey.UseSystemPasswordChar = !chkShowGroupKey.Checked;
@@ -48,7 +48,7 @@ namespace WireSnd.App.WinForms
             string k = txtGroupKey.Text.Trim();
             bool weak = k.Length > 0 && WireSnd.Core.Protocol.GroupSecurity.IsWeak(k);
             lblGroupKeyWeak.Text = weak
-                ? "Короткий пароль — его легко подобрать, лучше от " + WireSnd.Core.Protocol.GroupSecurity.MinPassphraseLength + " символов. Он всё равно будет работать."
+                ? L.T("grp.weak", WireSnd.Core.Protocol.GroupSecurity.MinPassphraseLength)
                 : "";
             lblGroupKeyWeak.Visible = weak;
         }
@@ -64,18 +64,18 @@ namespace WireSnd.App.WinForms
             settings.Save();
             if (source != null) source.GroupKey = k;
             foreach (var r in outputs) if (r.Sink != null && !r.Sink.IsLocal) r.Sink.GroupKey = k;
-            Log(k.Length == 0 ? "Ключ связки снят." : "Ключ связки задан.");
+            Log(L.T(k.Length == 0 ? "grp.logCleared" : "grp.logSet"));
         }
 
         static string KeyStateText(GroupKeyStatus st)
         {
             switch (st)
             {
-                case GroupKeyStatus.Deriving: return "ключ готовится…";
-                case GroupKeyStatus.WrongKey: return "неверный ключ связки";
-                case GroupKeyStatus.KeyRequired: return "источник защищён ключом — введите ключ связки";
-                case GroupKeyStatus.SourceHasNoKey: return "на источнике ключ не задан";
-                case GroupKeyStatus.ClockSkew: return "часы этого ПК и источника расходятся больше чем на 2 минуты — проверьте дату, время и часовой пояс";
+                case GroupKeyStatus.Deriving: return L.T("key.deriving");
+                case GroupKeyStatus.WrongKey: return L.T("key.wrong");
+                case GroupKeyStatus.KeyRequired: return L.T("key.required");
+                case GroupKeyStatus.SourceHasNoKey: return L.T("key.sourceNone");
+                case GroupKeyStatus.ClockSkew: return L.T("key.skew");
                 default: return "";
             }
         }
@@ -84,11 +84,11 @@ namespace WireSnd.App.WinForms
         {
             switch (o)
             {
-                case SourceOrigin.Manual: return "вручную";
-                case SourceOrigin.Beacon: return "по маяку";
-                case SourceOrigin.Hint: return "по прежнему адресу";
-                case SourceOrigin.Probe: return "опросом сети";
-                case SourceOrigin.Group: return "по групповой рассылке";
+                case SourceOrigin.Manual: return L.T("origin.manual");
+                case SourceOrigin.Beacon: return L.T("origin.beacon");
+                case SourceOrigin.Hint: return L.T("origin.hint");
+                case SourceOrigin.Probe: return L.T("origin.probe");
+                case SourceOrigin.Group: return L.T("origin.group");
                 default: return "";
             }
         }
@@ -99,7 +99,7 @@ namespace WireSnd.App.WinForms
             string ip = ep.Address.ToString();
             if (settings.LastSourceIp != ip) { settings.LastSourceIp = ip; settings.Save(); }
             if (s == NetSink())   // one line per source, not one per output
-                Log("Источник " + ip + ": найден " + OriginText(origin));
+                Log(L.T("grp.foundLog", ip, OriginText(origin)));
         }
 
         /// <summary>Four times a second: the source info and the state of the key of the receiving side.</summary>
@@ -109,14 +109,14 @@ namespace WireSnd.App.WinForms
             string info = "", keyText = "";
             if (net != null)
             {
-                info = net.Source == null ? "Источник: не найден"
-                    : "Источник: " + net.Source.Address + (net.SourceFoundBy != SourceOrigin.None ? " (найден " + OriginText(net.SourceFoundBy) + ")" : "");
+                info = net.Source == null ? L.T("grp.srcNone")
+                    : L.T("grp.src", net.Source.Address, net.SourceFoundBy != SourceOrigin.None ? L.T("grp.srcFoundBy", OriginText(net.SourceFoundBy)) : "");
                 var st = net.GroupKeyState;
                 keyText = KeyStateText(st);
                 if (st != lastKeyLogged)
                 {
-                    if (keyText.Length > 0) Log("Ключ связки: " + keyText + ".");
-                    else if (KeyStateText(lastKeyLogged).Length > 0 && lastKeyLogged != GroupKeyStatus.Deriving) Log("Ключ связки: ошибка устранена.");
+                    if (keyText.Length > 0) Log(L.T("grp.keyStateLog", keyText));
+                    else if (KeyStateText(lastKeyLogged).Length > 0 && lastKeyLogged != GroupKeyStatus.Deriving) Log(L.T("grp.keyFixed"));
                     lastKeyLogged = st;
                 }
             }

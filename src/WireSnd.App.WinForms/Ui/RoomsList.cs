@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -86,6 +87,16 @@ namespace WireSnd.App.WinForms.Ui
             foreach (var r in rows) if (r.Eff.MaximumSize.Width != w) r.Eff.MaximumSize = new Size(w, 0);
         }
 
+        /// <summary>The language changed: the rows are made again (with the new texts) at the next update.</summary>
+        public void Retranslate()
+        {
+            SuspendLayout();
+            foreach (var r in rows) { Controls.Remove(r.Panel); r.Panel.Dispose(); }
+            rows.Clear();
+            empty.Text = "";
+            ResumeLayout(true);
+        }
+
         /// <summary>Re-reads the rooms (UI thread). Cheap: touches a control only when its value differs.</summary>
         public void UpdateRooms()
         {
@@ -110,9 +121,9 @@ namespace WireSnd.App.WinForms.Ui
 
         void Sync(Row r, RoomInfo info, long now)
         {
-            string name = info.Name.Length > 0 ? info.Name : "Комната " + info.RoomId.ToString("X8");
-            if (info.IsSelf || src.IsOwn(info.RoomId)) name += "  (этот ПК)";
-            else if (info.IsLocal) name += "  (ПК-источник)";
+            string name = info.Name.Length > 0 ? info.Name : L.T("room.default", info.RoomId.ToString("X8"));
+            if (info.IsSelf || src.IsOwn(info.RoomId)) name += L.T("room.thisPc");
+            else if (info.IsLocal) name += L.T("room.sourcePc");
             if (r.Name.Text != name) r.Name.Text = name;
 
             bool ctl = info.CanControl, trim = info.CanControl && info.CanTrim;
@@ -132,15 +143,15 @@ namespace WireSnd.App.WinForms.Ui
             r.Meter.SetLevelDb(info.LevelDb);
             int? eff = src.EffectiveTrim(info.RoomId);
             string effText = eff.HasValue && eff.Value != info.TrimMs
-                ? "действует " + eff.Value + " мс: ограничено общей задержкой" : "";
+                ? L.T("room.effective", eff.Value) : "";
             if (compact) effText = "";
             if (r.Eff.Text != effText) { r.Eff.Text = effText; r.Eff.Visible = effText.Length > 0; }
             string pct = r.Volume.Value + " %";
             if (r.Percent.Text != pct) r.Percent.Text = pct;
 
-            string text = !info.CanControl ? "старая версия"
-                : !info.CanTrim ? "поправка: старая версия"
-                : info.LossPermille > 0 ? "потери " + (info.LossPermille / 10.0).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")) + " %"
+            string text = !info.CanControl ? L.T("room.oldVersion")
+                : !info.CanTrim ? L.T("room.oldTrim")
+                : info.LossPermille > 0 ? L.T("room.loss", (info.LossPermille / 10.0).ToString("0.0", L.Culture))
                 : "";
             if (r.Info.Text != text) r.Info.Text = text;
         }
@@ -169,7 +180,7 @@ namespace WireSnd.App.WinForms.Ui
                         SmallChange = 2, LargeChange = 10, Margin = Padding.Empty, Anchor = AnchorStyles.Left | AnchorStyles.Right,
                     },
                     Percent = new Label { Name = "lblRoomPercent_" + id, AutoSize = true, MinimumSize = new Size(Dp(46), 0), Anchor = AnchorStyles.Left, Margin = new Padding(Dp(6), 0, 0, 0) },
-                    Mute = new CheckBox { Name = "chkRoomMute_" + id, Text = "Без звука", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(Dp(6), 0, 0, 0) },
+                    Mute = new CheckBox { Name = "chkRoomMute_" + id, Text = L.T("common.mute"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(Dp(6), 0, 0, 0) },
                     Info = new Label { Name = "lblRoomInfo_" + id, AutoSize = true, ForeColor = SystemColors.GrayText, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 0, Dp(4)) },
                     Meter = new LevelMeter { Name = "meterRoom_" + id, Width = Dp(100), Height = Dp(10), Anchor = AnchorStyles.Left, Margin = new Padding(Dp(16), 0, 0, 0), Modern = modern },
                     Eff = new Label { Name = "lblRoomEff_" + id, AutoSize = true, Visible = false, ForeColor = SystemColors.GrayText, Anchor = AnchorStyles.Left, Margin = new Padding(0, Dp(2), 0, 0) },
@@ -179,7 +190,7 @@ namespace WireSnd.App.WinForms.Ui
                 p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
                 p.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 p.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-                var trimLbl = new Label { Text = "Поправка комнаты, мс", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+                var trimLbl = new Label { Text = L.T("room.trimLabel"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
                 var trimRow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, Dp(4), 0, 0), Anchor = AnchorStyles.Left };
                 trimRow.Controls.Add(trimLbl);
                 trimRow.Controls.Add(r.Trim);

@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Windows.Forms;
 using WireSnd.Core.Session;
@@ -32,17 +33,10 @@ namespace WireSnd.App.WinForms
         /// <summary>One line for the bottom of the window ("     " between the parts).</summary>
         string statusBarText = "";
         /// <summary>The same in a form for the tray panel (" · " between the parts) and the tooltip of the icon.</summary>
-        string panelStateText = "Остановлено", trayTipText = "WireSnd";
+        string panelStateText = "", trayTipText = "WireSnd";
         TrayState trayState = TrayState.Normal;
 
-        static string Plural(int n, string one, string few, string many)
-        {
-            int a = Math.Abs(n) % 100, b = a % 10;
-            if (a > 10 && a < 20) return many;
-            return b == 1 ? one : b >= 2 && b <= 4 ? few : many;
-        }
-
-        static string RoomsText(int n) => n + " " + Plural(n, "комнату", "комнаты", "комнат");
+        static string RoomsText(int n) => L.Plural("plural.rooms", n);
 
         SinkPhase PhaseOf(OutputRow r, long now)
         {
@@ -86,15 +80,15 @@ namespace WireSnd.App.WinForms
                 int rooms = roomsAdapter != null ? roomsAdapter.GetRooms().Count : source.SinkCount;
                 if (now - lastLoudMs > SilentAfterMs)
                 {
-                    bar.Add("Нет звука для трансляции");
-                    tip.Add("нет звука для трансляции");
+                    bar.Add(L.T("st.nosound"));
+                    tip.Add(L.T("tip.nosound"));
                     problem = true;
                 }
-                else if (rooms == 0) { bar.Add("Ждёт приёмники"); tip.Add("ждёт приёмники"); }
+                else if (rooms == 0) { bar.Add(L.T("st.waitSinks")); tip.Add(L.T("tip.waitSinks")); }
                 else
                 {
-                    bar.Add("Транслирует в " + RoomsText(rooms));
-                    tip.Add("транслирует в " + RoomsText(rooms));
+                    bar.Add(L.T("st.sendTo", RoomsText(rooms)));
+                    tip.Add(L.T("tip.sendTo", RoomsText(rooms)));
                     playing = true;
                 }
             }
@@ -115,32 +109,32 @@ namespace WireSnd.App.WinForms
             if (worst != null)
             {
                 string who = net != null && net.Source != null
-                    ? "Приём от " + (string.IsNullOrEmpty(net.SourceName) ? net.Source.Address.ToString() : net.SourceName) : "Приём";
+                    ? L.T("st.recvFrom", string.IsNullOrEmpty(net.SourceName) ? net.Source.Address.ToString() : net.SourceName) : L.T("st.recv");
                 string key = net != null ? KeyStateText(net.GroupKeyState) : "";
                 switch (worst.Value)
                 {
-                    case SinkPhase.Direct: bar.Add("Играет звук этого ПК"); tip.Add("играет звук этого ПК"); playing = true; break;
-                    case SinkPhase.Synced: bar.Add(who + " · синхронно"); tip.Add("приём синхронно"); playing = true; break;
-                    case SinkPhase.Adjusting: bar.Add(who + " · подстраивается"); tip.Add("приём подстраивается"); playing = true; break;
-                    case SinkPhase.Bad: bar.Add(who + " · связь плохая — звук может прерываться"); tip.Add("связь плохая"); problem = true; break;
-                    case SinkPhase.WaitSource: bar.Add("Ждёт источник"); tip.Add("ждёт источник"); break;
-                    case SinkPhase.NoDevice: bar.Add("Нет звукового устройства"); tip.Add("нет звукового устройства"); problem = true; break;
-                    default: bar.Add(who + " · ждёт звук"); tip.Add("приём ждёт звук"); break;
+                    case SinkPhase.Direct: bar.Add(L.T("st.direct")); tip.Add(L.T("tip.direct")); playing = true; break;
+                    case SinkPhase.Synced: bar.Add(L.T("st.synced", who)); tip.Add(L.T("tip.synced")); playing = true; break;
+                    case SinkPhase.Adjusting: bar.Add(L.T("st.adjusting", who)); tip.Add(L.T("tip.adjusting")); playing = true; break;
+                    case SinkPhase.Bad: bar.Add(L.T("st.bad", who)); tip.Add(L.T("tip.bad")); problem = true; break;
+                    case SinkPhase.WaitSource: bar.Add(L.T("st.waitSource")); tip.Add(L.T("tip.waitSource")); break;
+                    case SinkPhase.NoDevice: bar.Add(L.T("st.noDevice")); tip.Add(L.T("tip.noDevice")); problem = true; break;
+                    default: bar.Add(L.T("st.waitSound", who)); tip.Add(L.T("tip.waitSound")); break;
                 }
                 if (key.Length > 0) bar[bar.Count - 1] += " · " + key;
             }
 
             if (bar.Count == 0)
             {
-                statusBarText = chkSource.Checked || chkSink.Checked ? "Запуск…" : "Остановлено. Включите трансляцию или приём.";
-                panelStateText = chkSource.Checked || chkSink.Checked ? "Запуск…" : "Остановлено";
-                trayTipText = "WireSnd: остановлено";
+                statusBarText = chkSource.Checked || chkSink.Checked ? L.T("st.starting") : L.T("st.stoppedBar");
+                panelStateText = chkSource.Checked || chkSink.Checked ? L.T("st.starting") : L.T("st.stopped");
+                trayTipText = L.T("tip.stopped");
             }
             else
             {
                 statusBarText = string.Join("     ", bar);
                 panelStateText = string.Join(" · ", bar);
-                string t = "WireSnd: " + string.Join(", ", tip);
+                string t = L.T("tip.prefix", string.Join(", ", tip));
                 trayTipText = t.Length > 63 ? t.Substring(0, 62) + "…" : t;
             }
             trayState = problem ? TrayState.Problem : playing ? TrayState.Playing : TrayState.Normal;

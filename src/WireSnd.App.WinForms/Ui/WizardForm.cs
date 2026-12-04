@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -51,9 +52,9 @@ namespace WireSnd.App.WinForms.Ui
 
         readonly Label lblTitle = new Label { Name = "lblWizTitle", AutoSize = true, Tag = "title" };
         readonly Panel host = new Panel { Name = "panelWizHost", Dock = DockStyle.Fill, Margin = Padding.Empty };
-        readonly Button btnBack = new Button { Name = "btnWizBack", Text = "Назад", AutoSize = true };
-        readonly Button btnNext = new Button { Name = "btnWizNext", Text = "Далее", AutoSize = true };
-        readonly Button btnSkip = new Button { Name = "btnWizSkip", Text = "Пропустить", AutoSize = true };
+        readonly Button btnBack = new Button { Name = "btnWizBack", Text = L.T("wiz.back"), AutoSize = true };
+        readonly Button btnNext = new Button { Name = "btnWizNext", Text = L.T("wiz.next"), AutoSize = true };
+        readonly Button btnSkip = new Button { Name = "btnWizSkip", Text = L.T("wiz.skip"), AutoSize = true };
         readonly Dictionary<Step, Control> pages = new Dictionary<Step, Control>();
         readonly List<Label> wraps = new List<Label>();
         readonly List<Step> sequence = new List<Step>();
@@ -75,7 +76,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             opt = options;
             Name = "wizard";
-            Text = "WireSnd — мастер настройки";
+            Text = L.T("wiz.title");
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
@@ -160,31 +161,31 @@ namespace WireSnd.App.WinForms.Ui
         void BuildRolePage()
         {
             var p = NewPage(Step.Role);
-            rbSource = Option(p, "rbWizSource", "Раздаёт звук в другие комнаты (это главный ПК)", "Звук этого компьютера будут слышать в других комнатах.");
-            rbSink = Option(p, "rbWizSink", "Играет звук из другого ПК", "Этот компьютер станет колонкой в комнате: звук придёт с главного ПК.");
-            rbBoth = Option(p, "rbWizBoth", "И то, и другое", "Звук играет и здесь, и в других комнатах одновременно.");
+            rbSource = Option(p, "rbWizSource", L.T("wiz.role.source"), L.T("wiz.role.sourceSub"));
+            rbSink = Option(p, "rbWizSink", L.T("wiz.role.sink"), L.T("wiz.role.sinkSub"));
+            rbBoth = Option(p, "rbWizBoth", L.T("wiz.role.both"), L.T("wiz.role.bothSub"));
             foreach (var rb in new[] { rbSource, rbSink, rbBoth }) rb.CheckedChanged += (s, e) => UpdateButtons();
         }
 
         void BuildCapturePage()
         {
             var p = NewPage(Step.Capture);
-            rbModeDevice = new RadioButton { Name = "rbWizModeDevice", Text = "Звук устройства Windows (обычный режим)", AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            rbModeDevice = new RadioButton { Name = "rbWizModeDevice", Text = L.T("wiz.modeDevice"), AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
             p.Controls.Add(rbModeDevice);
             cmbCapture = new ComboBox { Name = "cmbWizCapture", DropDownStyle = ComboBoxStyle.DropDownList, Width = 380, Margin = new Padding(26, 4, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
-            cmbCapture.Items.Add(new DeviceItem { Id = "", Text = "Устройство Windows по умолчанию" });
+            cmbCapture.Items.Add(new DeviceItem { Id = "", Text = L.T("dev.default") });
             foreach (var d in opt.Devices) cmbCapture.Items.Add(new DeviceItem { Id = d.Id, Text = d.ToString() });
             cmbCapture.SelectedIndex = 0;
             p.Controls.Add(cmbCapture);
-            p.Controls.Add(Text_("Тот выход, в который играют ваши программы.", new Padding(26, 2, 0, 0), true));
+            p.Controls.Add(Text_(L.T("wiz.captureNote"), new Padding(26, 2, 0, 0), true));
 
             rbModeProcess = new RadioButton
             {
-                Name = "rbWizModeProcess", Text = "Весь звук ПК, кроме WireSnd", AutoSize = true, Margin = new Padding(0, 16, 0, 0),
+                Name = "rbWizModeProcess", Text = L.T("wiz.modeProcess"), AutoSize = true, Margin = new Padding(0, 16, 0, 0),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left, Enabled = opt.ProcessModeSupported,
             };
             p.Controls.Add(rbModeProcess);
-            p.Controls.Add(Text_(opt.ProcessModeSupported ? opt.ProcessModeHint : "Недоступно: нужна Windows 10 версии 2004 или новее.", new Padding(26, 2, 0, 0), true, "lblWizProcessHint"));
+            p.Controls.Add(Text_(opt.ProcessModeSupported ? opt.ProcessModeHint : L.T("wiz.processUnavail"), new Padding(26, 2, 0, 0), true, "lblWizProcessHint"));
             rbModeDevice.CheckedChanged += (s, e) => cmbCapture.Enabled = rbModeDevice.Checked;
         }
 
@@ -192,7 +193,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             var p = NewPage(Step.Outputs);
             p.RowCount = 5;
-            p.Controls.Add(Text_("Отметьте устройства, на которых должен играть звук. Можно несколько — каждое станет отдельным выходом.", new Padding(0, 0, 0, 6)));
+            p.Controls.Add(Text_(L.T("wiz.outputsPrompt"), new Padding(0, 0, 0, 6)));
             clbOutputs = new CheckedListBox { Name = "clbWizOutputs", CheckOnClick = true, IntegralHeight = false, Dock = DockStyle.None, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Height = 130, Margin = new Padding(0, 0, 0, 4) };
             clbOutputs.ItemCheck += OutputItemCheck;
             p.Controls.Add(clbOutputs);
@@ -200,27 +201,27 @@ namespace WireSnd.App.WinForms.Ui
             lblLoop.ForeColor = Color.Firebrick;
             p.Controls.Add(lblLoop);
             var row = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Margin = new Padding(0, 6, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
-            row.Controls.Add(new Label { Text = "Название комнаты", AutoSize = true, Margin = new Padding(0, 6, 8, 0), Anchor = AnchorStyles.Left }, 0, 0);
+            row.Controls.Add(new Label { Text = L.T("wiz.roomName"), AutoSize = true, Margin = new Padding(0, 6, 8, 0), Anchor = AnchorStyles.Left }, 0, 0);
             txtRoom = new TextBox { Name = "txtWizRoom", MaxLength = 32, Width = 220, Text = opt.MachineName, Margin = Padding.Empty };
             row.Controls.Add(txtRoom, 1, 0);
             p.Controls.Add(row);
-            lblRoomNote = Text_("Если выходов несколько, их названия берутся из имён устройств.", new Padding(0, 4, 0, 0), true, "lblWizRoomNote");
+            lblRoomNote = Text_(L.T("wiz.roomNote"), new Padding(0, 4, 0, 0), true, "lblWizRoomNote");
             p.Controls.Add(lblRoomNote);
         }
 
         void BuildKeyPage()
         {
             var p = NewPage(Step.Key);
-            p.Controls.Add(Text_("Придумайте пароль и введите его же на всех ПК. Можно пропустить.", new Padding(0, 0, 0, 8)));
+            p.Controls.Add(Text_(L.T("wiz.keyPrompt"), new Padding(0, 0, 0, 8)));
             txtKey = new TextBox { Name = "txtWizKey", Width = 300, MaxLength = 64, UseSystemPasswordChar = true, Margin = Padding.Empty, Anchor = AnchorStyles.Top | AnchorStyles.Left };
             p.Controls.Add(txtKey);
-            chkShowKey = new CheckBox { Name = "chkWizShowKey", Text = "показать", AutoSize = true, Margin = new Padding(0, 6, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            chkShowKey = new CheckBox { Name = "chkWizShowKey", Text = L.T("common.show"), AutoSize = true, Margin = new Padding(0, 6, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
             chkShowKey.CheckedChanged += (s, e) => txtKey.UseSystemPasswordChar = !chkShowKey.Checked;
             p.Controls.Add(chkShowKey);
             lblKeyWeak = Text_("", new Padding(0, 8, 0, 0), false, "lblWizKeyWeak");
             lblKeyWeak.ForeColor = Color.FromArgb(140, 95, 0);
             p.Controls.Add(lblKeyWeak);
-            p.Controls.Add(Text_("С паролем звук шифруется, и чужие ПК в сети не смогут подключиться к трансляции.", new Padding(0, 10, 0, 0), true));
+            p.Controls.Add(Text_(L.T("wiz.keyNote"), new Padding(0, 10, 0, 0), true));
             txtKey.TextChanged += (s, e) => UpdateKeyHint();
         }
 
@@ -231,7 +232,7 @@ namespace WireSnd.App.WinForms.Ui
             p.Controls.Add(lblSummary);
             lblReminder = Text_("", new Padding(0, 0, 0, 10), true, "lblWizReminder");
             p.Controls.Add(lblReminder);
-            chkAutostart = new CheckBox { Name = "chkWizAutostart", Text = "Запускать вместе с Windows", AutoSize = true, Checked = opt.Autostart, Margin = new Padding(0, 8, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            chkAutostart = new CheckBox { Name = "chkWizAutostart", Text = L.T("app.autostart"), AutoSize = true, Checked = opt.Autostart, Margin = new Padding(0, 8, 0, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
             p.Controls.Add(chkAutostart);
         }
 
@@ -257,12 +258,12 @@ namespace WireSnd.App.WinForms.Ui
             {
                 clbOutputs.Items.Clear();
                 string loop = LoopDevice;
-                var all = new List<DeviceItem> { new DeviceItem { Id = "", Text = "Устройство Windows по умолчанию" } };
+                var all = new List<DeviceItem> { new DeviceItem { Id = "", Text = L.T("dev.default") } };
                 foreach (var d in opt.Devices) all.Add(new DeviceItem { Id = d.Id, Text = d.ToString() });
                 foreach (var it in all)
                 {
                     bool busy = loop != null && Resolve(it.Id) == loop;
-                    if (busy) { it.Text += " — занято захватом"; checkedIds.Remove(it.Id); }
+                    if (busy) { it.Text = L.T("wiz.busy", it.Text); checkedIds.Remove(it.Id); }
                     clbOutputs.Items.Add(it, checkedIds.Contains(it.Id));
                 }
             }
@@ -291,14 +292,14 @@ namespace WireSnd.App.WinForms.Ui
                 if (loop != null && Resolve(it.Id) == loop)
                 {
                     e.NewValue = CheckState.Unchecked;
-                    lblLoop.Text = "Это устройство снимает звук для трансляции. Если играть на нём же, звук попадёт обратно в трансляцию (эхо). Выберите другое устройство.";
+                    lblLoop.Text = L.T("wiz.loopWarn");
                     return;
                 }
                 foreach (string other in checkedIds)
                     if (other != it.Id && Resolve(other) == Resolve(it.Id))
                     {
                         e.NewValue = CheckState.Unchecked;
-                        lblLoop.Text = "Это устройство уже отмечено (как устройство по умолчанию).";
+                        lblLoop.Text = L.T("wiz.alreadyChecked");
                         return;
                     }
                 checkedIds.Add(it.Id);
@@ -313,7 +314,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             string k = txtKey.Text.Trim();
             lblKeyWeak.Text = k.Length > 0 && GroupSecurity.IsWeak(k)
-                ? "Короткий пароль — его легко подобрать, лучше от " + GroupSecurity.MinPassphraseLength + " символов. Он всё равно будет работать."
+                ? L.T("grp.weak", GroupSecurity.MinPassphraseLength)
                 : "";
         }
 
@@ -335,18 +336,18 @@ namespace WireSnd.App.WinForms.Ui
             foreach (var kv in pages) kv.Value.Visible = kv.Key == step;
             switch (step)
             {
-                case Step.Role: lblTitle.Text = "Что делает этот ПК?"; break;
-                case Step.Capture: lblTitle.Text = "Откуда брать звук?"; break;
+                case Step.Role: lblTitle.Text = L.T("wiz.t.role"); break;
+                case Step.Capture: lblTitle.Text = L.T("wiz.t.capture"); break;
                 case Step.Outputs:
-                    lblTitle.Text = "Куда выводить звук?";
+                    lblTitle.Text = L.T("wiz.t.outputs");
                     PreselectOutputs();
                     Rebuild();
                     txtRoom.Enabled = checkedIds.Count <= 1;
                     break;
-                case Step.Key: lblTitle.Text = "Ключ связки"; UpdateKeyHint(); break;
-                default: lblTitle.Text = "Готово"; FillSummary(); break;
+                case Step.Key: lblTitle.Text = L.T("wiz.t.key"); UpdateKeyHint(); break;
+                default: lblTitle.Text = L.T("wiz.done"); FillSummary(); break;
             }
-            btnNext.Text = step == Step.Done ? "Готово" : "Далее";
+            btnNext.Text = L.T(step == Step.Done ? "wiz.done" : "wiz.next");
             UpdateButtons();
             FitWraps();
             if (step == Step.Done) AcceptButton = btnNext; else AcceptButton = null;
@@ -370,7 +371,7 @@ namespace WireSnd.App.WinForms.Ui
         string OutputNames()
         {
             var names = new List<string>();
-            foreach (DeviceItem it in clbOutputs.Items) if (checkedIds.Contains(it.Id)) names.Add("«" + it.Text + "»");
+            foreach (DeviceItem it in clbOutputs.Items) if (checkedIds.Contains(it.Id)) names.Add(L.T("quote", it.Text));
             return string.Join(", ", names);
         }
 
@@ -378,16 +379,16 @@ namespace WireSnd.App.WinForms.Ui
         {
             var lines = new List<string>();
             if (WantSource)
-                lines.Add("Этот ПК раздаёт звук в другие комнаты: " + (rbModeProcess.Checked
-                    ? "весь звук ПК, кроме WireSnd."
-                    : "звук устройства «" + ((cmbCapture.SelectedItem as DeviceItem)?.Text ?? "") + "»."));
+                lines.Add(L.T("wiz.sumSource", rbModeProcess.Checked
+                    ? L.T("wiz.sumProcess")
+                    : L.T("wiz.sumDevice", (cmbCapture.SelectedItem as DeviceItem)?.Text ?? "")));
             if (WantSink)
-                lines.Add("Звук играет на: " + OutputNames() + (checkedIds.Count == 1 ? " (комната «" + RoomName() + "»)." : "."));
-            lines.Add(txtKey.Text.Trim().Length > 0 ? "Ключ связки задан." : "Ключ связки не задан.");
+                lines.Add(L.T("wiz.sumSink", OutputNames(), checkedIds.Count == 1 ? L.T("wiz.sumRoom", RoomName()) : "."));
+            lines.Add(L.T(txtKey.Text.Trim().Length > 0 ? "wiz.keySet" : "wiz.keyNone"));
             lblSummary.Text = string.Join("\r\n", lines);
             lblReminder.Text = WantSource
-                ? "На других ПК запустите WireSnd и выберите «Играет звук из другого ПК»."
-                : "На главном ПК включите «Раздаёт звук в другие комнаты». Этот ПК найдёт его сам.";
+                ? L.T("wiz.remindSource", L.T("wiz.role.sink"))
+                : L.T("wiz.remindSink", L.T("wiz.role.source"));
         }
 
         string RoomName()

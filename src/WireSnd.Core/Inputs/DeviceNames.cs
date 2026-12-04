@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Text;
 
 namespace WireSnd.Core.Inputs
@@ -45,7 +46,7 @@ namespace WireSnd.Core.Inputs
                         if (platform.Length == 0) platform = name == "ios" ? "iOS" : name.Substring(0, 1).ToUpperInvariant() + name.Substring(1);
                         continue;
                     case "windows-media-player": case "wmplayer": case "wmpnss": case "wmpnetworksharingservice": case "microsoft-windows-media-player":
-                        if (app.Length == 0) app = "Проигрыватель";
+                        if (app.Length == 0) app = L.T("dev.player");
                         continue;
                 }
                 if (app.Length == 0 && name.Length > 1 && !char.IsDigit(name[0])) app = name;

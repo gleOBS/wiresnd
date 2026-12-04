@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -298,9 +299,9 @@ namespace WireSnd.Core.Inputs
         {
             switch (p.Phase)
             {
-                case Phase.Connected: return "подключено";
-                case Phase.Blocked: return "заблокировано";
-                default: return p.Error != null ? "ошибка: " + p.Error : "ожидает";
+                case Phase.Connected: return L.T("bt.state.connected");
+                case Phase.Blocked: return L.T("bt.state.blocked");
+                default: return p.Error != null ? L.T("bt.state.error", p.Error) : L.T("bt.state.waiting");
             }
         }
 

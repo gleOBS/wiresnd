@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Drawing;
 using System.Globalization;
 using System.Net;
@@ -18,23 +19,21 @@ namespace WireSnd.App.WinForms
         sealed class DeviceChoice
         {
             public string Id;     // null = whatever Windows has as the default output
-            public string Text;
-            public override string ToString() => Text;
+            public string Text;   // null on the "default device" entry: its text follows the language
+            public override string ToString() => Id == null && Text == null ? L.T("dev.default") : Text;
         }
 
         sealed class BitrateChoice
         {
             public int Bitrate;
-            public string Text;
+            public string Text => L.T("bitrate." + Bitrate);
             public override string ToString() => Text;
         }
-
-        static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
         readonly CheckBox chkSource, chkSink;   // toggles, made in the constructor (NewToggle)
         readonly ComboBox cmbCapture = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 340 };
         readonly ComboBox cmbBitrate = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 340 };
-        readonly CheckBox chkDelayAuto = new CheckBox { Text = "Авто", AutoSize = true, Margin = new Padding(3, 5, 8, 3) };
+        readonly CheckBox chkDelayAuto = new CheckBox { AutoSize = true, Margin = new Padding(3, 5, 8, 3) };
         readonly NumericUpDown numDelay = new NumericUpDown { Minimum = DelayPolicy.MinDelayMs, Maximum = DelayPolicy.MaxDelayMs, Value = DelayPolicy.DefaultDelayMs, Increment = 10, Width = 70 };
         readonly Label lblDelayHint = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(8, 6, 3, 3) };
 
@@ -44,18 +43,26 @@ namespace WireSnd.App.WinForms
         readonly ComboBox cmbCaptureMode = new ComboBox { Name = "cmbCaptureMode", DropDownStyle = ComboBoxStyle.DropDownList, Width = 340 };
         readonly Label lblCaptureHint = new Label { Name = "lblCaptureHint", AutoSize = true, ForeColor = SystemColors.GrayText, Visible = false };
         readonly LevelMeter meterCapture = new LevelMeter { Name = "meterCapture", Width = 200, Height = 12 };
-        readonly Button btnCalibrate = new Button { Text = "Калибровка сети", AutoSize = true, Enabled = false };
+        readonly Button btnCalibrate = new Button { AutoSize = true, Enabled = false };
         readonly Label lblSinkDelay = new Label { AutoSize = true, Margin = new Padding(8, 8, 3, 3) };
 
         readonly Label lblHint = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, MaximumSize = new Size(600, 0), Margin = new Padding(6, 6, 6, 0) };
         readonly Label lblWarn = new Label { AutoSize = true, ForeColor = Color.Firebrick, MaximumSize = new Size(600, 0), Margin = new Padding(6, 6, 6, 0) };
         readonly Label lblStatus = new Label { Dock = DockStyle.Fill, Font = new Font("Consolas", 9f) };
         readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
-        readonly Button btnOpenLogs = new Button { Name = "btnOpenLogs", Text = "Открыть папку журналов", AutoSize = true };
-        readonly Button btnCopyLog = new Button { Name = "btnCopyLog", Text = "Скопировать журнал", AutoSize = true };
+        readonly Button btnOpenLogs = new Button { Name = "btnOpenLogs", AutoSize = true };
+        readonly Button btnCopyLog = new Button { Name = "btnCopyLog", AutoSize = true };
         readonly Timer timer = new Timer { Interval = 250 };
 
-        readonly Settings settings = Settings.Load();
+        readonly Settings settings = LoadSettings();
+
+        /// <summary>The settings, and the language they choose is in effect before any text is made.</summary>
+        static Settings LoadSettings()
+        {
+            var s = Settings.Load();
+            L.Use(s.Language);
+            return s;
+        }
         SourceNode source;
         bool loading, calibrating;
         string openedDefaultId, calibratedFor;   // calibratedFor: the source (address) the automatic calibration ran for
@@ -67,32 +74,31 @@ namespace WireSnd.App.WinForms
         public MainForm(bool manageFirewall, bool startHidden)
         {
             this.startHidden = startHidden;
-            Text = "WireSnd — синхронный звук по сети";
+            Text = L.T("app.title");
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(880, 600);   // design units: the first layout pass scales them to the DPI
             MinimumSize = new Size(720, 540);
-            chkSource = NewToggle("Транслировать звук этого ПК", "chkSource");
-            chkSink = NewToggle("Принимать и воспроизводить звук", "chkSink");
-            chkAutostart = NewToggle("Запускать вместе с Windows", "chkAutostart");
-            chkCloseToTray = NewToggle("Закрывать в трей", "chkCloseToTray");
-            chkLegacyUi = NewToggle("Классический вид (без оформления)", "chkLegacyUi");
+            chkSource = NewToggle("", "chkSource");
+            chkSink = NewToggle("", "chkSink");
+            chkAutostart = NewToggle("", "chkAutostart");
+            chkCloseToTray = NewToggle("", "chkCloseToTray");
+            chkLegacyUi = NewToggle("", "chkLegacyUi");
             InitNames();
 
             loading = true;
             cmbBitrate.Items.AddRange(new object[]
             {
-                new BitrateChoice { Bitrate = 96_000, Text = "Экономное — 96 кбит/с (слабый Wi-Fi)" },
-                new BitrateChoice { Bitrate = 128_000, Text = "Хорошее — 128 кбит/с" },
-                new BitrateChoice { Bitrate = 160_000, Text = "Высокое — 160 кбит/с" },
-                new BitrateChoice { Bitrate = 256_000, Text = "Максимальное — 256 кбит/с" },
+                new BitrateChoice { Bitrate = 96_000 },
+                new BitrateChoice { Bitrate = 128_000 },
+                new BitrateChoice { Bitrate = 160_000 },
+                new BitrateChoice { Bitrate = 256_000 },
             });
             cmbBitrate.SelectedIndex = 2;
             foreach (BitrateChoice b in cmbBitrate.Items) if (b.Bitrate == settings.Bitrate) cmbBitrate.SelectedItem = b;
-            cmbCaptureMode.Items.Add(new CaptureModeChoice { Mode = ModeDevice, Text = "Устройство вывода (обычный)" });
+            cmbCaptureMode.Items.Add(new CaptureModeChoice { Mode = ModeDevice });
             cmbCaptureMode.Items.Add(new CaptureModeChoice
             {
                 Mode = ModeProcess, Supported = WasapiProcessLoopbackCapture.IsSupported,
-                Text = "Весь звук ПК, кроме WireSnd — один выход, без петли" + (WasapiProcessLoopbackCapture.IsSupported ? "" : " (недоступно: нужна Windows 10 2004+)"),
             });
             cmbCaptureMode.SelectedIndex = settings.CaptureMode == ModeProcess && WasapiProcessLoopbackCapture.IsSupported ? 1 : 0;
             if (cmbCaptureMode.SelectedIndex == 0) settings.CaptureMode = ModeDevice;
@@ -109,8 +115,10 @@ namespace WireSnd.App.WinForms
             InitTray();
             InitPlayers();
             InitWizard();
+            InitLanguage();
             InitView();
-            ApplyView();   // the layout only places the controls made above
+            ApplyTexts();   // every text of the shared controls; the layout below only places them
+            ApplyView();
             WriteHeader();
             loading = false;
 
@@ -154,8 +162,7 @@ namespace WireSnd.App.WinForms
                 Firewall.EnsureRules();
                 if (Firewall.RuleExists()) return;
             }
-            Log("В брандмауэре Windows нет правила для WireSnd. Если другие ПК не находят этот или калибровка не проходит — " +
-                "разрешите входящие UDP 47000–47002.");
+            Log(L.T("fw.missing"));
         }
 
         /// <param name="keepMissing">
@@ -168,7 +175,7 @@ namespace WireSnd.App.WinForms
             if (string.IsNullOrEmpty(id)) return;
             foreach (DeviceChoice c in cmb.Items) if (c.Id == id) { cmb.SelectedItem = c; return; }
             if (!keepMissing) return;
-            var missing = new DeviceChoice { Id = id, Text = "Выбранное устройство отключено (программа ждёт его)" };
+            var missing = new DeviceChoice { Id = id, Text = L.T("dev.missing") };
             cmb.Items.Add(missing);
             cmb.SelectedItem = missing;
         }
@@ -211,15 +218,13 @@ namespace WireSnd.App.WinForms
             UpdateCaptureUi();
 
             if (src && chkSink.Checked)
-                lblHint.Text = "Чтобы на этом ПК не было эха, программы должны играть в одно устройство (с него идёт захват), а WireSnd — выводить в другое. " +
-                               "Подойдёт любой свободный выход (HDMI, цифровой, вторая звуковая карта), выбранный в Windows устройством по умолчанию; виртуальный кабель не нужен.";
+                lblHint.Text = L.T("hint.both");
             else if (src)
-                lblHint.Text = "Колонки этого ПК играют звук как обычно, без задержки. Чтобы они молчали («радиостанция»), выключите звук на устройстве захвата: " +
-                               "трансляция при этом обычно продолжается.";
+                lblHint.Text = L.T("hint.source");
             else if (chkSink.Checked)
-                lblHint.Text = "Задержку задаёт источник — она одинакова на всех ПК, поэтому звук в комнатах совпадает. «Калибровка сети» измеряет связь с источником и сообщает ему, какая задержка нужна этому ПК.";
+                lblHint.Text = L.T("hint.sink");
             else
-                lblHint.Text = "Включите трансляцию на ПК, звук которого нужно разнести по комнатам, и приём — на остальных (и на нём самом, если он тоже должен играть синхронно).";
+                lblHint.Text = L.T("hint.none");
         }
 
         void Tick()
@@ -231,17 +236,17 @@ namespace WireSnd.App.WinForms
 
             SyncDelayFromSource();
             lblDelayHint.Text = source == null ? ""
-                : source.WantedBySinks > 0 ? "приёмникам нужно " + source.WantedBySinks + " мс"
-                : chkDelayAuto.Checked ? "ждёт измерений приёмников" : "";
+                : source.WantedBySinks > 0 ? L.T("delay.sinksNeed", source.WantedBySinks)
+                : chkDelayAuto.Checked ? L.T("delay.waitMeasure") : "";
             meterCapture.SetLevelDb(source != null ? source.LevelDb : -90);
 
             var net = NetSink();
             btnCalibrate.Enabled = net != null && net.Source != null && net.Clock.Valid && !calibrating;
             lblSinkDelay.Text = AnySink() == null ? ""
-                : net == null ? "не используется: звук идёт напрямую"
-                : net.SourceDelayMs == 0 ? "источник не найден"
-                : "задержка " + net.SourceDelayMs + " мс (" + (net.SourceDelayAuto ? "авто" : "задана на источнике") + ")"
-                  + (net.CalibratedDelayMs > 0 ? ", этому ПК нужно " + Math.Max(net.CalibratedDelayMs, net.LiveDelayMs) + " мс" : "");
+                : net == null ? L.T("sinkdelay.direct")
+                : net.SourceDelayMs == 0 ? L.T("sinkdelay.noSource")
+                : L.T("sinkdelay.value", net.SourceDelayMs, net.SourceDelayAuto ? L.T("sinkdelay.auto") : L.T("sinkdelay.manual"))
+                  + (net.CalibratedDelayMs > 0 ? L.T("sinkdelay.needs", Math.Max(net.CalibratedDelayMs, net.LiveDelayMs)) : "");
 
             // the first measurement happens by itself, as soon as the source is found
             string srcKey = net?.Source?.ToString();
@@ -267,7 +272,7 @@ namespace WireSnd.App.WinForms
             if (s == null || calibrating) return;
             calibrating = true;
             btnCalibrate.Enabled = false;
-            Log("Калибровка: измеряю сеть до источника, " + durationMs / 1000 + " с…");
+            Log(L.T("cal.start", durationMs / 1000));
             Task.Run(() =>
             {
                 ProfileReport report = null;
@@ -283,16 +288,12 @@ namespace WireSnd.App.WinForms
         {
             calibrating = false;
             if (!IsMine(s)) return;   // roles were restarted meanwhile
-            if (r == null) { Log("Калибровка не удалась: " + error); return; }
-            Log(string.Format(Ru,
-                "Калибровка: пинг {0:0.0} мс (P95 {1:0.0}), джиттер {2:0.0} мс (макс. {3:0.0}), потери {4:0.##}%{5}.",
+            if (r == null) { Log(L.T("cal.fail", error)); return; }
+            Log(L.T("cal.result",
                 r.RttP50Ms, r.RttP95Ms, r.VarP99Ms, r.VarMaxMs, r.LossPct,
-                r.MaxBurst > 1 ? ", серии до " + r.MaxBurst + " пакетов" : ""));
-            Log("Рекомендуемая задержка для этого ПК: " + r.RecommendedDelayMs + " мс. " +
-                (s.SourceDelayAuto
-                    ? "Источник в режиме «Авто» применит наибольшую из рекомендаций своих приёмников."
-                    : "На источнике задержка задана вручную — измените её там или включите «Авто»."));
-            Log("Вывод: " + r.Verdict);
+                r.MaxBurst > 1 ? L.T("cal.bursts", r.MaxBurst) : ""));
+            Log(L.T("cal.recommended", r.RecommendedDelayMs, L.T(s.SourceDelayAuto ? "cal.autoNote" : "cal.manualNote")));
+            Log(L.T("cal.verdict", r.Verdict));
         }
 
         bool IsMine(SinkNode s) { foreach (var r in outputs) if (r.Sink == s) return true; return false; }
@@ -311,7 +312,7 @@ namespace WireSnd.App.WinForms
                     lastBytesAt = now;
                 }
                 long frames = Math.Max(1, source.FramesSent);
-                text += string.Format(Ru, "Трансляция: приёмников {0} · в сеть {1:0} кбит/с · копий в пакете {2} · повторов {3} · тишина {4:0}% · уровень {5} дБ\r\n",
+                text += L.T("stat.source",
                     source.SinkCount, sentKbps, source.RedDepth, source.Retransmits, 100.0 * source.SilentFrames / frames, source.LevelDb);
             }
             bool many = outputs.Count > 1;
@@ -321,23 +322,23 @@ namespace WireSnd.App.WinForms
                 if (sink == null) continue;
                 string tag = many ? Quoted(r) + " " : "";
                 var p = sink.Playout;
-                text += string.Format(Ru, "Приём {0}: {1} · буфер {2:0} мс · ошибка {3:+0.00;-0.00} мс · подстройка {4:+0;-0} ppm · скачков {5} · уровень {6} дБ\r\n",
-                    tag, p.Playing ? "играет" : "ждёт", p.BufferedMs, p.ErrorMs, p.RatePpm, p.Resyncs, sink.LevelDb);
+                text += L.T("stat.sink",
+                    tag, L.T(p.Playing ? "stat.playing" : "stat.waiting"), p.BufferedMs, p.ErrorMs, p.RatePpm, p.Resyncs, sink.LevelDb);
             }
             var net = NetSink();
             if (net != null)
             {
                 var c = net.Clock;
-                text += string.Format(Ru, "Сеть: потери {0:0.0}% · восстановлено {1} + {2} (копии + повторы) · не успело {3} · пропущено кадров {4}\r\n",
+                text += L.T("stat.net",
                     net.LossPermille / 10.0, net.RedRecovered, net.RtxRecovered, net.Late, net.ConcealedFrames);
-                text += string.Format(Ru, "Источник: {0} {1} · часы {2} · RTT {3:0.0} мс · расхождение часов {4:+0.0;-0.0} ppm",
-                    net.Source?.Address.ToString() ?? "не найден", net.SourceName, c.Valid ? (c.Converged ? "синхронны" : "грубо") : "нет",
+                text += L.T("stat.source2",
+                    net.Source?.Address.ToString() ?? L.T("stat.notFound"), net.SourceName, c.Valid ? L.T(c.Converged ? "stat.clockSync" : "stat.clockRough") : L.T("stat.clockNone"),
                     c.RttP50Ns / 1e6, c.SkewPpm);
-                if (net.Source != null && net.SourceFoundBy != SourceOrigin.None) text += " · найден " + OriginText(net.SourceFoundBy);
+                if (net.Source != null && net.SourceFoundBy != SourceOrigin.None) text += L.T("stat.foundBy", OriginText(net.SourceFoundBy));
                 string k = KeyStateText(net.GroupKeyState);
-                if (k.Length > 0) text += "\r\nКлюч связки: " + k;
+                if (k.Length > 0) text += L.T("stat.keyLine", k);
             }
-            if (text.Length == 0) text = "Остановлено.";
+            if (text.Length == 0) text = L.T("stat.stopped");
             lblStatus.Text = text;
         }
 

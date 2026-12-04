@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -16,7 +17,7 @@ namespace WireSnd.Core.Inputs
         /// <summary>The one identifier of this PC in the access rules.</summary>
         public const string Id = "local:this-pc";
         /// <summary>The name shown for it.</summary>
-        public const string Name = "Этот ПК (Windows)";
+        public static string Name => L.T("local.name");
 
         /// <summary>The real interfaces of this PC.</summary>
         public static readonly LocalHost Default = ForRealInterfaces();

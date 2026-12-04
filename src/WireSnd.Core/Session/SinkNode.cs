@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -311,7 +312,7 @@ namespace WireSnd.Core.Session
                     if (clampLogged != eff)
                     {
                         clampLogged = eff;
-                        note = "Поправка комнаты " + requested + " мс ограничена до " + eff + " мс: общая задержка " + d + " мс не даёт играть раньше";
+                        note = L.T("sink.trimLimited", requested, eff, d);
                     }
                 }
                 else clampLogged = int.MinValue;
@@ -502,11 +503,11 @@ namespace WireSnd.Core.Session
                 if (old != null)
                 {
                     try { old.Dispose(); }
-                    catch (Exception ex) { Log?.Invoke("Вывод звука: ошибка при остановке: " + ex.Message); }   // the old device is probably broken
+                    catch (Exception ex) { Log?.Invoke(L.T("sink.outStopErr", ex.Message)); }   // the old device is probably broken
                 }
                 if (newOutput == null)
                 {
-                    Log?.Invoke("Вывод звука отключён: приёмник продолжает принимать");
+                    Log?.Invoke(L.T("sink.outOff"));
                     return;
                 }
                 output = newOutput;
@@ -519,7 +520,7 @@ namespace WireSnd.Core.Session
                     try { newOutput.Dispose(); } catch (Exception) { }
                     throw;
                 }
-                Log?.Invoke("Вывод звука заменён: расписание сохранено");
+                Log?.Invoke(L.T("sink.outReplaced"));
             }
         }
 
@@ -591,7 +592,7 @@ namespace WireSnd.Core.Session
                 }
             }
             FlushNotes();
-            if (changed && announce) Log?.Invoke("Задержка от источника: " + delayMs + " мс");
+            if (changed && announce) Log?.Invoke(L.T("sink.delayFromSource", delayMs));
         }
 
         /// <summary>Caller holds delayGate.</summary>
@@ -635,7 +636,7 @@ namespace WireSnd.Core.Session
                 changed = ApplyDelayNow(delayMs);
             }
             FlushNotes();
-            if (changed && announce) Log?.Invoke("Задержка от источника: " + delayMs + " мс (общий момент переключения)");
+            if (changed && announce) Log?.Invoke(L.T("sink.delayFromSourceSwitch", delayMs));
         }
 
         void StartDiscovery()
@@ -651,7 +652,7 @@ namespace WireSnd.Core.Session
             catch (SocketException ex)
             {
                 if (manualSource == null)
-                    Log?.Invoke($"Автопоиск недоступен (UDP {net.DiscoveryPort}: {ex.Message}). Укажите IP источника вручную.");
+                    Log?.Invoke(L.T("sink.noDiscovery", net.DiscoveryPort, ex.Message));
                 return;
             }
             disc = new Thread(DiscoveryLoop) { IsBackground = true, Name = "Sink.discovery" };
@@ -679,11 +680,11 @@ namespace WireSnd.Core.Session
         {
             switch (origin)
             {
-                case SourceOrigin.Manual: return "адрес задан вручную";
-                case SourceOrigin.Probe: return "найден опросом подсети";
-                case SourceOrigin.Hint: return "найден по подсказке (прежний адрес)";
-                case SourceOrigin.Group: return "найден по многоадресной группе";
-                default: return "найден по широковещательному маяку";
+                case SourceOrigin.Manual: return L.T("sink.origin.manual");
+                case SourceOrigin.Probe: return L.T("sink.origin.probe");
+                case SourceOrigin.Hint: return L.T("sink.origin.hint");
+                case SourceOrigin.Group: return L.T("sink.origin.group");
+                default: return L.T("sink.origin.beacon");
             }
         }
 
@@ -696,7 +697,7 @@ namespace WireSnd.Core.Session
             ClearRooms();
             Interlocked.Exchange(ref lastPacketNs, clock.NowNs);
             clockClient.SetServer(new IPEndPoint(ep.Address, net.ClockPort));
-            Log?.Invoke("Источник: " + ep.Address + (name != null ? " (" + name + ")" : "") + " — " + HowFound(origin));
+            Log?.Invoke(L.T("sink.sourceFound", ep.Address, name != null ? " (" + name + ")" : "", HowFound(origin)));
             SourceFound?.Invoke(ep, origin);
             SendSubscribe();
         }
@@ -797,11 +798,11 @@ namespace WireSnd.Core.Session
                         {
                             var real = GroupSecurity.Create(phrase);
                             lock (keyGate) { if (!ReferenceEquals(security, pending)) return; security = real; }
-                            if (!disposed) { Log?.Invoke("Ключ связки готов"); SendSubscribe(); }
+                            if (!disposed) { Log?.Invoke(L.T("grp.keyReady")); SendSubscribe(); }
                         });
                     }
                 }
-                Log?.Invoke(phrase.Length == 0 ? "Ключ связки снят" : "Ключ связки задан");
+                Log?.Invoke(L.T(phrase.Length == 0 ? "grp.keyCleared" : "grp.keySet"));
                 SendSubscribe();
             }
         }
@@ -1081,7 +1082,7 @@ namespace WireSnd.Core.Session
                     streamId = h.StreamId;
                     knownStream = h.StreamId;
                     ResetStream(now);
-                    Log?.Invoke("Новый поток от источника");
+                    Log?.Invoke(L.T("sink.newStream"));
                 }
                 else if (sec != null && keyedHigh >= 0)
                 {
@@ -1366,7 +1367,7 @@ namespace WireSnd.Core.Session
                     {
                         gcPending = false;
                         gcHasDelay = gcHasTest = false;
-                        Log?.Invoke("Источник не подтвердил команду связки (задержка или щелчки)");
+                        Log?.Invoke(L.T("sink.cmdUnconfirmed"));
                     }
                     else if (now - gcSentNs >= CommandRetryNs) SendGroupCommand();
                 }
@@ -1572,10 +1573,10 @@ namespace WireSnd.Core.Session
         /// </summary>
         public ProfileReport Calibrate(int durationMs = 5000)
         {
-            if (IsLocal) throw new InvalidOperationException("Приёмник на ПК-источнике получает звук без сети — калибровать нечего.");
+            if (IsLocal) throw new InvalidOperationException(L.T("sink.calLocal"));
             var s = source;
-            if (s == null) throw new InvalidOperationException("Источник ещё не найден.");
-            if (calibrating) throw new InvalidOperationException("Калибровка уже идёт.");
+            if (s == null) throw new InvalidOperationException(L.T("sink.calNoSource"));
+            if (calibrating) throw new InvalidOperationException(L.T("sink.calBusy"));
             calibrating = true;
             try
             {
@@ -1593,7 +1594,7 @@ namespace WireSnd.Core.Session
                 }
                 var log = clockClient.StopLog();
                 if (rec.Count < prm.Rate / 2)
-                    throw new InvalidOperationException("Источник не прислал тестовый поток. Проверьте брандмауэр на ПК-источнике (UDP 47000–47002).");
+                    throw new InvalidOperationException(L.T("sink.calNoStream"));
 
                 var report = NetworkAnalyzer.Analyze(rec, log, clockClient.PredictionErrors(), clockClient.Estimate);
                 calibratedDelayMs = report.RecommendedDelayMs;

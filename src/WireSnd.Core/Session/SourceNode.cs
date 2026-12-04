@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -212,7 +213,7 @@ namespace WireSnd.Core.Session
             catch { sock.Close(); throw; }
             probe = new ProbeServer(sock, this.clock);
             probe.Auth = auth;
-            probe.Log += m => Log?.Invoke("Калибровка: " + m);
+            probe.Log += m => Log?.Invoke(L.T("src.calib", m));
             AttachCapture(capture);
         }
 
@@ -264,7 +265,7 @@ namespace WireSnd.Core.Session
                 }
             }
             try { old?.Dispose(); } catch (Exception) { }
-            Log?.Invoke(newCapture == null ? "Захват отключён: шкала продолжается тишиной" : "Захват заменён: поток и комнаты сохранены");
+            Log?.Invoke(L.T(newCapture == null ? "src.capOff" : "src.capReplaced"));
         }
 
         // ---- the group key ----
@@ -282,7 +283,7 @@ namespace WireSnd.Core.Session
                 if (!SetKeyCore(value)) return;
                 lock (peers) { peers.Clear(); RebuildTargets(); }
                 beaconNow = true;
-                Log?.Invoke(GroupKey.Length == 0 ? "Ключ связки снят: источник открыт всем" : "Ключ связки задан: чужие узлы не будут обслужены");
+                Log?.Invoke(L.T(GroupKey.Length == 0 ? "src.keyCleared" : "src.keySet"));
             }
         }
 
@@ -315,7 +316,7 @@ namespace WireSnd.Core.Session
                         lock (keyGate) { if (!ReferenceEquals(security, pending)) return; security = real; }
                         if (disposed) return;
                         beaconNow = true;
-                        Log?.Invoke("Ключ связки готов");
+                        Log?.Invoke(L.T("grp.keyReady"));
                     });
                 }
             }
@@ -358,7 +359,7 @@ namespace WireSnd.Core.Session
                 syncTest = value;
                 beaconBurst = 3;
                 beaconNow = true;
-                Log?.Invoke(value ? "Щелчки для проверки синхронности включены" : "Щелчки для проверки синхронности выключены");
+                Log?.Invoke(L.T(value ? "src.syncOn" : "src.syncOff"));
             }
         }
 
@@ -391,7 +392,7 @@ namespace WireSnd.Core.Session
         public void AttachLocal(SinkNode sink)
         {
             if (sink == null) throw new ArgumentNullException(nameof(sink));
-            if (!sink.IsLocal) throw new ArgumentException("только SinkNode.Local(...)", nameof(sink));
+            if (!sink.IsLocal) throw new ArgumentException("SinkNode.Local(...) only", nameof(sink));
             sink.AttachOwner(this, clock);
             sink.ApplySourceDelay(delayMs, delayAuto);
             lock (localGate)
@@ -595,7 +596,7 @@ namespace WireSnd.Core.Session
                     if (now - p.CmdStartNs > ControlTimeoutNs)
                     {
                         p.CmdPending = false;   // GetSinks falls back to what the sink reports
-                        Log?.Invoke("Приёмник не подтвердил громкость: " + Label(kv.Key, p));
+                        Log?.Invoke(L.T("src.volUnconfirmed", Label(kv.Key, p)));
                     }
                     else if (now - p.CmdSentNs >= ControlRetryNs) SendControl(p, now);
                 }
@@ -847,7 +848,7 @@ namespace WireSnd.Core.Session
                     {
                         var dead = new List<string>();
                         foreach (var kv in peers) if (now - kv.Value.LastSeenNs > SinkTimeoutNs) dead.Add(kv.Key);
-                        foreach (var k in dead) { var gone = peers[k]; peers.Remove(k); Log?.Invoke("Приёмник отключился: " + Label(k, gone)); }
+                        foreach (var k in dead) { var gone = peers[k]; peers.Remove(k); Log?.Invoke(L.T("src.sinkLeft", Label(k, gone))); }
                         if (dead.Count > 0) RebuildTargets();
                     }
                     Adapt();
@@ -931,7 +932,7 @@ namespace WireSnd.Core.Session
                     autoActive = false;
                     d = manualDelayMs;
                     autoDelay.Follow(d);
-                    if (d != old) why = "задана вручную";
+                    if (d != old) why = L.T("src.why.manual");
                 }
                 else
                 {
@@ -943,11 +944,11 @@ namespace WireSnd.Core.Session
                         case DelayChange.First:
                         case DelayChange.Raise:
                             d = nd;
-                            why = "просит комната «" + room + "»: " + wanted + " мс";
+                            why = L.T("src.why.room", room, wanted);
                             break;
                         case DelayChange.Lower:
                             d = nd;
-                            why = "запросы устойчиво ниже уже " + AutoDelayController.LowerHoldNs / 60_000_000_000L + " мин; сейчас просит комната «" + room + "»: " + wanted + " мс";
+                            why = L.T("src.why.lower", AutoDelayController.LowerHoldNs / 60_000_000_000L, room, wanted);
                             break;
                     }
                 }
@@ -959,7 +960,7 @@ namespace WireSnd.Core.Session
                 beaconBurst = 3;
                 beaconNow = true;
             }
-            Log?.Invoke("Общая задержка: " + d + " мс (" + why + ")");
+            Log?.Invoke(L.T("src.delayLog", d, why));
         }
 
         // ---- the list of rooms for every sink ----
@@ -1078,7 +1079,7 @@ namespace WireSnd.Core.Session
             {
                 b.Logged = true;
                 b.LastLogNs = now;
-                Log?.Invoke("Калибровка: лишний запрос от " + LabelOf(addr) + " отклонён (не более 2 тестовых потоков в минуту)");
+                Log?.Invoke(L.T("src.calLimit", LabelOf(addr)));
             }
             return false;
         }
@@ -1173,7 +1174,7 @@ namespace WireSnd.Core.Session
                                     ep = new IPEndPoint(IPAddress.Any, 0);   // the peer keeps the old instance
                                     RebuildTargets();
                                     beaconNow = true;                        // tell the newcomer the delay right away
-                                    Log?.Invoke((old != null ? "Приёмник переподключился: " : "Приёмник подключился: ") + Label(key, np));
+                                    Log?.Invoke(L.T(old != null ? "src.sinkReconnected" : "src.sinkJoined", Label(key, np)));
                                 }
                                 else if (old != null) RebuildTargets();
                             }
@@ -1188,7 +1189,7 @@ namespace WireSnd.Core.Session
                             {
                                 peers.Remove(k);
                                 RebuildTargets();
-                                Log?.Invoke("Приёмник отключился: " + Label(k, leaving));
+                                Log?.Invoke(L.T("src.sinkLeft", Label(k, leaving)));
                             }
                         }
                         break;
@@ -1329,7 +1330,7 @@ namespace WireSnd.Core.Session
             if (c.HasDelay)
             {
                 ApplyGroupDelay(c.DelayAuto, c.DelayMs);
-                Log?.Invoke("Команда связки от " + who + ": задержка " + (c.DelayAuto ? "авто" : c.DelayMs + " мс"));
+                Log?.Invoke(L.T("src.groupCmd", who, c.DelayAuto ? L.T("src.auto") : L.T("src.ms", c.DelayMs)));
             }
             if (c.HasTest) SyncTest = c.TestOn;
         }

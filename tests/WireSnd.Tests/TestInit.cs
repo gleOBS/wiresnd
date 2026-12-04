@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using WireSnd.Core.Inputs;
+using WireSnd.Core.Localization;
 
 namespace WireSnd.Tests
 {
@@ -10,6 +11,11 @@ namespace WireSnd.Tests
         /// The recognition itself is tested on separate <see cref="LocalHost"/> instances.
         /// </summary>
         [ModuleInitializer]
-        internal static void Init() => LocalHost.Default.Off = true;
+        internal static void Init()
+        {
+            LocalHost.Default.Off = true;
+            // the tests check the Russian texts (the reference of the meaning); LocalizationTests never changes the language
+            L.Use("ru");
+        }
     }
 }

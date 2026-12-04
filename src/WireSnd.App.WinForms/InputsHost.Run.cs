@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using WireSnd.Core.Inputs;
@@ -64,7 +65,7 @@ namespace WireSnd.App.WinForms
                 try
                 {
                     var b = bluetooth;
-                    if (b == null || !BluetoothSupported || !StatusOf(InputService.Bluetooth).StartsWith("работает", StringComparison.Ordinal))
+                    if (b == null || !BluetoothSupported || !StatusOf(InputService.Bluetooth).StartsWith(L.T("in.running"), StringComparison.Ordinal))
                         return new BluetoothPeer[0];
                     return b.GetPeers();
                 }
@@ -82,7 +83,7 @@ namespace WireSnd.App.WinForms
                 if (refusedAt.Count > 1000) refusedAt.Clear();
                 refusedAt[key] = now;
             }
-            log("Плееры: отказано — " + ServiceName(s) + ", " + d);
+            log(L.T("in.refused", ServiceName(s), d));
         }
 
         /// <summary>Makes the running receivers match the gate. Also done by the runtime itself when the gate changes.</summary>

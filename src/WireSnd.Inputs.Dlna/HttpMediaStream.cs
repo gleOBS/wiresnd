@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -95,7 +96,7 @@ namespace WireSnd.Inputs.Dlna
             {
                 ThrowIfDisposed();
                 long leftMs = (deadline - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency;
-                if (leftMs <= 0) throw new IOException("Таймаут соединения");
+                if (leftMs <= 0) throw new IOException(L.T("http.connTimeout"));
                 int i;
                 try { i = WaitHandle.WaitAny(new[] { h, aborted }, (int)Math.Min(leftMs, int.MaxValue)); }
                 catch (ObjectDisposedException) { throw new ObjectDisposedException(nameof(HttpMediaStream)); }
@@ -109,7 +110,7 @@ namespace WireSnd.Inputs.Dlna
             if (u.HostNameType == UriHostNameType.IPv4 || u.HostNameType == UriHostNameType.IPv6)
             {
                 if (IPAddress.TryParse(u.Host.Trim('[', ']'), out var lit)) return new[] { lit };
-                throw new IOException("Неверный адрес в URL");
+                throw new IOException(L.T("http.badUrl"));
             }
             string host = u.IdnHost;
             if (IPAddress.TryParse(host, out var ip)) return new[] { ip };
@@ -129,7 +130,7 @@ namespace WireSnd.Inputs.Dlna
             var all = Resolve(u, deadline);
             var ok = new List<IPAddress>();
             foreach (var a in all) if (!NetGuard.IsForbidden(a, policy.AllowLoopback, policy.AllowOwn) && ok.Count < 4) ok.Add(a);
-            if (ok.Count == 0) throw new IOException("Адрес источника запрещён: " + u.Host);
+            if (ok.Count == 0) throw new IOException(L.T("http.hostForbidden", u.Host));
             Exception last = null;
             foreach (var a in ok)
             {
@@ -154,14 +155,14 @@ namespace WireSnd.Inputs.Dlna
                     last = e;
                 }
             }
-            throw new IOException("Не удалось подключиться к " + u.Host + ": " + (last?.Message ?? ""), last);
+            throw new IOException(L.T("http.connectFail", u.Host, last?.Message ?? ""), last);
         }
 
         // ---- one request -------------------------------------------------------------------------------
 
         int RawFill()
         {
-            if (headerDeadline != 0 && Stopwatch.GetTimestamp() > headerDeadline) throw new IOException("Таймаут ответа");
+            if (headerDeadline != 0 && Stopwatch.GetTimestamp() > headerDeadline) throw new IOException(L.T("http.respTimeout"));
             int n = net.Read(rbuf, 0, rbuf.Length);
             if (n <= 0) return 0;
             rpos = 0;
@@ -178,7 +179,7 @@ namespace WireSnd.Inputs.Dlna
                 rpos += n;
                 return n;
             }
-            if (headerDeadline != 0 && Stopwatch.GetTimestamp() > headerDeadline) throw new IOException("Таймаут ответа");
+            if (headerDeadline != 0 && Stopwatch.GetTimestamp() > headerDeadline) throw new IOException(L.T("http.respTimeout"));
             return net.Read(b, o, c);
         }
 
@@ -187,11 +188,11 @@ namespace WireSnd.Inputs.Dlna
             var sb = new StringBuilder();
             while (true)
             {
-                if (rpos >= rlen && RawFill() == 0) throw new IOException("Соединение закрыто");
+                if (rpos >= rlen && RawFill() == 0) throw new IOException(L.T("http.closed"));
                 int c = rbuf[rpos++];
                 if (c == '\n') return sb.ToString();
                 if (c == '\r') continue;
-                if (sb.Length >= max) throw new IOException("Слишком длинная строка ответа");
+                if (sb.Length >= max) throw new IOException(L.T("http.longLine"));
                 sb.Append((char)c);
             }
         }
@@ -248,14 +249,14 @@ namespace WireSnd.Inputs.Dlna
                     string line = RawLine(8192);
                     var parts = line.Split(' ');
                     if (parts.Length < 2 || !parts[0].StartsWith("HTTP/1.", StringComparison.Ordinal) || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out head.Code))
-                        throw new IOException("Неверный ответ сервера");
+                        throw new IOException(L.T("http.badResp"));
                     int bytesSeen = 0, lines = 0;
                     while (true)
                     {
                         string h = RawLine(8192);
                         if (h.Length == 0) break;
                         bytesSeen += h.Length;
-                        if (bytesSeen > MaxHeaderBytes || ++lines > 100) throw new IOException("Заголовки ответа слишком велики");
+                        if (bytesSeen > MaxHeaderBytes || ++lines > 100) throw new IOException(L.T("http.bigHeaders"));
                         int c = h.IndexOf(':');
                         if (c <= 0) continue;
                         string name = h.Substring(0, c).Trim();
@@ -264,7 +265,7 @@ namespace WireSnd.Inputs.Dlna
                     if (head.Code >= 100 && head.Code < 200) continue;   // 100 Continue and the like
                     return head;
                 }
-                throw new IOException("Слишком много промежуточных ответов");
+                throw new IOException(L.T("http.manyInterim"));
             }
             finally { headerDeadline = 0; }
         }
@@ -277,7 +278,7 @@ namespace WireSnd.Inputs.Dlna
             {
                 ThrowIfDisposed();
                 if (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps)
-                    throw new NotSupportedException("Схема URL не поддерживается: " + u.Scheme);
+                    throw new NotSupportedException(L.T("http.badScheme", u.Scheme));
                 Head head;
                 try { head = Request(u, offset); }
                 catch (Exception) when (disposed) { throw new ObjectDisposedException(nameof(HttpMediaStream)); }
@@ -292,8 +293,8 @@ namespace WireSnd.Inputs.Dlna
                 {
                     string loc = head.Get("Location");
                     CloseBody();
-                    if (string.IsNullOrEmpty(loc) || hop >= MaxRedirects) throw new IOException("Слишком много перенаправлений");
-                    if (!Uri.TryCreate(u, loc, out var next)) throw new IOException("Неверное перенаправление");
+                    if (string.IsNullOrEmpty(loc) || hop >= MaxRedirects) throw new IOException(L.T("http.manyRedirects"));
+                    if (!Uri.TryCreate(u, loc, out var next)) throw new IOException(L.T("http.badRedirect"));
                     u = next;   // the next hop is checked and resolved from scratch
                     continue;
                 }
@@ -398,7 +399,7 @@ namespace WireSnd.Inputs.Dlna
                     {
                         if (left <= 0) return 0;
                         int n = RawRead(buffer, offset, (int)Math.Min(count, left));
-                        if (n <= 0) throw new IOException("Соединение закрыто до конца данных");
+                        if (n <= 0) throw new IOException(L.T("http.closedEarly"));
                         left -= n;
                         return n;
                     }
@@ -411,21 +412,21 @@ namespace WireSnd.Inputs.Dlna
                             int semi = sizeLine.IndexOf(';');
                             if (semi >= 0) sizeLine = sizeLine.Substring(0, semi);
                             if (!long.TryParse(sizeLine.Trim(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long size) || size < 0)
-                                throw new IOException("Плохой размер блока");
+                                throw new IOException(L.T("http.badChunk"));
                             if (size == 0)
                             {
                                 for (int i = 0; i <= MaxTrailerLines; i++)
                                 {
                                     if (RawLine(8192).Length == 0) { chunksDone = true; return 0; }
                                 }
-                                throw new IOException("Слишком много трейлеров");
+                                throw new IOException(L.T("http.manyTrailers"));
                             }
                             left = size;
                         }
                         int n = RawRead(buffer, offset, (int)Math.Min(count, left));
-                        if (n <= 0) throw new IOException("Соединение закрыто до конца данных");
+                        if (n <= 0) throw new IOException(L.T("http.closedEarly"));
                         left -= n;
-                        if (left == 0 && RawLine(16).Length != 0) throw new IOException("Плохой разделитель блоков");
+                        if (left == 0 && RawLine(16).Length != 0) throw new IOException(L.T("http.badChunkSep"));
                         return n;
                     }
             }
@@ -456,7 +457,7 @@ namespace WireSnd.Inputs.Dlna
                     target = total + offset;
                     break;
             }
-            if (target < 0) throw new IOException("Отрицательная позиция");
+            if (target < 0) throw new IOException(L.T("http.negPos"));
             if (total >= 0 && target > total) target = total;
             if (target == position) return position;
             if (target > position && target - position <= 262144) Discard(target - position);

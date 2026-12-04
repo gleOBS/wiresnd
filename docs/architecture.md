@@ -106,7 +106,7 @@ Identity is by MAC (via ARP) or by IP when no MAC is known; this is not spoofing
 
 ## 9. Testing approach
 
-449 xUnit tests (`tests/WireSnd.Tests`): packet and codec round trips, a link simulator with loss/reordering/jitter
+502 xUnit tests (`tests/WireSnd.Tests`): packet and codec round trips, a link simulator with loss/reordering/jitter
 (`Simulation/LinkSimulator.cs`) driving real source and sink nodes over loopback UDP, clock estimator scenarios with drift
 and asymmetry, bit-exact PCM null tests through the whole path, replay/stale/wrong-key cases, discovery fallbacks,
 hand-built AirPlay and DLNA clients against the receivers, and concurrency races. Tests that need a multicast-capable network interface return early when none is available.

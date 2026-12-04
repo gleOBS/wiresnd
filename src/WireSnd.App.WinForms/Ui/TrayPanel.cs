@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
@@ -17,8 +18,8 @@ namespace WireSnd.App.WinForms.Ui
 
         public readonly Label LblNow = new Label { Name = "lblTrayNow", AutoSize = true, Margin = Padding.Empty };
         public readonly Label LblState = new Label { Name = "lblTrayState", AutoSize = true, Tag = "bold", Margin = Padding.Empty };
-        public readonly LinkLabel LinkOpen = new LinkLabel { Name = "linkTrayOpen", Text = "Открыть WireSnd", AutoSize = true, Margin = Padding.Empty };
-        public readonly LinkLabel LinkRooms = new LinkLabel { Name = "linkTrayRooms", Text = "Комнаты подробно", AutoSize = true, Margin = Padding.Empty };
+        public readonly LinkLabel LinkOpen = new LinkLabel { Name = "linkTrayOpen", Text = L.T("tray.openApp"), AutoSize = true, Margin = Padding.Empty };
+        public readonly LinkLabel LinkRooms = new LinkLabel { Name = "linkTrayRooms", Text = L.T("tray.roomsDetail"), AutoSize = true, Margin = Padding.Empty };
 
         public event Action OpenMain, OpenRooms;
 
@@ -97,9 +98,17 @@ namespace WireSnd.App.WinForms.Ui
             }
         }
 
+        /// <summary>The language changed.</summary>
+        public void ApplyTexts()
+        {
+            LinkOpen.Text = L.T("tray.openApp");
+            LinkRooms.Text = L.T("tray.roomsDetail");
+            list.Retranslate();
+        }
+
         public void SetTexts(string nowPlaying, string state)
         {
-            string np = string.IsNullOrEmpty(nowPlaying) ? "" : "Сейчас играет: " + nowPlaying;
+            string np = string.IsNullOrEmpty(nowPlaying) ? "" : L.T("pl.nowPlaying", nowPlaying);
             if (LblNow.Text != np) LblNow.Text = np;
             LblNow.Visible = np.Length > 0;
             if (LblState.Text != state) LblState.Text = state;

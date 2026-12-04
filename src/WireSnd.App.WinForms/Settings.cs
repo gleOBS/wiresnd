@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using WireSnd.Core.Localization;
 using WireSnd.Core.Profiling;
 
 namespace WireSnd.App.WinForms
@@ -65,6 +66,7 @@ namespace WireSnd.App.WinForms
         public bool LegacyUi;                          // the classic window without styling; false = the modern one
         public bool WizardDone;                        // the first-run wizard was finished or skipped
         public bool PlayersAdvanced;                   // the section "Дополнительно" of the page "Плееры" is expanded
+        public string Language = L.Auto;               // "auto" (the display language of Windows) or en, ru, uk, es, de
         /// <summary>Pass phrase of the group (plain in memory; on disk only under DPAPI of the current user). "" = none.</summary>
         public string GroupKey = "";
         /// <summary>The stored key could not be decrypted (another user or PC): the key is empty now. For the log.</summary>
@@ -120,6 +122,7 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("LegacyUi", out v)) s.LegacyUi = v == "1";
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
+                if (d.TryGetValue("Language", out v)) s.Language = L.Normalize(v);
                 if (d.TryGetValue("GroupKeyDpapi", out v) && v.Length > 0) s.LoadGroupKey(v);
 
                 // the outputs: OutputN lines, or (an older file) the single output made of the old fields
@@ -218,6 +221,7 @@ namespace WireSnd.App.WinForms
                     "LegacyUi=" + (LegacyUi ? "1" : "0"),
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
+                    "Language=" + Language,
                     "GroupKeyDpapi=" + ProtectedGroupKey(),
                 };
                 for (int i = 0; i < Outputs.Count; i++)

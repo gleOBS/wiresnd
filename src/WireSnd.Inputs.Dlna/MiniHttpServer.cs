@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -106,7 +107,7 @@ namespace WireSnd.Inputs.Dlna
                 acceptThread.Start();
                 return;
             }
-            throw new IOException("Нет свободного порта HTTP начиная с " + firstPort, last);
+            throw new IOException(L.T("http.noPort", firstPort), last);
         }
 
         void AcceptLoop()
@@ -189,7 +190,7 @@ namespace WireSnd.Inputs.Dlna
                     int b = ReadByte();
                     if (b == '\n') break;
                     if (b == '\r') continue;
-                    if (sb.Length >= max) throw new HttpProtocolException(431, "строка слишком длинная");
+                    if (sb.Length >= max) throw new HttpProtocolException(431, "line too long");
                     sb.Append((char)b);
                 }
                 return sb.ToString();
@@ -261,7 +262,7 @@ namespace WireSnd.Inputs.Dlna
                     catch (Exception e)
                     {
                         if (stopped) return;
-                        Log?.Invoke("Ошибка обработки HTTP: " + e.Message);
+                        Log?.Invoke(L.T("http.handleErr", e.Message));
                         resp = HttpResponse.Make(500, "Internal Server Error", "text/plain", "error");
                         resp.Close = true;
                     }
@@ -284,7 +285,7 @@ namespace WireSnd.Inputs.Dlna
         {
             var parts = requestLine.Split(' ');
             if (parts.Length != 3 || !parts[2].StartsWith("HTTP/", StringComparison.Ordinal))
-                throw new HttpProtocolException(400, "плохая строка запроса");
+                throw new HttpProtocolException(400, "bad request line");
             var req = new HttpRequest { Method = parts[0].ToUpperInvariant(), Version = parts[2] };
             string target = parts[1];
             int q = target.IndexOf('?');
@@ -298,9 +299,9 @@ namespace WireSnd.Inputs.Dlna
                 string h = rd.ReadLine(8192);
                 if (h.Length == 0) break;
                 total += h.Length;
-                if (total > MaxHeaderBytes || ++count > 100) throw new HttpProtocolException(431, "заголовки слишком велики");
+                if (total > MaxHeaderBytes || ++count > 100) throw new HttpProtocolException(431, "headers too large");
                 int c = h.IndexOf(':');
-                if (c <= 0) throw new HttpProtocolException(400, "плохой заголовок");
+                if (c <= 0) throw new HttpProtocolException(400, "bad header");
                 string name = h.Substring(0, c).Trim();
                 if (!req.Headers.ContainsKey(name)) req.Headers[name] = h.Substring(c + 1).Trim();
             }
@@ -322,9 +323,9 @@ namespace WireSnd.Inputs.Dlna
                     int semi = sizeLine.IndexOf(';');
                     if (semi >= 0) sizeLine = sizeLine.Substring(0, semi);
                     if (!long.TryParse(sizeLine.Trim(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long size) || size < 0)
-                        throw new HttpProtocolException(400, "плохой размер блока");
+                        throw new HttpProtocolException(400, "bad chunk size");
                     if (size == 0) break;
-                    if (ms.Length + size > MaxBody) throw new HttpProtocolException(413, "тело слишком велико");
+                    if (ms.Length + size > MaxBody) throw new HttpProtocolException(413, "body too large");
                     var chunk = new byte[size];
                     rd.ReadExact(chunk, 0, (int)size);
                     ms.Write(chunk, 0, chunk.Length);
@@ -336,14 +337,14 @@ namespace WireSnd.Inputs.Dlna
                     string tl = rd.ReadLine(1024);
                     if (tl.Length == 0) break;
                     trailerBytes += tl.Length;
-                    if (++trailerLines > MaxTrailerLines || trailerBytes > MaxTrailerBytes) throw new HttpProtocolException(431, "слишком много трейлеров");
+                    if (++trailerLines > MaxTrailerLines || trailerBytes > MaxTrailerBytes) throw new HttpProtocolException(431, "too many trailers");
                 }
                 req.Body = ms.ToArray();
                 return;
             }
             if (cl == null) return;
-            if (!long.TryParse(cl, NumberStyles.None, CultureInfo.InvariantCulture, out long n)) throw new HttpProtocolException(400, "плохой Content-Length");
-            if (n > MaxBody) throw new HttpProtocolException(413, "тело слишком велико");
+            if (!long.TryParse(cl, NumberStyles.None, CultureInfo.InvariantCulture, out long n)) throw new HttpProtocolException(400, "bad Content-Length");
+            if (n > MaxBody) throw new HttpProtocolException(413, "body too large");
             if (n == 0) return;
             if (needsContinue) s.Send(Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n"));
             req.Body = new byte[n];

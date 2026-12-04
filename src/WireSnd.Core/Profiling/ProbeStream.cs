@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -121,7 +122,7 @@ namespace WireSnd.Core.Profiling
                     s = new Session { Id = req.SessionId, Ep = new IPEndPoint(ip.Address, ip.Port), Req = req, LastSeenNs = clock.NowNs };
                     sessions[s.Id] = s;
                 }
-                Log?.Invoke($"{s.Ep}: тестовый поток {req.Rate} пак/с × {req.PacketSize} Б на {req.DurationMs / 1000} с");
+                Log?.Invoke(L.T("probe.stream", s.Ep, req.Rate, req.PacketSize, req.DurationMs / 1000));
                 new Thread(() => Stream(s)) { IsBackground = true, Name = "ProbeServer.tx", Priority = ThreadPriority.Highest }.Start();
                 return true;
             }
@@ -153,7 +154,7 @@ namespace WireSnd.Core.Profiling
                     WaitUntil(due);
                     long lastSeen;
                     lock (sessions) lastSeen = s.LastSeenNs;
-                    if (clock.NowNs - lastSeen > 5_000_000_000L) { Log?.Invoke($"{s.Ep}: клиент пропал"); break; }
+                    if (clock.NowNs - lastSeen > 5_000_000_000L) { Log?.Invoke(L.T("probe.gone", s.Ep)); break; }
 
                     var h = new PacketHeader
                     {
@@ -181,9 +182,9 @@ namespace WireSnd.Core.Profiling
                     sock.SendTo(stop, 0, stopLen, SocketFlags.None, s.Ep);
                     Thread.Sleep(20);
                 }
-                Log?.Invoke($"{s.Ep}: отправлено {seq} пакетов");
+                Log?.Invoke(L.T("probe.sent", s.Ep, seq));
             }
-            catch (SocketException ex) { Log?.Invoke($"{s.Ep}: ошибка отправки: {ex.Message}"); }
+            catch (SocketException ex) { Log?.Invoke(L.T("probe.sendErr", s.Ep, ex.Message)); }
             catch (ObjectDisposedException) { }
             finally
             {

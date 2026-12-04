@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Drawing;
 using System.Net.Sockets;
 using System.Windows.Forms;
@@ -23,8 +24,10 @@ namespace WireSnd.App.WinForms
         sealed class CaptureModeChoice
         {
             public string Mode;
-            public string Text;
             public bool Supported = true;
+            public string Text => Mode == ModeProcess
+                ? L.T("capmode.process") + (Supported ? "" : L.T("capmode.unavailable"))
+                : L.T("capmode.device");
             public override string ToString() => Text;
         }
 
@@ -90,7 +93,7 @@ namespace WireSnd.App.WinForms
         {
             try
             {
-                if (!WasapiProcessLoopbackCapture.IsSupported) return "требуется Windows 10 версии 2004 или новее";
+                if (!WasapiProcessLoopbackCapture.IsSupported) return L.T("cap.needWin");
                 return WasapiProcessLoopbackCapture.Probe();
             }
             catch (Exception ex) { return ex.Message; }
@@ -114,10 +117,9 @@ namespace WireSnd.App.WinForms
             bool proc = settings.CaptureMode == ModeProcess;
             cmbCapture.Enabled = !proc;
             lblCaptureHint.Text = proc
-                ? "Звук программ продолжает идти из колонок напрямую, а WireSnd добавляет к нему синхронную копию с задержкой: на этом ПК будет слышно одно повторение. " +
-                  "Режим подходит, когда этот ПК сам не слушают или его колонки выключены. Чтобы ПК-источник играл только синхронно, нужны два устройства (обычный режим)."
+                ? L.T("cap.processHint")
                 : WasapiProcessLoopbackCapture.IsSupported ? ""
-                : "Режим «Весь звук ПК, кроме WireSnd» недоступен: он требует Windows 10 версии 2004 или новее.";
+                : L.T("cap.unavailableHint");
             lblCaptureHint.Visible = lblCaptureHint.Text.Length > 0;
         }
 
@@ -140,13 +142,13 @@ namespace WireSnd.App.WinForms
                 Cursor.Current = old;
                 if (why != null)
                 {
-                    Log("Режим «Весь звук ПК» не удалось включить: " + why + ". Остаюсь на обычном режиме.");
+                    Log(L.T("cap.procFail", why));
                     SetCaptureModeUi(ModeDevice);
                     return;
                 }
             }
             SetCaptureModeUi(choice.Mode);
-            Log("Режим захвата: " + choice.Text);
+            Log(L.T("cap.modeLog", choice.Text));
             SaveSettings();
             ResetCaptureFailure();
             if (source != null) { ReplaceCapture(); ReconcileOutputs(); }
@@ -178,7 +180,7 @@ namespace WireSnd.App.WinForms
             if (c != curCapture || source == null) return;
             if (c is WasapiProcessLoopbackCapture)
             {
-                Log("Захват всего звука ПК не удался: " + ex.Message + ". Возвращаюсь к обычному режиму.");
+                Log(L.T("cap.procFailed", ex.Message));
                 SetCaptureModeUi(ModeDevice);
                 SaveSettings();
                 ResetCaptureFailure();
@@ -191,7 +193,7 @@ namespace WireSnd.App.WinForms
                 capFailing = true;
                 capFailStartMs = NowMs;
                 capAttempt = 0;
-                Log("Захват звука недоступен: " + ex.Message + ". Жду устройство…");
+                Log(L.T("cap.unavail", ex.Message));
                 capNextTryMs = NowMs + BackoffMs(capAttempt++);
             }
             capTrying = false;
@@ -227,7 +229,7 @@ namespace WireSnd.App.WinForms
                         string why = ProcessModeProblem();
                         if (why != null)
                         {
-                            Log("Режим «Весь звук ПК» недоступен: " + why + ". Использую обычный режим.");
+                            Log(L.T("cap.procUnavail", why));
                             SetCaptureModeUi(ModeDevice);
                             SaveSettings();
                         }
@@ -247,18 +249,18 @@ namespace WireSnd.App.WinForms
                 sinkActive = chkSink.Checked;
                 ReconcileOutputs();
                 if (source != null)
-                    Log("Трансляция запущена: " + (settings.CaptureMode == ModeProcess
-                        ? "захват всего звука ПК, кроме WireSnd."
-                        : "захват с «" + cmbCapture.SelectedItem + "»."));
+                    Log(L.T("cap.started", settings.CaptureMode == ModeProcess
+                        ? L.T("cap.startedProc")
+                        : L.T("cap.startedDev", cmbCapture.SelectedItem)));
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
             {
-                Log("Порты UDP 47000–47002 заняты: похоже, WireSnd уже запущен на этом ПК.");
+                Log(L.T("cap.portsBusy"));
                 StopAll();
             }
             catch (Exception ex)
             {
-                Log("Не удалось запустить: " + ex.Message);
+                Log(L.T("cap.startFail", ex.Message));
                 StopAll();
             }
             UpdateControls();
@@ -276,7 +278,7 @@ namespace WireSnd.App.WinForms
                 r.Failing = true;
                 r.FailStartMs = NowMs;
                 r.Attempt = 0;
-                Log("Вывод звука " + Quoted(r) + " недоступен: " + ex.Message + ". Жду устройство…");
+                Log(L.T("out.unavail", Quoted(r), ex.Message));
                 ScheduleOutputTry(r);
             }
             try { r.Sink.SetOutput(null); }
@@ -313,7 +315,7 @@ namespace WireSnd.App.WinForms
             catch (Exception ex)
             {
                 r.Render = r.TryRender = null;
-                AppLog.Write("Вывод звука " + Quoted(r) + ": попытка открыть не удалась: " + ex.Message);
+                AppLog.Write(L.T("out.tryFail", Quoted(r), ex.Message));
             }
         }
 
@@ -334,7 +336,7 @@ namespace WireSnd.App.WinForms
                 r.Failing = true;
                 r.FailStartMs = NowMs;
                 r.Attempt = 0;
-                Log("Вывод звука " + Quoted(r) + " недоступен: " + ex.Message + ". Жду устройство…");
+                Log(L.T("out.unavail", Quoted(r), ex.Message));
                 ScheduleOutputTry(r);
             }
         }
@@ -351,7 +353,7 @@ namespace WireSnd.App.WinForms
                     r.Failing = false;
                     r.TryRender = null;
                     r.Attempt = 0;
-                    Log("Вывод звука " + Quoted(r) + " восстановлен через " + Math.Max(1, (now - r.FailStartMs + 500) / 1000) + " с");
+                    Log(L.T("out.restored", Quoted(r), Math.Max(1, (now - r.FailStartMs + 500) / 1000)));
                 }
                 else if (now >= r.NextTryMs) TryReopenOutput(r);
             }
@@ -361,7 +363,7 @@ namespace WireSnd.App.WinForms
                 {
                     capFailing = capTrying = false;
                     capAttempt = 0;
-                    Log("Захват звука восстановлен через " + Math.Max(1, (now - capFailStartMs + 500) / 1000) + " с");
+                    Log(L.T("cap.restored", Math.Max(1, (now - capFailStartMs + 500) / 1000)));
                 }
                 else if (now >= capNextTryMs && (!capTrying || now - capTryStartMs > 15000))
                 {
@@ -388,7 +390,7 @@ namespace WireSnd.App.WinForms
             foreach (var r in outputs) if (r.Sink != null && r.DeviceId == null) outDef = true;
             openedDefaultId = def;
             if (!capDef && !outDef) { ReconcileOutputs(); return; }
-            Log("В Windows сменилось устройство по умолчанию — переключаюсь.");
+            Log(L.T("dev.defaultChanged"));
             if (capDef) { ResetCaptureFailure(); ReplaceCapture(); }
             foreach (var r in outputs)
                 if (r.Sink != null && r.DeviceId == null && !IsLoop(r)) OpenOutput(r, null);

@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Net;
@@ -24,7 +25,7 @@ namespace WireSnd.App.WinForms
             public ComboBox Device;
             public TextBox Name;
             public TrackBar Volume;
-            public Label Percent, State;
+            public Label Percent, State, LblName, LblVolume, LblTrim;
             public CheckBox Mute, Enabled;
             public NumericUpDown Trim;
             public Button Remove;
@@ -45,7 +46,7 @@ namespace WireSnd.App.WinForms
         {
             Name = "outputsPanel", ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty,
         };
-        readonly Button btnAddOutput = new Button { Name = "btnAddOutput", Text = "Добавить выход", AutoSize = true };
+        readonly Button btnAddOutput = new Button { Name = "btnAddOutput", AutoSize = true };
         readonly Label lblOutputsNote = new Label { Name = "lblOutputsNote", AutoSize = true, ForeColor = Color.Firebrick, Visible = false };
         List<AudioDeviceInfo> deviceList = new List<AudioDeviceInfo>();
         SinkGroup netGroup = new SinkGroup();
@@ -58,19 +59,19 @@ namespace WireSnd.App.WinForms
 
         void LoadDevices()
         {
-            cmbCapture.Items.Add(new DeviceChoice { Text = "Устройство Windows по умолчанию" });
+            cmbCapture.Items.Add(new DeviceChoice());
             try
             {
                 deviceList = WasapiDevices.RenderDevices();
                 foreach (var d in deviceList) cmbCapture.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log("Не удалось получить список устройств: " + ex.Message); }
+            catch (Exception ex) { Log(L.T("dev.listFail", ex.Message)); }
             Select(cmbCapture, settings.CaptureId, true);
         }
 
         void FillDevices(ComboBox cmb, string selectedId)
         {
-            cmb.Items.Add(new DeviceChoice { Text = "Устройство Windows по умолчанию" });
+            cmb.Items.Add(new DeviceChoice());
             foreach (var d in deviceList) cmb.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             Select(cmb, selectedId, true);
         }
@@ -96,7 +97,7 @@ namespace WireSnd.App.WinForms
             return n.Length > 32 ? n.Substring(n.Length - 32) : n;
         }
 
-        string Quoted(OutputRow r) => "«" + NameOf(r) + "»";
+        string Quoted(OutputRow r) => L.T("quote", NameOf(r));
 
         OutputRow AddRow(OutputSetting cfg)
         {
@@ -109,10 +110,10 @@ namespace WireSnd.App.WinForms
             r.Volume = first ? trkVolume : NewVolumeBar(200);
             r.Volume.Name = first ? "trkVolume" : "trkOutputVolume" + n;
             r.Percent = first ? lblVolume : new Label { Name = "lblOutputVolume" + n };
-            r.Mute = first ? chkMute : new CheckBox { Name = "chkOutputMute" + n, Text = "Без звука" };
+            r.Mute = first ? chkMute : new CheckBox { Name = "chkOutputMute" + n };
             r.Trim = first ? numTrim : new NumericUpDown { Name = "numOutputTrim" + n };
-            r.Enabled = new CheckBox { Name = "chkOutputEnabled" + n, Text = "Включён", AutoSize = true };
-            r.Remove = new Button { Name = "btnRemoveOutput" + n, Text = "Удалить", AutoSize = true, Visible = !first };
+            r.Enabled = new CheckBox { Name = "chkOutputEnabled" + n, AutoSize = true };
+            r.Remove = new Button { Name = "btnRemoveOutput" + n, AutoSize = true, Visible = !first };
             r.State = new Label { Name = "lblOutputState" + n, AutoSize = true, ForeColor = SystemColors.GrayText };
             r.Meter = new LevelMeter { Name = "meterOutput" + n, Width = R(100), Height = R(10), Modern = modernView };
 
@@ -147,7 +148,8 @@ namespace WireSnd.App.WinForms
             r.Name.Width = R(170);
             r.Name.Margin = new Padding(0, R(2), R(12), 0);
             r.Enabled.Margin = new Padding(0, R(3), 0, 0);
-            p.Controls.Add(MakeLine(new Label { Text = "Название", AutoSize = true, Margin = new Padding(0, R(5), R(6), 0) }, r.Name, r.Enabled), 0, 1);
+            r.LblName = new Label { AutoSize = true, Margin = new Padding(0, R(5), R(6), 0) };
+            p.Controls.Add(MakeLine(r.LblName, r.Name, r.Enabled), 0, 1);
 
             r.Volume.Width = R(180);
             r.Volume.Height = R(28);
@@ -157,12 +159,15 @@ namespace WireSnd.App.WinForms
             r.Percent.Margin = new Padding(R(6), R(6), R(8), 0);
             r.Mute.AutoSize = true;
             r.Mute.Margin = new Padding(0, R(4), 0, 0);
-            p.Controls.Add(MakeLine(new Label { Text = "Громкость", AutoSize = true, Margin = new Padding(0, R(6), R(8), 0) }, r.Volume, r.Percent, r.Mute), 0, 2);
+            r.LblVolume = new Label { AutoSize = true, Margin = new Padding(0, R(6), R(8), 0) };
+            p.Controls.Add(MakeLine(r.LblVolume, r.Volume, r.Percent, r.Mute), 0, 2);
 
             r.Trim.Width = R(70);
             r.Trim.Margin = new Padding(0, 0, R(16), 0);
             r.Meter.Margin = new Padding(0, R(5), 0, 0);
-            p.Controls.Add(MakeLine(new Label { Text = "Поправка, мс (−300…+300)", AutoSize = true, Margin = new Padding(0, R(5), R(6), 0) }, r.Trim, r.Meter), 0, 3);
+            r.LblTrim = new Label { AutoSize = true, Margin = new Padding(0, R(5), R(6), 0) };
+            p.Controls.Add(MakeLine(r.LblTrim, r.Trim, r.Meter), 0, 3);
+            ApplyRowTexts(r);
 
             r.State.Margin = new Padding(0, R(4), 0, 0);
             r.State.Anchor = AnchorStyles.Left;
@@ -186,6 +191,7 @@ namespace WireSnd.App.WinForms
             r.Remove.Click += (s, e) => RemoveOutput(r);
 
             outputs.Add(r);
+            AlignRowLabels();
             outputsPanel.Controls.Add(p);
             return r;
         }
@@ -225,11 +231,11 @@ namespace WireSnd.App.WinForms
         void AddOutput()
         {
             if (loading) return;
-            if (outputs.Count >= MaxOutputs) { Note("Больше " + MaxOutputs + " выходов не бывает."); return; }
+            if (outputs.Count >= MaxOutputs) { Note(L.T("out.noMore", MaxOutputs)); return; }
             AudioDeviceInfo pick = null;
             foreach (var d in deviceList)
                 if (DeviceTakenBy(null, d.Id) == null) { pick = d; break; }
-            if (pick == null) { Note("Свободных устройств вывода нет: каждое устройство можно выбрать только в одном выходе."); return; }
+            if (pick == null) { Note(L.T("out.noFree")); return; }
             AddOutputCore(pick.Id, DefaultName(outputs.Count), pick.ToString());
         }
 
@@ -249,7 +255,7 @@ namespace WireSnd.App.WinForms
             finally { loading = was; }
             FitRow(row);
             SaveSettings();
-            Log("Добавлен выход " + Quoted(row) + ": " + deviceText);
+            Log(L.T("out.addedLog", Quoted(row), deviceText));
             ReconcileOutputs();
             UpdateOutputButtons();
             return row;
@@ -259,7 +265,7 @@ namespace WireSnd.App.WinForms
         {
             if (loading || r.Key == 0 || outputs.Count <= 1) return;
             StopOutput(r);
-            Log("Выход " + Quoted(r) + " удалён");
+            Log(L.T("out.removedLog", Quoted(r)));
             outputs.Remove(r);
             settings.Outputs.Remove(r.Cfg);
             outputsPanel.Controls.Remove(r.Panel);
@@ -282,7 +288,7 @@ namespace WireSnd.App.WinForms
             if (other != null)
             {
                 Select(r.Device, r.Cfg.DeviceId, true);
-                Note("Это устройство уже занято выходом " + Quoted(other) + ": одно и то же устройство нельзя выбрать в двух выходах.");
+                Note(L.T("out.devTaken", Quoted(other)));
                 return;
             }
             r.Cfg.DeviceId = id ?? "";
@@ -369,8 +375,7 @@ namespace WireSnd.App.WinForms
             var lines = new List<string>();
             foreach (var r in outputs)
                 if (r.Looped)
-                    lines.Add("Захват и вывод " + Quoted(r) + " — одно и то же устройство: задержанный звук попадал бы обратно в трансляцию (бесконечное эхо), " +
-                              "поэтому этот выход не запущен. Выберите для него другое устройство.");
+                    lines.Add(L.T("out.loopWarn", Quoted(r)));
             string t = string.Join("\r\n", lines);
             if (lblWarn.Text != t) lblWarn.Text = t;
         }
@@ -380,7 +385,7 @@ namespace WireSnd.App.WinForms
             string ip = txtSource.Text.Trim();
             if (ip.Length == 0) return null;
             if (IPAddress.TryParse(ip, out var manual)) return manual;
-            if (log) Log("«" + ip + "» — не IP-адрес, ищу источник автоматически.");
+            if (log) Log(L.T("ip.invalid", ip));
             return null;
         }
 
@@ -406,15 +411,15 @@ namespace WireSnd.App.WinForms
                     if (hints.Count > 0) s.SetSourceHints(hints);
                 }
                 r.Sink = s;
-                s.Log += m => { if (!(r.Failing && m.StartsWith("Вывод звука ", StringComparison.Ordinal))) Log((outputs.Count > 1 ? "[" + NameOf(r) + "] " : "") + m); };
+                s.Log += m => { if (!(r.Failing && m.StartsWith(L.T("sink.outPrefix"), StringComparison.Ordinal))) Log((outputs.Count > 1 ? "[" + NameOf(r) + "] " : "") + m); };
                 SetupSinkRoom(r, s);
                 if (source != null) source.AttachLocal(s);
                 s.Start();
-                Log("Приём, выход " + Quoted(r) + ": " + (s.IsLocal ? "звук этого ПК, напрямую (без сети)." : "ищу источник…"));
+                Log(L.T("out.recvLog", Quoted(r), L.T(s.IsLocal ? "out.directLog" : "out.searching")));
             }
             catch (Exception ex)
             {
-                Log("Не удалось запустить выход " + Quoted(r) + ": " + ex.Message);
+                Log(L.T("out.startFail", Quoted(r), ex.Message));
                 r.Sink = null;
                 r.Render = null;
                 if (s != null) { try { source?.DetachLocal(s); s.Dispose(); } catch (Exception) { } }
@@ -523,13 +528,13 @@ namespace WireSnd.App.WinForms
 
         string OutputState(OutputRow r)
         {
-            if (!r.Enabled.Checked) return "выключен";
-            if (r.Looped) return "не запущен: совпадает с устройством захвата";
+            if (!r.Enabled.Checked) return L.T("out.st.off");
+            if (r.Looped) return L.T("out.st.loop");
             var s = r.Sink;
-            if (s == null) return chkSink.Checked ? "запуск…" : "приём выключен";
-            if (r.Failing) return DeviceAvailable(r.DeviceId) ? "открываю устройство…" : "устройство недоступно, жду его";
-            string st = s.Playout.Playing ? "играет" : s.IsLocal ? "ждёт звук" : s.Source == null ? "ждёт: источник не найден" : "ждёт звук";
-            if (s.IsLocal) st += " (звук этого ПК)";
+            if (s == null) return L.T(chkSink.Checked ? "out.st.starting" : "out.st.recvOff");
+            if (r.Failing) return L.T(DeviceAvailable(r.DeviceId) ? "out.st.opening" : "out.st.waitDev");
+            string st = s.Playout.Playing ? L.T("stat.playing") : s.IsLocal ? L.T("out.st.waitSound") : s.Source == null ? L.T("out.st.waitSource") : L.T("out.st.waitSound");
+            if (s.IsLocal) st += L.T("out.st.thisPc");
             return st;
         }
 

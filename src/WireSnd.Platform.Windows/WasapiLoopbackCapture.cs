@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using WireSnd.Core.Audio;
@@ -48,15 +49,15 @@ namespace WireSnd.Platform.Windows
             IAudioClient client = null;
             IAudioCaptureClient cap = null;
             IntPtr mmcss = IntPtr.Zero;
-            string stage = "поиск устройства";
+            string stage = L.T("wasapi.st.find");
             try
             {
                 en = CoreAudio.CreateEnumerator();
                 dev = WasapiDevices.Open(en, deviceId);
-                stage = "открытие устройства";
+                stage = L.T("wasapi.st.open");
                 client = (IAudioClient)dev.Activate(ref CoreAudio.IID_IAudioClient, CoreAudio.ClsctxAll, IntPtr.Zero);
 
-                stage = "инициализация";
+                stage = L.T("wasapi.st.init");
                 IntPtr mix = client.GetMixFormat();
                 WaveFormatInfo fmt;
                 try
@@ -67,7 +68,7 @@ namespace WireSnd.Platform.Windows
                 finally { Marshal.FreeCoTaskMem(mix); }
                 FormatDescription = fmt.ToString();
                 if (!fmt.IsFloat && !(fmt.IsPcm && (fmt.Bits == 16 || fmt.Bits == 24 || fmt.Bits == 32)))
-                    throw new NotSupportedException("Формат устройства не поддерживается: " + fmt);
+                    throw new NotSupportedException(L.T("wasapi.fmtUnsupported", fmt));
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
                 var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate) : null;
@@ -76,9 +77,9 @@ namespace WireSnd.Platform.Windows
                 var out48 = new float[0];
 
                 mmcss = Mmcss.Join();
-                stage = "запуск";
+                stage = L.T("wasapi.st.start");
                 client.Start();
-                stage = "захват";
+                stage = L.T("wasapi.st.capture");
                 while (!stop)
                 {
                     Thread.Sleep(5);
@@ -126,7 +127,7 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "захват", stage));
+                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "capture", stage));
             }
             finally
             {

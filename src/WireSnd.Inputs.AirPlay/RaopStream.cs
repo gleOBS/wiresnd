@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
@@ -194,7 +195,7 @@ namespace WireSnd.Inputs.AirPlay
                     }
                 }
             }
-            catch (Exception) { if (!stop) Finish("ошибка приёма UDP"); }
+            catch (Exception) { if (!stop) Finish(L.T("raop.udpErr")); }
         }
 
         /// <summary>True when the packet is a well-formed audio packet (it was handed on to the buffer).</summary>
@@ -386,7 +387,7 @@ namespace WireSnd.Inputs.AirPlay
             {
                 while (!stop)
                 {
-                    if (p.Session.Closed) { Finish("сеанс закрыт приёмником звука"); return; }
+                    if (p.Session.Closed) { Finish(L.T("raop.sessClosed")); return; }
                     double wait = Step();
                     if (wait < 0) continue;               // more to do right now
                     int ms = (int)Math.Max(1, Math.Min(20, wait * 1000));
@@ -394,7 +395,7 @@ namespace WireSnd.Inputs.AirPlay
                     kick.Wait(ms);
                 }
             }
-            catch (Exception ex) { if (!stop) Finish("ошибка воспроизведения: " + ex.Message); }
+            catch (Exception ex) { if (!stop) Finish(L.T("raop.playErr", ex.Message)); }
         }
 
         /// <summary>Plays at most one packet. Returns seconds to wait, or -1 when it did something and should run again.</summary>
@@ -469,7 +470,7 @@ namespace WireSnd.Inputs.AirPlay
             {
                 for (int i = 0; i < frames * 2; i++) fbuf[i] = pcm[i] / 32768f;
             }
-            if (!p.Session.Write(fbuf, frames, 44100)) { Finish("приёмник звука закрыл сеанс"); return 1; }
+            if (!p.Session.Write(fbuf, frames, 44100)) { Finish(L.T("raop.sinkClosed")); return 1; }
             return -1;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -15,18 +16,16 @@ namespace WireSnd.App.WinForms
         readonly TextBox txtRoom = new TextBox { Width = 180, MaxLength = 32 };
         readonly TrackBar trkVolume = NewVolumeBar(200);
         readonly Label lblVolume = new Label { AutoSize = true, Margin = new Padding(0, 6, 8, 3), MinimumSize = new Size(42, 0) };
-        readonly CheckBox chkMute = new CheckBox { Text = "Без звука", AutoSize = true, Margin = new Padding(3, 4, 3, 3) };
+        readonly CheckBox chkMute = new CheckBox { AutoSize = true, Margin = new Padding(3, 4, 3, 3) };
         readonly Label lblRoomsHint = new Label
         {
             Name = "lblRoomsHint", AutoSize = true, ForeColor = SystemColors.GrayText,
-            Text = "Список общий для всех ПК связки: громкость, «Без звука» и поправку любой комнаты можно менять с любого ПК.",
         };
         readonly Label lblSinkRoomHint = new Label
         {
             Name = "lblSinkRoomHint", AutoSize = true, ForeColor = SystemColors.GrayText,
-            Text = "Поправка сдвигает именно эту комнату. Её можно менять с любого ПК связки — на странице «Комнаты» и в выезжающей панели «Комнаты»; изменения видны везде.",
         };
-        readonly Button btnRoomsMenu = new Button { Name = "btnRoomsMenu", Text = "≡  Комнаты", AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right };
+        readonly Button btnRoomsMenu = new Button { Name = "btnRoomsMenu", AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right };
 
         RoomsList roomsPage, roomsFlyoutList;
         FlyoutPanel flyout;
@@ -72,10 +71,10 @@ namespace WireSnd.App.WinForms
                 {
                     bool any = f.AnySinkRunning;
                     if (!any && f.source == null)
-                        return "Нет связки: ни трансляция, ни приём не запущены. Включите их — здесь появятся все комнаты.";
+                        return L.T("rooms.emptyNone");
                     if (any && f.source == null && f.GroupSink() == null)
-                        return "Приёмник ещё не нашёл источник. Как только найдёт, здесь появятся все комнаты связки.";
-                    return "Комнат пока нет: приёмники ещё не подключились.";
+                        return L.T("rooms.emptyNoSource");
+                    return L.T("rooms.emptyNoRooms");
                 }
             }
 
@@ -122,8 +121,8 @@ namespace WireSnd.App.WinForms
         void BuildFlyout()
         {
             flyout = new FlyoutPanel { Name = "panelRoomsFlyout", Visible = false, Tag = "keepback", TabStop = false };
-            lblFlyoutTitle = new Label { Name = "lblFlyoutTitle", Text = "Комнаты", AutoSize = true, Tag = "title" };
-            lblFlyoutHint = new Label { Name = "lblFlyoutHint", Text = "Общий список всех ПК связки.", AutoSize = true, ForeColor = SystemColors.GrayText };
+            lblFlyoutTitle = new Label { Name = "lblFlyoutTitle", AutoSize = true, Tag = "title" };
+            lblFlyoutHint = new Label { Name = "lblFlyoutHint", AutoSize = true, ForeColor = SystemColors.GrayText };
             flyoutScroll = new Panel { Name = "panelFlyoutScroll", AutoScroll = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
             flyoutScroll.Controls.Add(roomsFlyoutList);
             roomsFlyoutList.Dock = DockStyle.Top;

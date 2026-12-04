@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -24,7 +25,7 @@ namespace WireSnd.App.WinForms.Ui
             BackColor = Theme.Nav;
             ForeColor = Theme.Text;
             Font = Theme.Nav10;
-            AccessibleName = "Разделы";
+            AccessibleName = L.T("nav.sections");
         }
 
         public int Count => texts.Length;
@@ -159,7 +160,7 @@ namespace WireSnd.App.WinForms.Ui
             public override AccessibleStates State => AccessibleStates.Selectable | AccessibleStates.Focusable
                 | (owner.selected == index ? AccessibleStates.Selected | AccessibleStates.Focused : 0);
             public override Rectangle Bounds => owner.RectangleToScreen(owner.ItemRect(index));
-            public override string DefaultAction => "Выбрать";
+            public override string DefaultAction => L.T("nav.select");
             public override void DoDefaultAction() { owner.SelectedIndex = index; }
         }
     }

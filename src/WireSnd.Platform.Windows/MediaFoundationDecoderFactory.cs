@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -62,7 +63,7 @@ namespace WireSnd.Platform.Windows
         public IMediaDecoder Open(Uri url, string mimeHint, long startPositionMs)
         {
             if (url == null) throw new ArgumentNullException(nameof(url));
-            if (!EnsureStarted()) throw new NotSupportedException("Media Foundation недоступна в этой системе");
+            if (!EnsureStarted()) throw new NotSupportedException(L.T("mf.unavailable"));
             var stream = HttpMediaStream.Open(url, 0);
             try
             {
@@ -92,7 +93,7 @@ namespace WireSnd.Platform.Windows
             while ((n = s.Read(buf, 0, buf.Length)) > 0)
             {
                 ms.Write(buf, 0, n);
-                if (ms.Length > MaxSpoolBytes) { ms.Dispose(); throw new NotSupportedException("Поток без длины длиннее 256 МБ не поддерживается"); }
+                if (ms.Length > MaxSpoolBytes) { ms.Dispose(); throw new NotSupportedException(L.T("mf.tooLong")); }
             }
             ms.Position = 0;
             return ms;
@@ -125,7 +126,7 @@ namespace WireSnd.Platform.Windows
                 com = new ComStream(body);
                 try
                 {
-                    Check(Mf.MFCreateMFByteStreamOnStream(com, out byteStream), "поток");
+                    Check(Mf.MFCreateMFByteStreamOnStream(com, out byteStream), L.T("mf.w.stream"));
                     try
                     {
                         var attrs = (IMFAttributes)byteStream;
@@ -133,9 +134,9 @@ namespace WireSnd.Platform.Windows
                         if (!string.IsNullOrEmpty(mime)) { var kc = Mf.ByteStreamContentType; attrs.SetString(ref kc, mime); }
                     }
                     catch (Exception) { }
-                    Check(Mf.MFCreateSourceReaderFromByteStream(byteStream, null, out reader), "формат");
-                    Check(reader.SetStreamSelection(AllStreams, 0), "выбор потока");
-                    Check(reader.SetStreamSelection(FirstAudio, 1), "нет звуковой дорожки");
+                    Check(Mf.MFCreateSourceReaderFromByteStream(byteStream, null, out reader), L.T("mf.w.format"));
+                    Check(reader.SetStreamSelection(AllStreams, 0), L.T("mf.w.select"));
+                    Check(reader.SetStreamSelection(FirstAudio, 1), L.T("mf.w.noAudio"));
 
                     int nativeRate = 44100;
                     if (reader.GetNativeMediaType(FirstAudio, 0, out var native) >= 0 && native != null)
@@ -144,7 +145,7 @@ namespace WireSnd.Platform.Windows
                         if (native.GetUINT32(ref k, out int r) >= 0 && r >= 8000 && r <= 384000) nativeRate = r;
                         Marshal.FinalReleaseComObject(native);
                     }
-                    Check(Mf.MFCreateMediaType(out var want), "тип");
+                    Check(Mf.MFCreateMediaType(out var want), L.T("mf.w.type"));
                     try
                     {
                         var major = Mf.MediaTypeAudio; var sub = Mf.AudioFormatFloat;
@@ -157,7 +158,7 @@ namespace WireSnd.Platform.Windows
                         Set(want, Mf.MtBlockAlignment, 8);
                         Set(want, Mf.MtAvgBytesPerSecond, nativeRate * 8);
                         Set(want, Mf.MtAllSamplesIndependent, 1);
-                        Check(reader.SetCurrentMediaType(FirstAudio, IntPtr.Zero, want), "вывод float");
+                        Check(reader.SetCurrentMediaType(FirstAudio, IntPtr.Zero, want), L.T("mf.w.float"));
                     }
                     finally { Marshal.FinalReleaseComObject(want); }
 
@@ -177,7 +178,7 @@ namespace WireSnd.Platform.Windows
                     {
                         var none = Guid.Empty;
                         var pos = new PropVariant { vt = 20, value = startMs * 10000 };   // VT_I8
-                        Check(reader.SetCurrentPosition(ref none, ref pos), "перемотка");
+                        Check(reader.SetCurrentPosition(ref none, ref pos), L.T("mf.w.seek"));
                     }
                 }
                 catch (Exception)
@@ -192,8 +193,8 @@ namespace WireSnd.Platform.Windows
             Exception Failure(int hr, string what)
             {
                 var inner = com.LastError;
-                if (inner != null) return new IOException("Ошибка чтения источника: " + inner.Message, inner);
-                return new NotSupportedException("Media Foundation не открыла поток (" + what + ", 0x" + hr.ToString("X8") + ")");
+                if (inner != null) return new IOException(L.T("mf.readErr", inner.Message), inner);
+                return new NotSupportedException(L.T("mf.notOpened", what, hr.ToString("X8")));
             }
 
             void Check(int hr, string what)
@@ -229,8 +230,8 @@ namespace WireSnd.Platform.Windows
                 {
                     int hr = reader.ReadSample(FirstAudio, 0, out _, out uint flags, out _, out IMFSample sample);
                     if (disposed != 0) return false;
-                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException("Ошибка чтения источника: " + com.LastError.Message, com.LastError) : new IOException("Media Foundation: ошибка декодирования 0x" + hr.ToString("X8"));
-                    if ((flags & 1) != 0) throw new IOException("Media Foundation: ошибка потока");
+                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException(L.T("mf.readErr", com.LastError.Message), com.LastError) : new IOException(L.T("mf.decodeErr", hr.ToString("X8")));
+                    if ((flags & 1) != 0) throw new IOException(L.T("mf.streamErr"));
                     if ((flags & 0x20) != 0)   // the output type changed in the middle: a stream we cannot follow
                     {
                         int newRate = rate;
@@ -240,7 +241,7 @@ namespace WireSnd.Platform.Windows
                             cur.GetUINT32(ref k, out newRate);
                             Marshal.FinalReleaseComObject(cur);
                         }
-                        if (newRate != rate) { if (sample != null) Marshal.FinalReleaseComObject(sample); throw new NotSupportedException("Смена частоты в потоке"); }
+                        if (newRate != rate) { if (sample != null) Marshal.FinalReleaseComObject(sample); throw new NotSupportedException(L.T("mf.rateChange")); }
                     }
                     if (sample != null)
                     {
@@ -256,7 +257,7 @@ namespace WireSnd.Platform.Windows
                                         {
                                             int floats = len / 4;
                                             // a hostile file must not make the decoder ask for an unbounded buffer: two seconds of stereo at the highest rate is the ceiling
-                                            if (len < 0 || floats > MaxSampleFloats) throw new IOException("Media Foundation: слишком большой блок отсчётов");
+                                            if (len < 0 || floats > MaxSampleFloats) throw new IOException(L.T("mf.bigBlock"));
                                             if (floats > 0)
                                             {
                                                 if (pend.Length < floats) pend = new float[floats];

@@ -1,5 +1,6 @@
 #if NETFRAMEWORK
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.Devices.Enumeration;
@@ -48,7 +49,7 @@ namespace WireSnd.Platform.Windows
         public static string ProbeApi()
         {
             if (!ApiInformation.IsTypePresent("Windows.Media.Audio.AudioPlaybackConnection"))
-                return "нужна Windows 10 версии 2004 или новее";
+                return L.T("bt.needWin");
             return "";
         }
 
@@ -82,7 +83,7 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                host.Say("не удалось запустить поиск устройств: " + ex.Message);
+                host.Say(L.T("bt.scanStartFail", ex.Message));
                 lock (l) { if (watcher == w) watcher = null; }
                 if (w != null) Detach(w);
             }
@@ -115,7 +116,7 @@ namespace WireSnd.Platform.Windows
                 }
                 host.Appeared(key, info.Name);
             }
-            catch (Exception ex) { SaySafe("ошибка при чтении устройства: " + ex.Message); }
+            catch (Exception ex) { SaySafe(L.T("bt.readErr", ex.Message)); }
         }
 
         void OnRemoved(DeviceWatcher sender, DeviceInformationUpdate update)
@@ -131,7 +132,7 @@ namespace WireSnd.Platform.Windows
                 }
                 host.Gone(key);               // the set answers with a Close carrying the right attempt
             }
-            catch (Exception ex) { SaySafe("ошибка при удалении устройства: " + ex.Message); }
+            catch (Exception ex) { SaySafe(L.T("bt.removeErr", ex.Message)); }
         }
 
         void OnEnumerated(DeviceWatcher sender, object args)
@@ -162,7 +163,7 @@ namespace WireSnd.Platform.Windows
                 if (restart) StartWatcher();
                 if (ticks % 20 == 0) CheckAdapter();
             }
-            catch (Exception ex) { SaySafe("ошибка опроса: " + ex.Message); }
+            catch (Exception ex) { SaySafe(L.T("bt.pollErr", ex.Message)); }
         }
 
         // ---- adapter ----
@@ -182,7 +183,7 @@ namespace WireSnd.Platform.Windows
                         any = true;
                         if (r.State == RadioState.On) on = true;
                     }
-                    host.Adapter(!any ? "нет Bluetooth-адаптера" : !on ? "Bluetooth выключен" : "");
+                    host.Adapter(!any ? L.T("bt.noAdapter") : !on ? L.T("bt.off") : "");
                 }
                 catch (Exception) { /* unknown: keep what was reported before */ }
                 finally { lock (l) radioBusy = false; }
@@ -210,7 +211,7 @@ namespace WireSnd.Platform.Windows
                 if (deviceId != null) conns[key] = e;
             }
             if (replaced != null) foreach (var r in replaced) Release(r);
-            if (deviceId == null) { host.Lost(key, attempt, "устройство недоступно"); return; }
+            if (deviceId == null) { host.Lost(key, attempt, L.T("bt.devUnavailable")); return; }
             Task.Run(() => OpenAsync(key, e, deviceId));
         }
 
@@ -221,7 +222,7 @@ namespace WireSnd.Platform.Windows
                 // the last check before a connection exists: still wanted by the policy, not closed meanwhile
                 if (!ledger.IsActive(key, e.Attempt) || !host.IsCurrent(key, e.Attempt) || IsCancelled(e)) { Cancel(key, e); return; }
                 var c = AudioPlaybackConnection.TryCreateFromId(deviceId);
-                if (c == null) { Fail(key, e, "устройство недоступно"); return; }
+                if (c == null) { Fail(key, e, L.T("bt.devUnavailable")); return; }
                 bool cancelled;
                 lock (l) { cancelled = e.Cancelled || disposed; if (!cancelled) e.Conn = c; }
                 if (cancelled) { DisposeQuietly(c); return; }
@@ -236,8 +237,8 @@ namespace WireSnd.Platform.Windows
                 if (status != AudioPlaybackConnectionOpenResultStatus.Success)
                 {
                     Fail(key, e, status == AudioPlaybackConnectionOpenResultStatus.RequestTimedOut ? null
-                        : status == AudioPlaybackConnectionOpenResultStatus.DeniedBySystem ? "отклонено системой"
-                        : "не удалось открыть (0x" + result.ExtendedError.HResult.ToString("X8") + ")");
+                        : status == AudioPlaybackConnectionOpenResultStatus.DeniedBySystem ? L.T("bt.deniedSystem")
+                        : L.T("bt.openFail", result.ExtendedError.HResult.ToString("X8")));
                     return;
                 }
                 lock (l) { if (e.Cancelled || disposed) return; e.WasOpened = true; }
@@ -268,7 +269,7 @@ namespace WireSnd.Platform.Windows
                 ledger.End(key, e.Attempt);
                 host.Lost(key, e.Attempt, null);
             }
-            catch (Exception ex) { SaySafe("ошибка состояния соединения: " + ex.Message); }
+            catch (Exception ex) { SaySafe(L.T("bt.stateErr", ex.Message)); }
         }
 
         void Fail(string key, Entry e, string reason)

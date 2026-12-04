@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -39,7 +40,7 @@ namespace WireSnd.Platform.Windows
                 bool ok = false;
                 string reason;
                 try { ok = ProbeCore(out reason); }
-                catch (Exception ex) { reason = "Bluetooth недоступен: " + ex.GetType().Name; }
+                catch (Exception ex) { reason = L.T("bt.unavailable", ex.GetType().Name); }
                 supported = ok;
                 unsupportedReason = ok ? "" : reason;
                 probed = true;
@@ -50,7 +51,7 @@ namespace WireSnd.Platform.Windows
         {
             reason = "";
 #if NETFRAMEWORK
-            if (!WindowsAtLeast(10, 0, 19041)) { reason = "нужна Windows 10 версии 2004 или новее"; return false; }
+            if (!WindowsAtLeast(10, 0, 19041)) { reason = L.T("bt.needWin"); return false; }
             try
             {
                 // the first place where WinRT types are touched, and only on a new enough Windows
@@ -58,14 +59,14 @@ namespace WireSnd.Platform.Windows
                 if (problem.Length > 0) { reason = problem; return false; }
                 return true;
             }
-            catch (TypeLoadException) { reason = "нужна Windows 10 версии 2004 или новее"; }
-            catch (FileNotFoundException) { reason = "нужна Windows 10 версии 2004 или новее"; }
-            catch (PlatformNotSupportedException) { reason = "нужна Windows 10 версии 2004 или новее"; }
-            catch (COMException) { reason = "Bluetooth недоступен в этой системе"; }
-            catch (Exception ex) { reason = "Bluetooth недоступен: " + ex.GetType().Name; }
+            catch (TypeLoadException) { reason = L.T("bt.needWin"); }
+            catch (FileNotFoundException) { reason = L.T("bt.needWin"); }
+            catch (PlatformNotSupportedException) { reason = L.T("bt.needWin"); }
+            catch (COMException) { reason = L.T("bt.unavailableHere"); }
+            catch (Exception ex) { reason = L.T("bt.unavailable", ex.GetType().Name); }
             return false;
 #else
-            reason = "Bluetooth поддерживается только в сборке для .NET Framework";
+            reason = L.T("bt.netfxOnly");
             return false;
 #endif
         }
@@ -138,7 +139,7 @@ namespace WireSnd.Platform.Windows
         {
             this.gate = gate ?? throw new ArgumentNullException(nameof(gate));
             // a gate that throws means "no" (the set also guards it)
-            driver = new BluetoothDriver(d => this.gate.IsAllowed(InputService.Bluetooth, d), null, m => Say("ошибка: " + m));
+            driver = new BluetoothDriver(d => this.gate.IsAllowed(InputService.Bluetooth, d), null, m => Say(L.T("bt.err", m)));
         }
 
         /// <summary>Throws only when this Windows cannot do it at all. No adapter / no paired devices is not an error: it waits.</summary>
@@ -153,7 +154,7 @@ namespace WireSnd.Platform.Windows
             if (!IsSupported) throw new InvalidOperationException(unsupportedReason);
             IBluetoothBackend b;
             try { b = CreateBackend(new Host(this)); }
-            catch (Exception ex) { throw new InvalidOperationException("Bluetooth недоступен: " + ex.GetType().Name, ex); }
+            catch (Exception ex) { throw new InvalidOperationException(L.T("bt.unavailable", ex.GetType().Name), ex); }
                         lock (sync)
             {
                 if (disposed) { SafeDispose(b); return; }
@@ -162,9 +163,9 @@ namespace WireSnd.Platform.Windows
                 gate.Changed += OnGateChanged;      // before the first device is looked at: a change is never missed; under the lock, so never after Dispose
             }
             try { b.Start(); }
-            catch (Exception ex) { Say("не удалось начать поиск устройств: " + ex.Message); }
+            catch (Exception ex) { Say(L.T("bt.scanFail", ex.Message)); }
             lock (sync) { if (!disposed) timer = new Timer(OnTick, null, 1000, 1000); }
-            Say("ожидаю телефоны: этот ПК виден как Bluetooth-колонка для сопряжённых разрешённых устройств");
+            Say(L.T("bt.waitingPhones"));
         }
 
         public void Dispose()
@@ -204,11 +205,11 @@ namespace WireSnd.Platform.Windows
                     string problem; lock (sync) problem = adapterProblem;
                     if (problem.Length > 0) return problem;
                     int n = set.ConnectedCount;
-                    if (n > 0) return "подключено " + n;
+                    if (n > 0) return L.T("bt.status.connected", n);
                     var peers = set.Snapshot();
-                    if (peers.Count == 0) return "нет сопряжённых устройств";
-                    foreach (var p in peers) if (p.State != "заблокировано") return "ожидаю телефон";
-                    return "устройства не разрешены";
+                    if (peers.Count == 0) return L.T("bt.status.noPaired");
+                    foreach (var p in peers) if (p.State != L.T("bt.state.blocked")) return L.T("bt.status.waitPhone");
+                    return L.T("bt.status.notAllowed");
                 }
                 catch (Exception) { return ""; }
             }
@@ -227,7 +228,7 @@ namespace WireSnd.Platform.Windows
                 IBluetoothBackend b; lock (sync) b = backend;
                 b?.Tick();
             }
-            catch (Exception ex) { Say("внутренняя ошибка: " + ex.Message); }
+            catch (Exception ex) { Say(L.T("bt.internalErr", ex.Message)); }
             finally { Monitor.Exit(tickLock); }
         }
 
@@ -246,7 +247,7 @@ namespace WireSnd.Platform.Windows
             {
                 Execute(set.PeerGone(key));
                 lock (sync) loggedState.Remove(key);
-                Say("устройство удалено из сопряжённых: " + key);
+                Say(L.T("bt.removed", key));
             });
         }
 
@@ -281,12 +282,12 @@ namespace WireSnd.Platform.Windows
                 adapterKnown = true;
             }
             if (!changed) return;
-            Say(problem.Length > 0 ? problem + " — жду, пока его включат" : "Bluetooth-адаптер доступен");
+            Say(problem.Length > 0 ? L.T("bt.adapterWait", problem) : L.T("bt.adapterOk"));
         }
 
         void OnEnumerated()
         {
-            if (set.PeerCount == 0) Say("сопряжённых устройств нет: сопрягите телефон в параметрах Windows (Bluetooth и устройства)");
+            if (set.PeerCount == 0) Say(L.T("bt.noPairedHelp"));
         }
 
         // ---- plumbing ----
@@ -310,16 +311,16 @@ namespace WireSnd.Platform.Windows
                 loggedState[key] = state;
             }
             string who = "«" + (name.Length > 0 ? name : key) + "» [" + key + "]";
-            if (state == "заблокировано") Say(who + ": не разрешено — соединение не создаётся (разрешите устройство в списке)");
-            else if (state == "подключено") Say(who + ": подключено");
-            else Say(who + ": " + state);
+            if (state == L.T("bt.state.blocked")) Say(L.T("bt.notAllowedLog", who));
+            else if (state == L.T("bt.state.connected")) Say(L.T("bt.connectedLog", who));
+            else Say(L.T("bt.stateLog", who, state));
         }
 
         void Safe(Action a)
         {
             if (disposed) return;
             try { a(); }
-            catch (Exception ex) { Say("внутренняя ошибка: " + ex.Message); }
+            catch (Exception ex) { Say(L.T("bt.internalErr", ex.Message)); }
         }
 
         void Say(string message)

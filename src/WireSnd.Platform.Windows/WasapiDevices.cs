@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using WireSnd.Platform.Windows.Interop;
@@ -11,7 +12,7 @@ namespace WireSnd.Platform.Windows
         public string Name;
         public bool IsDefault;
 
-        public override string ToString() => IsDefault ? Name + " (по умолчанию)" : Name;
+        public override string ToString() => IsDefault ? L.T("wasapi.defaultSuffix", Name) : Name;
     }
 
     public static class WasapiDevices

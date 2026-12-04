@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
@@ -239,7 +240,7 @@ namespace WireSnd.Inputs.AirPlay
                     }
                 }
             }
-            catch (Exception ex) { log("Ошибка mDNS: " + ex.Message); }
+            catch (Exception ex) { log(L.T("mdns.err", ex.Message)); }
         }
 
         /// <summary>Waits; true when woken early (stop or conflict).</summary>
@@ -250,7 +251,7 @@ namespace WireSnd.Inputs.AirPlay
             string old = InstanceLabel;
             lock (stateLock) { suffix++; instance = MakeInstance(suffix); }
             conflict = false;
-            log("Имя «" + old + "» уже занято в сети, используется «" + InstanceLabel + "»");
+            log(L.T("mdns.nameTaken", old, InstanceLabel));
         }
 
         /// <summary>Probes for the name. False when a conflict forced a rename (the caller starts over).</summary>

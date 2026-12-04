@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -172,13 +173,13 @@ namespace WireSnd.Core.Inputs
         {
             Slot slot;
             lock (state) slot = slots.Find(x => x.Service == service);
-            if (slot == null) return "не поддерживается";
-            if (!gate.IsServiceEnabled(service)) return "выключено";
+            if (slot == null) return L.T("in.unsupported");
+            if (!gate.IsServiceEnabled(service)) return L.T("in.off");
             IInputReceiver running;
             lock (state)
             {
                 running = slot.Receiver;
-                if (running == null && slot.Error != null) return "ошибка: " + slot.Error;
+                if (running == null && slot.Error != null) return L.T("in.error", slot.Error);
             }
             if (running != null)
             {
@@ -188,9 +189,9 @@ namespace WireSnd.Core.Inputs
                 {
                     try { detail = (rs.Status ?? "").Trim(); } catch (Exception) { detail = ""; }
                 }
-                return detail.Length > 0 ? "работает · " + detail : "работает";
+                return detail.Length > 0 ? L.T("in.runningDetail", detail) : L.T("in.running");
             }
-            return ShouldRun(service) ? "запускается" : "нет разрешённых устройств";
+            return ShouldRun(service) ? L.T("in.starting") : L.T("in.noAllowed");
         }
 
         // ---- triggers ----
@@ -234,7 +235,7 @@ namespace WireSnd.Core.Inputs
             // is simply repeated by the next Apply / Tick (every request runs the whole pass again).
             DateTime? now;      // null: the clock failed — receivers may still be stopped, none is started
             try { now = utcNow(); }
-            catch (Exception ex) { now = null; Say("Плееры: часы недоступны: " + ex.Message); }
+            catch (Exception ex) { now = null; Say(L.T("in.clockFail", ex.Message)); }
             bool master;
             try { master = gate.Enabled; }
             catch (Exception) { master = false; }
@@ -249,7 +250,7 @@ namespace WireSnd.Core.Inputs
             foreach (var slot in all)
             {
                 try { ApplySlot(slot, name, now); }
-                catch (Exception ex) { Say("Плееры: " + InputServiceNames.Of(slot.Service) + " — внутренняя ошибка: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.svcInternal", InputServiceNames.Of(slot.Service), ex.Message)); }
             }
         }
 
@@ -285,8 +286,8 @@ namespace WireSnd.Core.Inputs
             try
             {
                 r = factory(name, gate, player);
-                if (r == null) throw new InvalidOperationException("приёмник не создан");
-                handler = m => Say("Плееры: " + svc + " — " + m);
+                if (r == null) throw new InvalidOperationException(L.T("in.noReceiver"));
+                handler = m => Say(L.T("in.svcMsg", svc, m));
                 r.Log += handler;
                 r.Start();
                 bool late;
@@ -310,7 +311,7 @@ namespace WireSnd.Core.Inputs
                     try { r.Dispose(); } catch (Exception) { }
                     return;
                 }
-                Say("Плееры: " + svc + " — запущен как «" + name + "»");
+                Say(L.T("in.svcStarted", svc, name));
             }
             catch (Exception ex)
             {
@@ -330,7 +331,7 @@ namespace WireSnd.Core.Inputs
                     announce = slot.LoggedError != msg;
                     slot.LoggedError = msg;
                 }
-                if (announce) Say("Плееры: " + svc + " — ошибка запуска: " + msg);
+                if (announce) Say(L.T("in.svcStartErr", svc, msg));
             }
         }
 
@@ -349,20 +350,20 @@ namespace WireSnd.Core.Inputs
             if (r == null) return;
             string svc = InputServiceNames.Of(slot.Service);
             try { player.CloseService(slot.Service); }
-            catch (Exception ex) { Say("Плееры: " + svc + " — ошибка закрытия звука: " + ex.Message); }
+            catch (Exception ex) { Say(L.T("in.svcCloseAudioErr", svc, ex.Message)); }
             try
             {
                 try { if (handler != null) r.Log -= handler; } catch (Exception) { }
                 try { r.Dispose(); }
-                catch (Exception ex) { Say("Плееры: " + svc + " — ошибка при остановке: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.svcStopErr", svc, ex.Message)); }
             }
             finally
             {
                 // a session that slipped in while the receiver was shutting down
                 try { player.CloseService(slot.Service); }
-                catch (Exception ex) { Say("Плееры: " + svc + " — ошибка закрытия звука: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.svcCloseAudioErr", svc, ex.Message)); }
             }
-            Say("Плееры: " + svc + " — остановлен");
+            Say(L.T("in.svcStopped", svc));
         }
 
         // ---- output ----
@@ -408,10 +409,10 @@ namespace WireSnd.Core.Inputs
             try
             {
                 o = openOutput();
-                if (o == null) throw new InvalidOperationException("устройство вывода не открыто");
+                if (o == null) throw new InvalidOperationException(L.T("in.outNotOpen"));
                 var mine = o;
                 // raised on the audio thread: only note it, the runner reacts on the next Tick
-                o.Failed += ex => { lock (state) { failedOutput = mine; failedMessage = ex == null ? "сбой вывода" : ex.Message; } };
+                o.Failed += ex => { lock (state) { failedOutput = mine; failedMessage = ex == null ? L.T("in.outFail") : ex.Message; } };
                 o.Start(player);
                 output = o;
             }
@@ -429,7 +430,7 @@ namespace WireSnd.Core.Inputs
             output = null;
             idleSince = null;
             if (o == null) return;
-            try { o.Dispose(); } catch (Exception ex) { Say("Плееры: ошибка при закрытии вывода: " + ex.Message); }
+            try { o.Dispose(); } catch (Exception ex) { Say(L.T("in.outCloseErr", ex.Message)); }
         }
 
         /// <summary>One line per distinct error, and the same one again only after a minute.</summary>
@@ -438,7 +439,7 @@ namespace WireSnd.Core.Inputs
             if (msg == lastOutputLogged && now - lastOutputLogAt < OutputLogGap) return;
             lastOutputLogged = msg;
             lastOutputLogAt = now;
-            Say("Плееры: сбой устройства вывода: " + msg + " (повтор через несколько секунд)");
+            Say(L.T("in.outDeviceFail", msg));
         }
 
         void Say(string m)
@@ -461,11 +462,11 @@ namespace WireSnd.Core.Inputs
                 try { gate.Changed -= OnGateChanged; } catch (Exception) { }
                 try { player.SessionChanged -= OnSessionChanged; } catch (Exception) { }
                 try { player.CloseAll(); }                  // sound first
-                catch (Exception ex) { Say("Плееры: ошибка закрытия звука: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.closeAudioErr", ex.Message)); }
                 try { applyRunner.Kick(); applyRunner.Drain(); }
-                catch (Exception ex) { Say("Плееры: ошибка остановки: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.stopErr", ex.Message)); }
                 try { outputRunner.Kick(); outputRunner.Drain(); }
-                catch (Exception ex) { Say("Плееры: ошибка остановки вывода: " + ex.Message); }
+                catch (Exception ex) { Say(L.T("in.stopOutErr", ex.Message)); }
                 // Not only the background runner: it may have been busy elsewhere (or be this very thread), and one
                 // failing receiver must not leave the others alive. Every slot is stopped here, each on its own.
                 Slot[] all;
@@ -473,7 +474,7 @@ namespace WireSnd.Core.Inputs
                 foreach (var slot in all)
                 {
                     try { Stop(slot); }
-                    catch (Exception ex) { Say("Плееры: " + InputServiceNames.Of(slot.Service) + " — ошибка при остановке: " + ex.Message); }
+                    catch (Exception ex) { Say(L.T("in.svcStopErr", InputServiceNames.Of(slot.Service), ex.Message)); }
                 }
             }
             finally
@@ -512,7 +513,7 @@ namespace WireSnd.Core.Inputs
                         if (!dirty) { running = false; owner = 0; Monitor.PulseAll(l); return; }
                         dirty = false;
                     }
-                    try { work(); } catch (Exception ex) { say("Плееры: внутренняя ошибка: " + ex.Message); }
+                    try { work(); } catch (Exception ex) { say(L.T("in.internalErr", ex.Message)); }
                 }
             }
 

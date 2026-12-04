@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -64,7 +65,7 @@ namespace WireSnd.Inputs.Dlna
         static void CheckL16(int rate, int ch)
         {
             if (rate < MinRate || rate > MaxRate || ch < 1 || ch > MaxChannels)
-                throw new NotSupportedException("Параметры L16 вне допустимых пределов");
+                throw new NotSupportedException(L.T("dec.l16"));
         }
 
         static bool IsWav(string m) => m == "audio/wav" || m == "audio/x-wav" || m == "audio/wave" || m == "audio/vnd.wave";
@@ -182,20 +183,20 @@ namespace WireSnd.Inputs.Dlna
                     case 16: kind = PcmKind.S16; break;
                     case 24: kind = PcmKind.S24; break;
                     case 32: kind = PcmKind.S32; break;
-                    default: throw new NotSupportedException("WAV: разрядность " + bits + " не поддерживается");
+                    default: throw new NotSupportedException(L.T("dec.wavBits", bits));
                 }
             }
             else if (tag == 3)
             {
                 if (bits == 32) kind = PcmKind.F32;
                 else if (bits == 64) kind = PcmKind.F64;
-                else throw new NotSupportedException("WAV: разрядность float " + bits + " не поддерживается");
+                else throw new NotSupportedException(L.T("dec.wavFloat", bits));
             }
             else return null;
-            if (ch < 1 || ch > MaxChannels) throw new NotSupportedException("WAV: число каналов " + ch);
-            if (rateRaw < MinRate || rateRaw > MaxRate) throw new NotSupportedException("WAV: частота " + rateRaw);
+            if (ch < 1 || ch > MaxChannels) throw new NotSupportedException(L.T("dec.wavCh", ch));
+            if (rateRaw < MinRate || rateRaw > MaxRate) throw new NotSupportedException(L.T("dec.wavRate", rateRaw));
             int bps = bits / 8;
-            if (ba != bps * ch) throw new NotSupportedException("WAV: BlockAlign " + ba + " не равен каналы × байты на отсчёт");
+            if (ba != bps * ch) throw new NotSupportedException(L.T("dec.wavAlign", ba));
             return new PcmFormat { Kind = kind, Channels = ch, Rate = (int)rateRaw, BytesPerSample = bps, BlockAlign = ba };
         }
 

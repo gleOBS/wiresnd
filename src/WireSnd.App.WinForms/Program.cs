@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Diagnostics;
 using System.Runtime;
 using System.Runtime.InteropServices;
@@ -24,7 +25,7 @@ namespace WireSnd.App.WinForms
             try
             {
                 if (Interlocked.Increment(ref dumps) <= 200) AppLog.Write(what + ":" + Environment.NewLine + ex);
-                else if (dumps == 201) AppLog.Write("Слишком много исключений: подробности больше не пишутся.");
+                else if (dumps == 201) AppLog.Write(L.T("app.tooManyEx"));
                 AppLog.Flush();
             }
             catch (Exception) { }
@@ -35,19 +36,19 @@ namespace WireSnd.App.WinForms
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) =>
             {
-                Dump("Необработанное исключение в потоке окна", e.Exception);
-                try { Form?.LogAny("Внутренняя ошибка: " + e.Exception.GetType().Name + ": " + e.Exception.Message + " (подробности в файле журнала). Работа продолжается."); }
+                Dump(L.T("app.exUi"), e.Exception);
+                try { Form?.LogAny(L.T("app.internalErr", e.Exception.GetType().Name, e.Exception.Message)); }
                 catch (Exception) { }
             };
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
                 var ex = e.ExceptionObject as Exception;
-                Dump("Необработанное исключение" + (e.IsTerminating ? " (процесс завершается)" : ""),
+                Dump(L.T(e.IsTerminating ? "app.exTerminating" : "app.exUnhandled"),
                     ex ?? new Exception(Convert.ToString(e.ExceptionObject)));
             };
             TaskScheduler.UnobservedTaskException += (s, e) =>
             {
-                Dump("Необработанное исключение задачи", e.Exception);
+                Dump(L.T("app.exTask"), e.Exception);
                 e.SetObserved();
             };
         }
@@ -88,7 +89,7 @@ namespace WireSnd.App.WinForms
                 {
                     wait.Unregister(null);
                     timeEndPeriod(1);
-                    AppLog.Write("Программа закрыта.");
+                    AppLog.Write(L.T("app.closed"));
                     AppLog.Stop();
                 }
                 GC.KeepAlive(instance);

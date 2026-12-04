@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -86,8 +87,8 @@ namespace WireSnd.Platform.Windows
         /// <summary>Actually tries to activate and initialise the capture once. null = it works, else the reason.</summary>
         public static string Probe()
         {
-            if (!supported) return "требуется Windows 10 версии 2004 (сборка " + MinBuild + ") или новее";
-            if (Interlocked.CompareExchange(ref slot, 1, 0) != 0) return "предыдущий захват ещё не остановлен";
+            if (!supported) return L.T("wasapi.needWin", MinBuild);
+            if (Interlocked.CompareExchange(ref slot, 1, 0) != 0) return L.T("wasapi.prevCapture");
             string result = null;
             var t = new Thread(() =>
             {
@@ -97,12 +98,12 @@ namespace WireSnd.Platform.Windows
                     c = ProcessLoopbackInterop.Activate((uint)CurrentPid(), ProcessLoopbackInterop.ModeExclude, ActivationTimeoutMs);
                     InitClient(c, IntPtr.Zero);
                 }
-                catch (Exception ex) { result = WasapiError.Describe(ex, "захват", "проверка").Message; }
+                catch (Exception ex) { result = WasapiError.Describe(ex, "capture", L.T("wasapi.st.check")).Message; }
                 finally { ProcessLoopbackInterop.Free(c); Volatile.Write(ref slot, 0); }
             }) { IsBackground = true };
             t.SetApartmentState(ApartmentState.MTA);
             t.Start();
-            if (!t.Join(ActivationTimeoutMs + 2000)) return "проверка не завершилась";
+            if (!t.Join(ActivationTimeoutMs + 2000)) return L.T("wasapi.checkTimeout");
             return result;
         }
 
@@ -122,9 +123,9 @@ namespace WireSnd.Platform.Windows
         /// <exception cref="InvalidOperationException">the previous capture of this process has not stopped yet</exception>
         public void Start()
         {
-            if (thread != null) throw new InvalidOperationException("захват уже запущен");
+            if (thread != null) throw new InvalidOperationException(L.T("wasapi.alreadyCapturing"));
             if (Interlocked.CompareExchange(ref slot, 1, 0) != 0)
-                throw new InvalidOperationException("предыдущий захват ещё не остановлен");
+                throw new InvalidOperationException(L.T("wasapi.prevCapture"));
             thread = new Thread(Run) { IsBackground = true, Name = "WASAPI process loopback", Priority = ThreadPriority.Highest };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
@@ -136,26 +137,26 @@ namespace WireSnd.Platform.Windows
             IAudioCaptureClient cap = null;
             IntPtr mmcss = IntPtr.Zero;
             var ev = new AutoResetEvent(false);
-            string stage = "активация";
+            string stage = L.T("wasapi.st.activate");
             try
             {
                 client = ProcessLoopbackInterop.Activate(targetPid,
                     includeTarget ? ProcessLoopbackInterop.ModeInclude : ProcessLoopbackInterop.ModeExclude, ActivationTimeoutMs);
-                stage = "инициализация";
+                stage = L.T("wasapi.st.init");
                 IntPtr evh = ev.SafeWaitHandle.DangerousGetHandle();
                 InitClient(client, evh);
-                stage = "обработчик события";
+                stage = L.T("wasapi.st.handler");
                 client.SetEventHandle(evh);
-                stage = "инициализация";
-                FormatDescription = Rate + " Гц, 2 кан., 32 бит float (захват процессов)";
+                stage = L.T("wasapi.st.init");
+                FormatDescription = L.T("wasapi.procFormat", Rate);
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
                 var stereo = new float[0];
 
                 mmcss = Mmcss.Join();
-                stage = "запуск";
+                stage = L.T("wasapi.st.start");
                 client.Start();
-                stage = "захват";
+                stage = L.T("wasapi.st.capture");
                 while (!stop)
                 {
                     ev.WaitOne(5);   // the event fires per period; the timeout also paces Idle when nothing is playing
@@ -189,7 +190,7 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "захват процессов", stage));
+                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "process capture", stage));
             }
             finally
             {

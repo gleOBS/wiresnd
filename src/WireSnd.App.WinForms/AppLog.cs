@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -79,7 +80,7 @@ namespace WireSnd.App.WinForms
             return s;
         }
 
-        string Summary() => repeats == 0 ? null : "… повторилось " + repeats + " раз";
+        string Summary() => repeats == 0 ? null : L.T("log.repeated", repeats);
 
         public void Reset() { last = null; repeats = 0; }
     }

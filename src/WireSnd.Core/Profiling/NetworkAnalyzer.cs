@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -32,36 +33,35 @@ namespace WireSnd.Core.Profiling
 
         public string ToText()
         {
-            var c = CultureInfo.GetCultureInfo("ru-RU");
             var sb = new StringBuilder();
-            void L(string f, params object[] a) => sb.AppendLine(string.Format(c, f, a));
+            void Line(string key, params object[] a) => sb.AppendLine(L.T(key, a));
 
-            L("=== Профиль сети: {0:0} с, {1} пак/с × {2} Б ===", DurationSec, Rate, PacketSize);
-            L("Пакеты: ожидалось {0}, получено {1}, дублей {2}, потери {3:0.###}%", Expected, Received, Duplicates, LossPct);
+            Line("net.head", DurationSec, Rate, PacketSize);
+            Line("net.packets", Expected, Received, Duplicates, LossPct);
             if (LossEvents > 0)
             {
                 var parts = new List<string>();
                 for (int i = 1; i < BurstHistogram.Length; i++)
                     if (BurstHistogram[i] > 0) parts.Add((i == 10 ? "10+" : i.ToString()) + ":" + BurstHistogram[i]);
-                L("Серии потерь (длина:сколько раз): {0}; самая длинная {1} пак. ({2:0} мс)",
+                Line("net.bursts",
                     string.Join("  ", parts), MaxBurst, MaxBurst * 1000.0 / Rate);
             }
-            L("Перестановки: {0} пакетов, глубина до {1}", Reordered, MaxReorderDistance);
-            L("Вариация односторонней задержки, мс: P50 {0:0.0}  P95 {1:0.0}  P99 {2:0.0}  P99.9 {3:0.0}  макс {4:0.0}",
+            Line("net.reorder", Reordered, MaxReorderDistance);
+            Line("net.var",
                 VarP50Ms, VarP95Ms, VarP99Ms, VarP999Ms, VarMaxMs);
-            if (!double.IsNaN(OneWayMs)) L("Односторонняя задержка ≈ {0:0.0} мс (± {1:0.0} мс из-за асимметрии)", OneWayMs, AsymmetryBoundMs);
-            L("Интервалы между приходами, мс: P50 {0:0.0}  P99 {1:0.0}  макс {2:0.0} (норма {3:0.0})", GapP50Ms, GapP99Ms, GapMaxMs, 1000.0 / Rate);
-            L("RTT, мс ({0} замеров): P50 {1:0.0}  P95 {2:0.0}  P99 {3:0.0}  P99.9 {4:0.0}", RttSamples, RttP50Ms, RttP95Ms, RttP99Ms, RttP999Ms);
-            L("Часы: смещение {0:0.000} мс, дрейф {1:+0.0;-0.0} ppm, остаток подгонки {2:0.000} мс{3}",
-                OffsetMs, SkewPpm, ClockResidualMs, ClockConverged ? "" : " (дрейф ещё не оценён — мало данных)");
+            if (!double.IsNaN(OneWayMs)) Line("net.oneway", OneWayMs, AsymmetryBoundMs);
+            Line("net.gaps", GapP50Ms, GapP99Ms, GapMaxMs, 1000.0 / Rate);
+            Line("net.rtt", RttSamples, RttP50Ms, RttP95Ms, RttP99Ms, RttP999Ms);
+            Line("net.clock",
+                OffsetMs, SkewPpm, ClockResidualMs, ClockConverged ? "" : L.T("net.clockNoDrift"));
             if (PredictionSamples > 0)
-                L("Ошибка оценки смещения (прогноз на новых быстрых замерах, {0} шт.): P50 {1:0.000} мс, P95 {2:0.000} мс → критерий < 0,5 мс {3}",
-                    PredictionSamples, PredictionP50Ms, PredictionP95Ms, PredictionP95Ms < 0.5 ? "ВЫПОЛНЕН" : "НЕ выполнен");
-            L("Систематическая ошибка от асимметрии маршрута не измеряется, её предел ± {0:0.00} мс", AsymmetryBoundMs);
+                Line("net.predict",
+                    PredictionSamples, PredictionP50Ms, PredictionP95Ms, L.T(PredictionP95Ms < 0.5 ? "net.met" : "net.notMet"));
+            Line("net.asym", AsymmetryBoundMs);
             sb.AppendLine();
-            L("Рекомендуемая задержка D = {0} мс (на проводе было бы ≈ {1} мс)", RecommendedDelayMs, WiredDelayMs);
-            L("Защита: RED-копий {0} ({1}), паритет 1 на {2}", RedDepth, RedDepth == 3 ? "N-1, N-2, N-4" : "N-1, N-2", ParityGroup);
-            L("Вердикт: {0}", Verdict);
+            Line("net.recommended", RecommendedDelayMs, WiredDelayMs);
+            Line("net.protect", RedDepth, RedDepth == 3 ? "N-1, N-2, N-4" : "N-1, N-2", ParityGroup);
+            Line("net.verdictLine", Verdict);
             return sb.ToString();
         }
     }
@@ -228,22 +228,19 @@ namespace WireSnd.Core.Profiling
 
         static string Verdict(ProfileReport r)
         {
-            var c = CultureInfo.GetCultureInfo("ru-RU");
             double net = r.VarP999Ms + 2 * r.RttP95Ms;
             var sb = new StringBuilder();
             if (net >= 40)
-                sb.AppendFormat(c, "сеть (скорее всего WDS-мост) — главный источник задержки: вариация P99.9 = {0:0} мс и 2×RTT_p95 = {1:0} мс дают {2:0} мс из D = {3} мс. " +
-                    "Кабель или современная точка доступа сократили бы D примерно до {4} мс.",
-                    r.VarP999Ms, 2 * r.RttP95Ms, net, r.RecommendedDelayMs, r.WiredDelayMs);
+                sb.Append(L.T("net.v.bad", r.VarP999Ms, 2 * r.RttP95Ms, net, r.RecommendedDelayMs, r.WiredDelayMs));
             else
-                sb.AppendFormat(c, "сеть в хорошем состоянии: на неё приходится {0:0} мс из D = {1} мс.", net, r.RecommendedDelayMs);
+                sb.Append(L.T("net.v.good", net, r.RecommendedDelayMs));
 
             if (r.LossPct > 1)
-                sb.AppendFormat(c, " Потери {0:0.#}% заметные: стоит проверить канал (фиксированный 1/6/11, ширина 20 МГц, WMM включён).", r.LossPct);
+                sb.Append(L.T("net.v.loss", r.LossPct));
             if (r.Rate > 0 && r.MaxBurst * 1000.0 / r.Rate > 1000)
-                sb.Append(" Были провалы связи дольше 1 с: их никакой буфер не закроет, только смена железа или канала.");
+                sb.Append(L.T("net.v.gaps"));
             if (r.DurationSec < 25)
-                sb.Append(" Замер короткий: P99.9 по нему неточен, для решения по железу нужен прогон 30 с и больше.");
+                sb.Append(L.T("net.v.short"));
             return sb.ToString();
         }
     }

@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- WithCulture="false": "Strings.de.txt" must stay a resource of this assembly, not become a satellite assembly (one exe) -->
+    <EmbeddedResource Include="Localization\Strings.*.txt" WithCulture="false" LogicalName="WireSnd.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="WireSnd.Tests" />
   </ItemGroup>
 

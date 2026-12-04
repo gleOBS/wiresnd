@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 449](https://img.shields.io/badge/tests-449-brightgreen)
+![Tests: 502](https://img.shields.io/badge/tests-502-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -17,8 +17,6 @@
 WireSnd takes the sound of one Windows PC and plays it on other PCs in the same network at the same moment, so several
 rooms sound as one system. It is built for setups where the computers cannot be connected with an audio cable and the
 only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also use any of these PCs as a speaker.
-
-The user interface is in Russian.
 
 ## Features
 
@@ -43,10 +41,13 @@ The user interface is in Russian.
 
 **Usability**
 - Single exe, no installer. First-run wizard, tray panel with room volumes, autostart.
+- Interface in English, Russian, Ukrainian, Spanish and German (follows the Windows language, switchable in settings).
 - Room control (volume, mute, offset) from any PC in the group.
 - Status in plain words ("in sync", "adjusting", "poor connection"); detailed statistics in the log file.
 
 ![Receive page: several outputs on one PC](docs/ui/readme-outputs.png)
+
+![Players page: phone receivers and access rules](docs/ui/readme-players.png)
 
 ## How it works
 
@@ -106,7 +107,7 @@ Covered by automated tests but not yet tried on real devices: AirPlay with Apple
 ## Quick start
 
 1. Download `WireSnd.exe` and `WireSnd.exe.config` from [Releases](../../releases) and put them in a folder on every PC.
-2. On the PC whose sound should be shared, run WireSnd and choose **"Sends sound to other rooms"** in the wizard.
+2. On the PC whose sound should be shared, run WireSnd and choose **"Shares the sound with other rooms"** in the wizard.
 3. On every other PC choose **"Plays sound from another PC"**.
 4. Allow WireSnd in the Windows Firewall prompt.
 
@@ -115,6 +116,8 @@ Ports: UDP 47000-47002; for phones also UDP 5353, TCP 5000-5999, UDP 6000-6999 (
 Firewall rules are limited to the local subnet.
 
 ![First-run wizard](docs/ui/readme-wizard.png)
+
+![Tray panel](docs/ui/tray-panel.png)
 
 ## Build and test
 

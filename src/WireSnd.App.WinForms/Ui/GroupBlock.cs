@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
@@ -25,18 +26,18 @@ namespace WireSnd.App.WinForms.Ui
     /// </summary>
     sealed class GroupBlock : TableLayoutPanel
     {
-        public const string SyncHint = "Раз в секунду во всех комнатах звучит щелчок; если комнаты расходятся — подкрутите поправку комнаты. Выключится само через 2 минуты";
+        public static string SyncHint => L.T("grp.syncHint");
         const long HoldMs = 700;
 
         readonly IGroupSource src;
-        readonly Label caption = new Label { Text = "Общая задержка:", AutoSize = true, Margin = new Padding(0, 5, 6, 0) };
-        readonly Label unit = new Label { Text = "мс", AutoSize = true, Margin = new Padding(3, 5, 0, 0) };
-        public readonly CheckBox ChkAuto = new CheckBox { Text = "Авто", AutoSize = true, Margin = new Padding(0, 3, 8, 0) };
+        readonly Label caption = new Label { AutoSize = true, Margin = new Padding(0, 5, 6, 0) };
+        readonly Label unit = new Label { AutoSize = true, Margin = new Padding(3, 5, 0, 0) };
+        public readonly CheckBox ChkAuto = new CheckBox { AutoSize = true, Margin = new Padding(0, 3, 8, 0) };
         public readonly NumericUpDown NumDelay = new NumericUpDown
         {
             Minimum = DelayPolicy.MinDelayMs, Maximum = DelayPolicy.MaxDelayMs, Value = DelayPolicy.DefaultDelayMs, Increment = 10, Width = 66,
         };
-        public readonly Button BtnSync = new Button { Text = "Щелчки для проверки синхронности", AutoSize = true };
+        public readonly Button BtnSync = new Button { AutoSize = true };
         readonly ToolTip tip = new ToolTip();
         bool syncing, testShown;
         long userAtMs = long.MinValue / 2;
@@ -66,7 +67,7 @@ namespace WireSnd.App.WinForms.Ui
             BtnSync.Margin = new Padding(0, 8 * dpiScale100 / 100, 0, 0);
             BtnSync.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             Controls.Add(BtnSync, 0, 1);
-            tip.SetToolTip(BtnSync, SyncHint);
+            ApplyTexts();
 
             ChkAuto.CheckedChanged += (s, e) => UserDelay();
             NumDelay.ValueChanged += (s, e) => UserDelay();
@@ -79,6 +80,16 @@ namespace WireSnd.App.WinForms.Ui
                 src.SetSyncTest(testShown);
             };
             Enabled = false;
+        }
+
+        /// <summary>The texts in the current language (called once and again when the language changes).</summary>
+        public void ApplyTexts()
+        {
+            caption.Text = L.T("grp.delayLabel");
+            unit.Text = L.T("common.ms");
+            ChkAuto.Text = L.T("common.auto");
+            tip.SetToolTip(BtnSync, SyncHint);
+            BtnSync.Text = L.T(testShown ? "grp.syncStop" : "grp.syncBtn");
         }
 
         static long Now => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
@@ -95,7 +106,7 @@ namespace WireSnd.App.WinForms.Ui
 
         void ShowTest()
         {
-            string t = testShown ? "Остановить щелчки (идёт проверка)" : "Щелчки для проверки синхронности";
+            string t = L.T(testShown ? "grp.syncStop" : "grp.syncBtn");
             if (BtnSync.Text != t) BtnSync.Text = t;
             // modern flat buttons get their colour from the styler; the pressed state is shown by the accent colour
             if (Modern)

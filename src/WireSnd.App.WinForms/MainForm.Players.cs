@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -38,36 +39,31 @@ namespace WireSnd.App.WinForms
         readonly Label lblBluetoothStatus = new Label { Name = "lblBluetoothStatus", AutoSize = true, ForeColor = SystemColors.GrayText };
         readonly TextBox txtSpeakerName = new TextBox { Name = "txtSpeakerName", MaxLength = 40 };
         readonly ComboBox cmbInputOutput = new ComboBox { Name = "cmbInputOutput", DropDownStyle = ComboBoxStyle.DropDownList };
-        readonly RadioButton rbAllExceptBlocked = new RadioButton { Name = "rbAllExceptBlocked", Text = "Все, кроме заблокированных", AutoSize = true };
-        readonly RadioButton rbOnlyAllowed = new RadioButton { Name = "rbOnlyAllowed", Text = "Только разрешённые устройства", AutoSize = true };
+        readonly RadioButton rbAllExceptBlocked = new RadioButton { Name = "rbAllExceptBlocked", AutoSize = true };
+        readonly RadioButton rbOnlyAllowed = new RadioButton { Name = "rbOnlyAllowed", AutoSize = true };
         readonly BufferedListView lvDevices = new BufferedListView
         {
             Name = "lvDevices", View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false, ShowItemToolTips = true,
         };
-        readonly Button btnAllow = new Button { Name = "btnAllow", Text = "Разрешить", AutoSize = true, Enabled = false };
-        readonly Button btnBlock = new Button { Name = "btnBlock", Text = "Заблокировать", AutoSize = true, Enabled = false };
-        readonly Button btnRenameDevice = new Button { Name = "btnRenameDevice", Text = "Переименовать…", AutoSize = true, Enabled = false };
-        readonly Button btnResetRule = new Button { Name = "btnResetRule", Text = "Сбросить правило", AutoSize = true, Enabled = false };
-        readonly Button btnPairing = new Button { Name = "btnPairing", Text = "Добавить устройство", AutoSize = true, Enabled = false };
+        readonly Button btnAllow = new Button { Name = "btnAllow", AutoSize = true, Enabled = false };
+        readonly Button btnBlock = new Button { Name = "btnBlock", AutoSize = true, Enabled = false };
+        readonly Button btnRenameDevice = new Button { Name = "btnRenameDevice", AutoSize = true, Enabled = false };
+        readonly Button btnResetRule = new Button { Name = "btnResetRule", AutoSize = true, Enabled = false };
+        readonly Button btnPairing = new Button { Name = "btnPairing", AutoSize = true, Enabled = false };
         readonly Label lblPairing = new Label { Name = "lblPairing", AutoSize = true, Visible = false, Tag = "bold" };
         readonly Label lblPairingHint = new Label
         {
             Name = "lblPairingHint", AutoSize = true, ForeColor = SystemColors.GrayText, Visible = false,
-            Text = "В режиме «Только разрешённые» этот ПК не виден телефонам, пока нет разрешённых устройств. Нажмите «Добавить устройство», " +
-                   "выберите этот ПК на телефоне — он появится в списке как «отказано», затем нажмите «Разрешить».",
         };
-        readonly Label lblNowPlaying = new Label { Name = "lblNowPlaying", Text = "Сейчас играет: ничего", AutoSize = true };
+        readonly Label lblNowPlaying = new Label { Name = "lblNowPlaying", AutoSize = true };
         // the short hint stays on the page; the long one (Spotify, Chromecast, where the sound goes) is under "Дополнительно"
         readonly Label lblPlayersHint = new Label
         {
             Name = "lblPlayersHint", AutoSize = true, ForeColor = SystemColors.GrayText,
-            Text = "Android: плееры с DLNA (BubbleUPnP, VLC) или Bluetooth. iPhone: AirPlay. Spotify: приложение Spotify на этом ПК.",
         };
         readonly Label lblPlayersMoreHint = new Label
         {
             Name = "lblPlayersMoreHint", AutoSize = true, ForeColor = SystemColors.GrayText,
-            Text = "Spotify Connect и Chromecast не поддерживаются — это закрытые протоколы. Чтобы музыка шла во все комнаты, включите на этом ПК трансляцию " +
-                   "и выводите плееры на устройство, с которого идёт захват.",
         };
         // the warning about the open access mode (yellow, one line) with the way out
         readonly FlowLayoutPanel panelPlayersWarn = new FlowLayoutPanel
@@ -77,12 +73,12 @@ namespace WireSnd.App.WinForms
         };
         readonly Label lblPlayersWarn = new Label
         {
-            Name = "lblPlayersWarn", Text = "Включить музыку может любое устройство в сети.", AutoSize = true,
+            Name = "lblPlayersWarn", AutoSize = true,
             ForeColor = Color.FromArgb(102, 72, 0), BackColor = Color.Transparent,
         };
         readonly LinkLabel linkOnlyAllowed = new LinkLabel
         {
-            Name = "linkOnlyAllowed", Text = "Только разрешённые", AutoSize = true, BackColor = Color.Transparent,
+            Name = "linkOnlyAllowed", AutoSize = true, BackColor = Color.Transparent,
             LinkColor = Color.FromArgb(0, 70, 160), ActiveLinkColor = Color.FromArgb(0, 40, 110),
         };
         readonly LinkLabel linkPlayersAdvanced = new LinkLabel { Name = "linkPlayersAdvanced", AutoSize = true };
@@ -97,14 +93,14 @@ namespace WireSnd.App.WinForms
         void EnsurePlayersControls()
         {
             if (btnInputsEnabled == null)
-                btnInputsEnabled = NewToggle("Показывать этот ПК как колонку для телефонов и плееров", "btnInputsEnabled");
+                btnInputsEnabled = NewToggle("", "btnInputsEnabled");
             if (!deviceColumnsAdded)
             {
                 deviceColumnsAdded = true;
-                lvDevices.Columns.Add("Устройство", LogicalToDeviceUnits(160));
-                lvDevices.Columns.Add("Служба", LogicalToDeviceUnits(80));
-                lvDevices.Columns.Add("Правило", LogicalToDeviceUnits(110));
-                lvDevices.Columns.Add("Последняя попытка", LogicalToDeviceUnits(120));
+                lvDevices.Columns.Add("", LogicalToDeviceUnits(160));
+                lvDevices.Columns.Add("", LogicalToDeviceUnits(80));
+                lvDevices.Columns.Add("", LogicalToDeviceUnits(110));
+                lvDevices.Columns.Add("", LogicalToDeviceUnits(120));
             }
         }
 
@@ -116,13 +112,13 @@ namespace WireSnd.App.WinForms
             playersAdvancedOpen = settings.PlayersAdvanced;
 
             playersSyncing = true;
-            cmbInputOutput.Items.Add(new DeviceChoice { Text = "Устройство Windows по умолчанию" });
+            cmbInputOutput.Items.Add(new DeviceChoice());
             try
             {
                 foreach (var d in WasapiDevices.RenderDevices())
                     cmbInputOutput.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log("Плееры: не удалось получить список устройств: " + ex.Message); }
+            catch (Exception ex) { Log(L.T("pl.listFail", ex.Message)); }
             Select(cmbInputOutput, inputs.OutputId);
             txtSpeakerName.Text = inputs.SpeakerName;
             playersSyncing = false;
@@ -170,7 +166,7 @@ namespace WireSnd.App.WinForms
         /// <summary>The section "Дополнительно" is open or closed (the same in both views).</summary>
         void ApplyPlayersAdvanced()
         {
-            linkPlayersAdvanced.Text = (playersAdvancedOpen ? "▾  " : "▸  ") + "Дополнительно";
+            linkPlayersAdvanced.Text = (playersAdvancedOpen ? "▾  " : "▸  ") + L.T("pl.advanced");
             if (panelPlayersAdvanced != null && panelPlayersAdvanced.Visible != playersAdvancedOpen) panelPlayersAdvanced.Visible = playersAdvancedOpen;
             FitPlayersLayout();
         }
@@ -220,7 +216,7 @@ namespace WireSnd.App.WinForms
             KnownDevice dev = null;
             foreach (var d in inputs.Gate.GetDevices()) if (string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)) dev = d;
             if (dev == null) return;
-            string title = PromptText("Переименовать устройство", "Название для «" + (dev.Name.Length > 0 ? dev.Name : dev.Id) + "» (пусто — вернуть имя устройства):", dev.Alias);
+            string title = PromptText(L.T("pl.renameTitle"), L.T("pl.renamePrompt", dev.Name.Length > 0 ? dev.Name : dev.Id), dev.Alias);
             if (title == null) return;
             inputs.Gate.SetAlias(id, title);
             inputs.Save();
@@ -240,7 +236,7 @@ namespace WireSnd.App.WinForms
                 var l = new Label { Text = prompt, Left = LogicalToDeviceUnits(12), Top = LogicalToDeviceUnits(10), Width = LogicalToDeviceUnits(396), Height = LogicalToDeviceUnits(36) };
                 var t = new TextBox { Name = "txtPrompt", Left = LogicalToDeviceUnits(12), Top = LogicalToDeviceUnits(50), Width = LogicalToDeviceUnits(396), MaxLength = 60, Text = initial ?? "" };
                 var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = LogicalToDeviceUnits(232), Top = LogicalToDeviceUnits(84), Width = LogicalToDeviceUnits(84) };
-                var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Left = LogicalToDeviceUnits(324), Top = LogicalToDeviceUnits(84), Width = LogicalToDeviceUnits(84) };
+                var cancel = new Button { Text = L.T("common.cancel"), DialogResult = DialogResult.Cancel, Left = LogicalToDeviceUnits(324), Top = LogicalToDeviceUnits(84), Width = LogicalToDeviceUnits(84) };
                 f.Controls.AddRange(new Control[] { l, t, ok, cancel });
                 f.AcceptButton = ok;
                 f.CancelButton = cancel;
@@ -299,11 +295,11 @@ namespace WireSnd.App.WinForms
                 SetEnabled(chkBluetooth, on && btOk);   // not supported here: the reason is in the status, the box is off
 
                 string np = host.NowPlaying;
-                SetText(lblNowPlaying, "Сейчас играет: " + (string.IsNullOrEmpty(np) ? "ничего" : np));
+                SetText(lblNowPlaying, L.T("pl.nowPlaying", string.IsNullOrEmpty(np) ? L.T("pl.nothing") : np));
 
                 SetEnabled(btnPairing, on);
                 bool pairing = on && host.PairingActive;
-                SetText(lblPairing, pairing ? "Жду устройство… осталось " + host.PairingSecondsLeft + " с" : "");
+                SetText(lblPairing, pairing ? L.T("pl.pairingLeft", host.PairingSecondsLeft) : "");
                 if (lblPairing.Visible != pairing) lblPairing.Visible = pairing;
                 if (lblPairingHint.Visible != pairing) lblPairingHint.Visible = pairing;
 
@@ -336,10 +332,10 @@ namespace WireSnd.App.WinForms
                 var vm = new DeviceVm
                 {
                     Id = d.Id, Known = true, RuleValue = d.Rule,
-                    Title = d.DisplayName.Length > 0 ? d.DisplayName : "без имени",
+                    Title = d.DisplayName.Length > 0 ? d.DisplayName : L.T("pl.unnamed"),
                     Service = shown ? InputsHost.ServiceName(d.LastService) : "—",
-                    Rule = d.Rule == DeviceRule.Allowed ? "разрешено" : d.Rule == DeviceRule.Blocked ? "заблокировано" : "без правила",
-                    Last = shown ? (d.LastAllowed ? "пропущено" : "отказано") : "—",
+                    Rule = d.Rule == DeviceRule.Allowed ? L.T("pl.rule.allowed") : d.Rule == DeviceRule.Blocked ? L.T("pl.rule.blocked") : L.T("pl.rule.none"),
+                    Last = shown ? L.T(d.LastAllowed ? "pl.last.passed" : "pl.last.refused") : "—",
                 };
                 BluetoothPeer peer;
                 if (peers.TryGetValue(d.Id, out peer))
@@ -348,9 +344,9 @@ namespace WireSnd.App.WinForms
                     vm.Last = peer.State;
                     if (d.DisplayName.Length == 0 && peer.Name.Length > 0) vm.Title = peer.Name;
                 }
-                vm.Tip = vm.Title + (d.Alias.Length > 0 && d.Name.Length > 0 ? " (устройство сообщает: " + d.Name + ")" : "")
-                    + Environment.NewLine + "Идентификатор: " + d.Id + Environment.NewLine + "Служба: " + vm.Service
-                    + Environment.NewLine + "Замечено: " + when + Environment.NewLine + "Правило: " + vm.Rule + Environment.NewLine + "Последняя попытка: " + vm.Last;
+                vm.Tip = vm.Title + (d.Alias.Length > 0 && d.Name.Length > 0 ? L.T("pl.tipReports", d.Name) : "")
+                    + Environment.NewLine + L.T("pl.tipId", d.Id) + Environment.NewLine + L.T("pl.tipService", vm.Service)
+                    + Environment.NewLine + L.T("pl.tipSeen", when) + Environment.NewLine + L.T("pl.tipRule", vm.Rule) + Environment.NewLine + L.T("pl.tipLast", vm.Last);
                 seen.Add(d.Id);
                 list.Add(vm);
             }
@@ -361,7 +357,7 @@ namespace WireSnd.App.WinForms
                 list.Add(new DeviceVm
                 {
                     Id = p.Id, Title = title, Service = InputsHost.ServiceName(InputService.Bluetooth), Rule = "—", Last = p.State,
-                    Tip = title + Environment.NewLine + "Идентификатор: " + p.Id + Environment.NewLine + "Состояние: " + p.State,
+                    Tip = title + Environment.NewLine + L.T("pl.tipId", p.Id) + Environment.NewLine + L.T("pl.tipState", p.State),
                 });
             }
             return list;
@@ -491,7 +487,7 @@ namespace WireSnd.App.WinForms
             // devices: the list takes the rest of the height (FitPlayersLayout), then the buttons on a row of their own
             page.Controls.Add(new Label
             {
-                Text = modern ? "Устройства" : "Устройства:", AutoSize = true, Tag = modern ? "bold" : null, Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                Text = L.T("pl.devices") + (modern ? "" : ":"), AutoSize = true, Tag = modern ? "bold" : null, Anchor = AnchorStyles.Top | AnchorStyles.Left,
                 Margin = new Padding(ml, LogicalToDeviceUnits(modern ? 14 : 8), 0, LogicalToDeviceUnits(4)),
             });
             var listHost = new Panel
@@ -564,15 +560,15 @@ namespace WireSnd.App.WinForms
                 adv.Controls.Add(l);
                 adv.Controls.Add(c);
             }
-            Field("Имя колонки", txtSpeakerName);
-            Field("Воспроизводить на", cmbInputOutput);
+            Field(L.T("pl.speakerName"), txtSpeakerName);
+            Field(L.T("pl.playOn"), cmbInputOutput);
 
             var modes = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
             rbAllExceptBlocked.Margin = new Padding(0, 2, 0, 0);
             rbOnlyAllowed.Margin = new Padding(0, 0, 0, 2);
             modes.Controls.Add(rbAllExceptBlocked);
             modes.Controls.Add(rbOnlyAllowed);
-            var modeCaption = new Label { Text = modern ? "Кто может подключаться" : "Кто может подключаться:", AutoSize = true };
+            var modeCaption = new Label { Text = L.T("pl.whoConnects") + (modern ? "" : ":"), AutoSize = true };
             modeCaption.Margin = modern ? new Padding(0, LogicalToDeviceUnits(10), 0, LogicalToDeviceUnits(4)) : new Padding(3, 6, 8, 3);
             modeCaption.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             modes.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -594,7 +590,7 @@ namespace WireSnd.App.WinForms
             panelPlayersAdvanced = adv;
             page.Controls.Add(section);
             adv.Visible = playersAdvancedOpen;
-            linkPlayersAdvanced.Text = (playersAdvancedOpen ? "▾  " : "▸  ") + "Дополнительно";
+            linkPlayersAdvanced.Text = (playersAdvancedOpen ? "▾  " : "▸  ") + L.T("pl.advanced");
 
             scroll.Resize += (s, e) => FitPlayersLayout();
             scroll.VisibleChanged += (s, e) => FitPlayersLayout();

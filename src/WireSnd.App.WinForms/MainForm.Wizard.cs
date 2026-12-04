@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Windows.Forms;
 using WireSnd.App.WinForms.Ui;
@@ -10,11 +11,9 @@ namespace WireSnd.App.WinForms
     // handlers as when the user does it by hand (roles, capture, outputs, key, autostart).
     sealed partial class MainForm
     {
-        readonly Button btnWizard = new Button { Name = "btnWizard", Text = "Мастер настройки…", AutoSize = true };
+        readonly Button btnWizard = new Button { Name = "btnWizard", AutoSize = true };
 
-        const string ProcessModeHint = "Звук программ продолжает идти из колонок напрямую, а WireSnd добавляет к нему синхронную копию с задержкой: " +
-            "на этом ПК будет слышно одно повторение. Подходит, когда этот ПК сам не слушают или его колонки выключены. " +
-            "Чтобы ПК-источник играл только синхронно, нужны два устройства (обычный режим).";
+        static string ProcessModeHint => L.T("wiz.processHint");
 
         /// <summary>No settings file, or the wizard was never finished or skipped, and both roles are off.</summary>
         bool WizardWanted => !settings.WizardDone && !settings.Source && !settings.Sink;
@@ -70,7 +69,7 @@ namespace WireSnd.App.WinForms
             if (chkAutostart.Checked != r.Autostart) chkAutostart.Checked = r.Autostart;   // the handler writes the registry
             settings.WizardDone = true;
             rolesStarted = true;   // the Shown handler must not start the nodes a second time
-            Log("Мастер настройки: " + (r.Source && r.Sink ? "раздаёт и играет" : r.Source ? "раздаёт звук" : "играет звук") + ".");
+            Log(L.T(r.Source && r.Sink ? "wiz.logBoth" : r.Source ? "wiz.logSource" : "wiz.logSink"));
             ApplyRoles();   // saves everything and starts what was chosen
         }
 

@@ -1,3 +1,4 @@
+using WireSnd.Core.Localization;
 namespace WireSnd.Core.Inputs
 {
     /// <summary>Display names of the services. An unknown value is never shown as one of the known services.</summary>
@@ -10,7 +11,7 @@ namespace WireSnd.Core.Inputs
                 case InputService.AirPlay: return "AirPlay";
                 case InputService.Dlna: return "DLNA";
                 case InputService.Bluetooth: return "Bluetooth";
-                default: return "служба " + (int)s;
+                default: return L.T("in.service", (int)s);
             }
         }
     }

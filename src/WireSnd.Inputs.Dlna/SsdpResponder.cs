@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -165,7 +166,7 @@ namespace WireSnd.Inputs.Dlna
                     socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(opt.NotifyTarget.Address, a));
                     lock (joined) joined.Add(key);
                 }
-                catch (Exception e) { log?.Invoke("SSDP: интерфейс " + key + " недоступен: " + e.Message); }
+                catch (Exception e) { log?.Invoke(L.T("dlna.ssdpIface", key, e.Message)); }
             }
         }
 

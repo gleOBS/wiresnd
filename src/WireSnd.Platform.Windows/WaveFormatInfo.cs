@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
 
 namespace WireSnd.Platform.Windows
@@ -57,6 +58,6 @@ namespace WireSnd.Platform.Windows
             return p;
         }
 
-        public override string ToString() => $"{SampleRate} Гц, {Channels} кан., {Bits} бит{(IsFloat ? " float" : "")}";
+        public override string ToString() => L.T("wave.fmt", SampleRate, Channels, Bits, IsFloat ? " float" : "");
     }
 }

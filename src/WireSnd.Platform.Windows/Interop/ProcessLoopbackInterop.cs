@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -71,7 +72,7 @@ namespace WireSnd.Platform.Windows.Interop
                 if (!completed)
                 {
                     abandoned = true;
-                    throw new TimeoutException("активация захвата процессов не завершилась за " + timeoutMs + " мс");
+                    throw new TimeoutException(L.T("wasapi.actTimeout", timeoutMs));
                 }
                 var c = client; client = null;
                 ReleaseBuffers();

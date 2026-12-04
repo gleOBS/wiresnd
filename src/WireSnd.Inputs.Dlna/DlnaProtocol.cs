@@ -309,10 +309,10 @@ namespace WireSnd.Inputs.Dlna
         {
             var doc = ParseSafe(body);
             var env = doc.Root;
-            if (env == null || env.Name.LocalName != "Envelope") throw new SoapFormatException("нет Envelope");
+            if (env == null || env.Name.LocalName != "Envelope") throw new SoapFormatException("no Envelope");
             var b = env.Elements().FirstOrDefault(e => e.Name.LocalName == "Body");
             var act = b?.Elements().FirstOrDefault();
-            if (act == null) throw new SoapFormatException("нет действия");
+            if (act == null) throw new SoapFormatException("no action");
             var r = new SoapRequest { Action = act.Name.LocalName, ServiceType = act.Name.NamespaceName };
             foreach (var a in act.Elements())
             {

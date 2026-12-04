@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
@@ -14,7 +15,7 @@ namespace WireSnd.App.WinForms
     {
         const int NavWidth = 220;
 
-        static readonly string[] PageTitles = { "Трансляция", "Комнаты", "Приём", "Плееры", "Программа", "Журнал" };
+        static string[] PageTitles => new[] { L.T("nav.source"), L.T("nav.rooms"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.app"), L.T("nav.log") };
         static readonly string[] PageNames = { "pageSource", "pageRooms", "pageSink", "pagePlayers", "pageApp", "pageLog" };
         // Segoe MDL2 Assets (Windows 10): globe, home, headphones, phone, settings, document
         static readonly string[] PageGlyphs = { "", "", "", "", "", "" };
@@ -80,7 +81,6 @@ namespace WireSnd.App.WinForms
                 // not inside the click that is being handled: the toggle itself moves to the new layout
                 BeginInvoke(new Action(() => { ApplyView(); chkLegacyUi.Focus(); }));
             };
-            lblVersion.Text = "Версия: " + AppVersion;
             lblStatusBar.TextAlign = ContentAlignment.MiddleLeft;
             lblStatus.Tag = "mono";
             log.Tag = "monoModern";
@@ -114,7 +114,7 @@ namespace WireSnd.App.WinForms
             yield return lblSourceInfo; yield return lblKeyState;
             yield return txtGroupKey; yield return chkShowGroupKey; yield return lblGroupKeyHint;
             yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return lblVersion;
-            yield return btnWizard; yield return lblGroupKeyWeak;
+            yield return btnWizard; yield return lblGroupKeyWeak; yield return cmbLanguage;
             yield return lblStatus; yield return log; yield return lblStatusBar; yield return lblPageTitle;
             yield return playersRoot;
         }
@@ -192,7 +192,7 @@ namespace WireSnd.App.WinForms
             var navPanel = new Panel { Name = "panelNav", Dock = DockStyle.Fill, BackColor = Theme.Nav, Tag = "keepback", Margin = Padding.Empty, Padding = new Padding(0, S(8), 0, 0) };
             navPanel.Controls.Add(nav);
             // the button of the flyout above the sections: docked after the list, so it takes its place first
-            btnRoomsMenu.Text = "≡   Комнаты";
+            btnRoomsMenu.Text = "≡   " + L.T("nav.rooms");
             btnRoomsMenu.AutoSize = false;
             btnRoomsMenu.Dock = DockStyle.Top;
             btnRoomsMenu.Height = S(44);
@@ -278,7 +278,7 @@ namespace WireSnd.App.WinForms
             bar.Controls.Add(lblStatusBar);
             if (!modern)
             {
-                btnRoomsMenu.Text = "Комнаты ≡";
+                btnRoomsMenu.Text = L.T("nav.rooms") + " ≡";
                 btnRoomsMenu.AutoSize = true;
                 btnRoomsMenu.Dock = DockStyle.Right;
                 bar.Controls.Add(btnRoomsMenu);
@@ -304,17 +304,17 @@ namespace WireSnd.App.WinForms
                     p.Toggle(chkSource);
                     cmbCapture.Width = S(340);
                     cmbCaptureMode.Width = S(340);
-                    p.Field("Режим захвата", cmbCaptureMode);
-                    p.Field("Захватывать с устройства", cmbCapture);
+                    p.Field(L.T("f.captureMode"), cmbCaptureMode);
+                    p.Field(L.T("f.captureDevice"), cmbCapture);
                     p.Hint(lblCaptureHint);
                     cmbBitrate.Width = S(340);
-                    p.Field("Качество", cmbBitrate);
+                    p.Field(L.T("f.quality"), cmbBitrate);
                     numDelay.Width = S(80);
-                    p.Field("Общая задержка, мс", p.Strip(chkDelayAuto, numDelay, lblDelayHint));
+                    p.Field(L.T("f.delay"), p.Strip(chkDelayAuto, numDelay, lblDelayHint));
                     meterCapture.Width = S(200);
                     meterCapture.Height = S(12);
                     meterCapture.Modern = modern;
-                    p.Field("Уровень захвата", meterCapture);
+                    p.Field(L.T("f.level"), meterCapture);
                     p.Note(lblHint);
                     break;
 
@@ -329,7 +329,7 @@ namespace WireSnd.App.WinForms
 
                 case 2: // Приём
                     p.Toggle(chkSink);
-                    p.Heading("Выходы этого ПК");
+                    p.Heading(L.T("h.outputs"));
                     p.Wide(outputsPanel);
                     lblOutputsNote.Margin = new Padding(0, S(4), 0, 0);
                     p.Hint(lblOutputsNote);
@@ -338,8 +338,8 @@ namespace WireSnd.App.WinForms
                     btnAddOutput.Margin = new Padding(modern ? 0 : 3, S(8), 0, 0);
                     p.Hint(lblSinkRoomHint);
                     txtSource.Width = S(160);
-                    p.Field("IP источника (пусто — найти)", txtSource);
-                    p.Field("Сеть до источника", p.Strip(btnCalibrate, lblSinkDelay));
+                    p.Field(L.T("f.sourceIp"), txtSource);
+                    p.Field(L.T("f.netToSource"), p.Strip(btnCalibrate, lblSinkDelay));
                     p.Hint(lblSourceInfo);
                     p.Hint(lblKeyState);
                     break;
@@ -357,8 +357,10 @@ namespace WireSnd.App.WinForms
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
                     p.Toggle(chkLegacyUi);
+                    cmbLanguage.Width = S(240);
+                    p.Field(L.T("f.language"), cmbLanguage);
                     txtGroupKey.Width = S(240);
-                    p.Field("Ключ связки (пароль)", p.Strip(txtGroupKey, chkShowGroupKey));
+                    p.Field(L.T("f.groupKey"), p.Strip(txtGroupKey, chkShowGroupKey));
                     p.Hint(lblGroupKeyHint);
                     p.Hint(lblGroupKeyWeak);
                     p.Wide(btnWizard);
