@@ -1,0 +1,171 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using WireSnd.Core.Audio;
+using WireSnd.Core.Clock;
+using WireSnd.Core.Dsp;
+using WireSnd.Platform.Windows.Interop;
+
+namespace WireSnd.Platform.Windows
+{
+    /// <summary>
+    /// WASAPI loopback of an output device (on the source PC: the VB-Cable input that applications play into).
+    /// Converts to 48 kHz stereo float and timestamps each block with the device's QPC position.
+    /// Loopback is polled: event-driven loopback is not available before Windows 10.
+    /// </summary>
+    public sealed class WasapiLoopbackCapture : IAudioCapture
+    {
+        const long BufferHns = 1_000_000;   // 100 ms device buffer; we poll every 5 ms
+        const int AudclntSBufferEmpty = 0x08890001;
+
+        readonly string deviceId;
+        Thread thread;
+        volatile bool stop;
+
+        public event CaptureCallback Data;
+        public event Action<Exception> Failed;
+
+        public string DeviceId => deviceId;
+        public string FormatDescription { get; private set; }
+
+        /// <param name="renderDeviceId">null = default output device</param>
+        public WasapiLoopbackCapture(string renderDeviceId)
+        {
+            deviceId = renderDeviceId;
+        }
+
+        public void Start()
+        {
+            thread = new Thread(Run) { IsBackground = true, Name = "WASAPI loopback", Priority = ThreadPriority.Highest };
+            thread.SetApartmentState(ApartmentState.MTA);
+            thread.Start();
+        }
+
+        void Run()
+        {
+            IMMDeviceEnumerator en = null;
+            IMMDevice dev = null;
+            IAudioClient client = null;
+            IAudioCaptureClient cap = null;
+            IntPtr mmcss = IntPtr.Zero;
+            string stage = "поиск устройства";
+            try
+            {
+                en = CoreAudio.CreateEnumerator();
+                dev = WasapiDevices.Open(en, deviceId);
+                stage = "открытие устройства";
+                client = (IAudioClient)dev.Activate(ref CoreAudio.IID_IAudioClient, CoreAudio.ClsctxAll, IntPtr.Zero);
+
+                stage = "инициализация";
+                IntPtr mix = client.GetMixFormat();
+                WaveFormatInfo fmt;
+                try
+                {
+                    fmt = WaveFormatInfo.Read(mix);
+                    client.Initialize(0, CoreAudio.StreamFlagsLoopback, BufferHns, 0, mix, IntPtr.Zero);
+                }
+                finally { Marshal.FreeCoTaskMem(mix); }
+                FormatDescription = fmt.ToString();
+                if (!fmt.IsFloat && !(fmt.IsPcm && (fmt.Bits == 16 || fmt.Bits == 24 || fmt.Bits == 32)))
+                    throw new NotSupportedException("Формат устройства не поддерживается: " + fmt);
+
+                cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
+                var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate) : null;
+                var raw = new byte[0];
+                var stereo = new float[0];
+                var out48 = new float[0];
+
+                mmcss = Mmcss.Join();
+                stage = "запуск";
+                client.Start();
+                stage = "захват";
+                while (!stop)
+                {
+                    Thread.Sleep(5);
+                    while (!stop && cap.GetNextPacketSize() > 0)
+                    {
+                        int hr = cap.GetBuffer(out IntPtr data, out uint frames, out uint flags, out _, out ulong qpc);
+                        if (hr == AudclntSBufferEmpty) break;
+                        if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+
+                        int n = (int)frames;
+                        if (stereo.Length < n * 2) stereo = new float[n * 2];
+                        bool silent = (flags & CoreAudio.BufferFlagsSilent) != 0;
+                        if (silent) Array.Clear(stereo, 0, n * 2);
+                        else
+                        {
+                            int bytes = n * fmt.BlockAlign;
+                            if (raw.Length < bytes) raw = new byte[bytes];
+                            Marshal.Copy(data, raw, 0, bytes);
+                        }
+                        cap.ReleaseBuffer(frames);
+                        if (n == 0) continue;
+                        if (!silent) ToStereo(raw, n, fmt, stereo);
+
+                        long hostNs = qpc != 0 && (flags & CoreAudio.BufferFlagsTimestampError) == 0
+                            ? (long)qpc * 100   // 100 ns units of the same QPC that StopwatchClock reads
+                            : StopwatchClock.Instance.NowNs - n * 1_000_000_000L / fmt.SampleRate;
+                        var cf = CaptureFlags.None;
+                        if ((flags & CoreAudio.BufferFlagsDataDiscontinuity) != 0) cf |= CaptureFlags.Discontinuity;
+                        if (silent) cf |= CaptureFlags.Silent;
+
+                        if (resampler == null) Data?.Invoke(stereo, n, hostNs, cf);
+                        else
+                        {
+                            int max = resampler.MaxOutput(n);
+                            if (out48.Length < max * 2) out48 = new float[max * 2];
+                            int m = resampler.Process(stereo, n, out48);
+                            // the resampler's output trails its input by half a kernel
+                            Data?.Invoke(out48, m, hostNs - resampler.DelayInputFrames * 1_000_000_000L / fmt.SampleRate, cf);
+                        }
+                    }
+                    // the queue is drained: only now may the source treat missing time as silence
+                    if (!stop) Data?.Invoke(stereo, 0, StopwatchClock.Instance.NowNs, CaptureFlags.Idle);
+                }
+                client.Stop();
+            }
+            catch (Exception ex)
+            {
+                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "захват", stage));
+            }
+            finally
+            {
+                Mmcss.Leave(mmcss);
+                CoreAudio.Release(cap);
+                CoreAudio.Release(client);
+                CoreAudio.Release(dev);
+                CoreAudio.Release(en);
+            }
+        }
+
+        /// <summary>Takes the first two channels (mono is duplicated).</summary>
+        static void ToStereo(byte[] raw, int frames, WaveFormatInfo fmt, float[] dst)
+        {
+            int ch = fmt.Channels, bps = fmt.Bits / 8;
+            int right = ch > 1 ? 1 : 0;
+            for (int i = 0; i < frames; i++)
+            {
+                int o = i * fmt.BlockAlign;
+                dst[2 * i] = Sample(raw, o, fmt, bps);
+                dst[2 * i + 1] = Sample(raw, o + right * bps, fmt, bps);
+            }
+        }
+
+        static float Sample(byte[] b, int o, WaveFormatInfo fmt, int bps)
+        {
+            if (fmt.IsFloat) return BitConverter.ToSingle(b, o);
+            switch (bps)
+            {
+                case 2: return BitConverter.ToInt16(b, o) / 32768f;
+                case 3: return ((b[o] << 8) | (b[o + 1] << 16) | (b[o + 2] << 24)) / 2147483648f;
+                default: return BitConverter.ToInt32(b, o) / 2147483648f;
+            }
+        }
+
+        public void Dispose()
+        {
+            stop = true;
+            thread?.Join(1000);
+        }
+    }
+}

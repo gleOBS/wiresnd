@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WireSnd.App.WinForms/WireSnd.App.WinForms.csproj" />
+    <Project Path="src/WireSnd.Core/WireSnd.Core.csproj" />
+    <Project Path="src/WireSnd.Inputs.AirPlay/WireSnd.Inputs.AirPlay.csproj" />
+    <Project Path="src/WireSnd.Inputs.Dlna/WireSnd.Inputs.Dlna.csproj" />
+    <Project Path="src/WireSnd.Platform.Windows/WireSnd.Platform.Windows.csproj" />
+    <Project Path="src/WireSnd.Probe/WireSnd.Probe.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WireSnd.Tests/WireSnd.Tests.csproj" />
+  </Folder>
+</Solution>

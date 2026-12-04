@@ -1,0 +1,220 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using WireSnd.App.WinForms.Ui;
+
+namespace WireSnd.App.WinForms
+{
+    // The tray icon, hiding to the tray, the start in the tray and the "Программа" options.
+    sealed partial class MainForm
+    {
+        readonly CheckBox chkAutostart, chkCloseToTray;   // toggles, made in the constructor (NewToggle)
+
+        NotifyIcon tray;
+        ToolStripMenuItem miSource, miSink;
+        FormWindowState restoreState = FormWindowState.Normal;
+        bool startHidden;      // --minimized: the first Show() of Application.Run is swallowed
+        bool rolesStarted;     // the nodes were started without the window ever being shown
+        bool exiting;          // "Выход" was chosen: the close button logic must not hide the window again
+        bool closeButton;      // inside the handling of the title bar close button / Alt+F4
+        string trayText;
+        readonly TrayIcons trayIcons = new TrayIcons();
+        Icon trayShownIcon;
+        ToolStripMenuItem miSync;
+        TrayPanel trayPanel;
+        RoomsList roomsTrayList;
+        readonly Timer trayClickTimer = new Timer();   // a single click waits for the double-click time
+
+        /// <summary>Call with <c>loading</c> set, after the role checkboxes have their saved values.</summary>
+        void InitTray()
+        {
+            Icon = AppIcon.Window;
+            chkAutostart.Checked = Autostart.IsEnabled();
+            chkCloseToTray.Checked = settings.CloseToTray;
+
+            var miOpen = new ToolStripMenuItem("Открыть", null, (s, e) => ShowFromTray());
+            miOpen.Font = new Font(miOpen.Font, FontStyle.Bold);
+            miSource = new ToolStripMenuItem("Транслировать звук этого ПК", null, (s, e) => chkSource.Checked = !chkSource.Checked) { Checked = chkSource.Checked };
+            miSink = new ToolStripMenuItem("Принимать и воспроизводить звук", null, (s, e) => chkSink.Checked = !chkSink.Checked) { Checked = chkSink.Checked };
+            var miRooms = new ToolStripMenuItem("Комнаты…", null, (s, e) => ShowTrayPanel());
+            miSync = new ToolStripMenuItem("Щелчки для проверки синхронности", null, (s, e) =>
+            {
+                if (groupAdapter.Available) groupAdapter.SetSyncTest(!groupAdapter.SyncTest);
+            });
+            var miExit = new ToolStripMenuItem("Выход", null, (s, e) => ExitApp());
+            var menu = new ContextMenuStrip();
+            menu.Items.AddRange(new ToolStripItem[] { miOpen, miRooms, new ToolStripSeparator(), miSource, miSink, miSync, new ToolStripSeparator(), miExit });
+            menu.Opening += (s, e) =>
+            {
+                bool avail = groupAdapter.Available;
+                miSync.Enabled = avail;
+                miSync.Checked = avail && groupAdapter.SyncTest;
+            };
+
+            roomsTrayList = new RoomsList(roomsAdapter, c => StylePage(c, modernView), "lblNoRoomsTray", true) { Name = "roomListTray" };
+            trayPanel = new TrayPanel(roomsTrayList);
+            trayPanel.OpenMain += ShowFromTray;
+            trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(1); };
+            trayClickTimer.Tick += (s, e) => { trayClickTimer.Stop(); ShowTrayPanel(); };
+
+            chkSource.CheckedChanged += (s, e) => miSource.Checked = chkSource.Checked;
+            chkSink.CheckedChanged += (s, e) => miSink.Checked = chkSink.Checked;
+            chkCloseToTray.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                settings.CloseToTray = chkCloseToTray.Checked;
+                settings.Save();
+            };
+            chkAutostart.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                if (Autostart.Set(chkAutostart.Checked)) return;
+                Log("Не удалось изменить автозапуск в реестре Windows.");
+                loading = true;
+                chkAutostart.Checked = Autostart.IsEnabled();
+                loading = false;
+            };
+
+            trayShownIcon = trayIcons.Get(TrayState.Normal);
+            tray = new NotifyIcon { Icon = trayShownIcon, ContextMenuStrip = menu, Visible = true };
+            tray.MouseClick += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Left) return;
+                // the click that closed the panel (it lost the focus on mouse down) must not open it again
+                if (TrayPanel.NowMs - trayPanel.ClosedAtMs < 500) return;
+                trayClickTimer.Stop();
+                trayClickTimer.Interval = Math.Max(50, SystemInformation.DoubleClickTime);
+                trayClickTimer.Start();
+            };
+            tray.DoubleClick += (s, e) =>
+            {
+                trayClickTimer.Stop();
+                trayPanel.Hide();
+                if (Visible && WindowState != FormWindowState.Minimized) HideToTray();
+                else ShowFromTray();
+            };
+            UpdateTrayText();
+        }
+
+        /// <summary>Tooltip of the tray icon: what this PC is doing right now (Windows allows 63 characters).</summary>
+        void UpdateTrayText()
+        {
+            if (tray == null) return;
+            string text = trayTipText.Length > 63 ? trayTipText.Substring(0, 63) : trayTipText;
+            if (text != trayText) { trayText = text; tray.Text = text; }
+            var icon = trayIcons.Get(trayState);
+            if (icon != trayShownIcon) { trayShownIcon = icon; tray.Icon = icon; }
+            if (trayPanel != null && trayPanel.Visible)
+            {
+                roomsTrayList.UpdateRooms();
+                UpdateTrayPanelTexts();
+                trayPanel.Fit(false);
+            }
+        }
+
+        void UpdateTrayPanelTexts() =>
+            trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "", panelStateText);
+
+        /// <summary>The mini-panel over the tray (one click on the icon, the item "Комнаты…"); the same call closes it.</summary>
+        void ShowTrayPanel()
+        {
+            if (trayPanel == null || IsDisposed) return;
+            if (trayPanel.Visible) { trayPanel.Hide(); return; }
+            trayPanel.Modern = modernView;
+            roomsTrayList.Modern = modernView;
+            trayPanel.Font = modernView ? Theme.Body : Control.DefaultFont;
+            StylePage(trayPanel, modernView);
+            roomsTrayList.UpdateRooms();
+            UpdateTrayPanelTexts();
+            trayPanel.ShowNearTray(Cursor.Position);
+        }
+
+        /// <summary>Called by a second copy of the program (from a pool thread): show the window of this one.</summary>
+        public void RequestShow()
+        {
+            try { BeginInvoke(new Action(ShowFromTray)); }
+            catch (InvalidOperationException) { }   // no window yet, or it is already gone
+        }
+
+        void ShowFromTray()
+        {
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = restoreState;
+            Activate();
+        }
+
+        void HideToTray()
+        {
+            Hide();
+            if (settings.TrayHintShown || tray == null) return;
+            settings.TrayHintShown = true;
+            settings.Save();
+            tray.ShowBalloonTip(5000, "WireSnd продолжает работать",
+                "Окно свёрнуто в область уведомлений. Двойной щелчок по значку — открыть, «Выход» в его меню — закрыть программу.",
+                ToolTipIcon.Info);
+        }
+
+        void ExitApp()
+        {
+            exiting = true;
+            Close();
+        }
+
+        /// <summary>
+        /// True when the close button (or Alt+F4) should only hide the window. Windows shutdown, logoff, "Выход" and a
+        /// WM_CLOSE from outside (taskkill, an installer) really close. CloseReason is not used for this: after a
+        /// cancelled close WinForms keeps reporting UserClosing for a later external WM_CLOSE.
+        /// </summary>
+        bool CloseGoesToTray(FormClosingEventArgs e) =>
+            closeButton && !exiting && settings.CloseToTray && tray != null;
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;
+            if (m.Msg == WM_SYSCOMMAND && ((int)m.WParam.ToInt64() & 0xFFF0) == SC_CLOSE)
+            {
+                closeButton = true;
+                try { base.WndProc(ref m); }
+                finally { closeButton = false; }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        void RemoveTray()
+        {
+            if (tray == null) return;
+            trayClickTimer.Stop();
+            trayPanel?.Dispose();
+            trayPanel = null;
+            tray.Visible = false;
+            tray.Dispose();
+            tray = null;
+            trayIcons.Dispose();
+        }
+
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && startHidden)
+            {
+                // Application.Run shows the main form; started in the tray, it gets a handle (for BeginInvoke) and stays hidden
+                startHidden = false;
+                if (!IsHandleCreated) CreateHandle();
+                rolesStarted = true;
+                BeginInvoke(new Action(() => ApplyRoles()));
+                value = false;
+            }
+            base.SetVisibleCore(value);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (WindowState == FormWindowState.Minimized)
+            {
+                if (Visible) HideToTray();
+            }
+            else restoreState = WindowState;
+        }
+    }
+}

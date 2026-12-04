@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <RootNamespace>WireSnd.Platform.Windows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WireSnd.Core\WireSnd.Core.csproj" />
+    <ProjectReference Include="..\WireSnd.Inputs.Dlna\WireSnd.Inputs.Dlna.csproj" />
+  </ItemGroup>
+
+  <!-- WinRT (Windows.Media.Audio.AudioPlaybackConnection) for the Bluetooth receiver, net48 only: metadata for COMPILING.
+       PrivateAssets=all: the reference does not flow to the application; no WinRT assembly is copied or embedded,
+       at run time the types come from Windows itself (and only after the OS version is checked). -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>
