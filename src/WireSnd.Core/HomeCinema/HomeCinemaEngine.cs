@@ -1,0 +1,396 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+
+namespace WireSnd.Core.HomeCinema
+{
+    /// <summary>
+    /// The whole Home Cinema chain for one source: source mapping (native channels or stereo upmix), the routing graph,
+    /// per-device latency alignment, the optional Night compressor, a peak limiter per device and the master gain ramp.
+    /// Everything is allocated in the constructor; <see cref="Process"/> allocates nothing. One audio thread calls
+    /// <see cref="Process"/>; <see cref="UpdateRouting(RouteGraph)"/>, <see cref="SetVolumeDb"/> and <see cref="SetMute"/>
+    /// may be called from any other thread.
+    /// </summary>
+    public sealed class HomeCinemaEngine
+    {
+        /// <summary>Time constant of the master gain ramp: about 99 % of the target after ~55 ms (start-up fade-in).</summary>
+        public const double FadeTimeMs = 12;
+        public const double RoutingCrossfadeMs = 10;
+        public const double MinVolumeDb = -100;
+
+        // Logical source slots: the speaker inputs in Upmixer.ChannelIds order, then MID and SIDE.
+        static readonly string[] LogicalIds = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "MID", "SIDE" };
+        const int MidSlot = 8, SideSlot = 9;
+
+        enum SourceMode { Native, Stereo, Mono, Downmix }
+
+        public double SampleRate { get; }
+        public int MaxBlock { get; }
+        public ChannelLayout SourceLayout { get; }
+        public IReadOnlyList<OutputDevice> Devices { get; }
+        /// <summary>True when the source goes through the stereo upmixer (stereo, mono or downmixed multichannel).</summary>
+        public bool Upmixing => upmixer != null;
+        public bool NightMode { get; }
+
+        /// <summary>Graph validation warnings, bass management notes and source/device mapping notes.</summary>
+        public IReadOnlyList<string> Warnings => Volatile.Read(ref warnings);
+
+        /// <summary>Latency the processing adds: upmixer (0) + limiter look-ahead (0). The rear delay is an effect, see <see cref="RearDelaySamples"/>.</summary>
+        public int AlgorithmicLatencySamples => (upmixer?.AlgorithmicLatencySamples ?? 0) + limiters[0].LatencySamples;
+        /// <summary>Intentional rear (ambience) delay of the upmixer, in samples.</summary>
+        public int RearDelaySamples => upmixer?.RearDelaySamples ?? 0;
+
+        public RouteEngine Routing => processor.Current;
+        public double VolumeDb => Volatile.Read(ref volumeDb);
+        public bool Muted => Volatile.Read(ref muted);
+        public double NightReductionDb => NightMode ? compressor.ReductionDb : 0;
+
+        readonly SourceMode mode;
+        readonly int srcChannels;
+        readonly int[] srcSlot;              // Native: source channel → logical slot (−1 = dropped)
+        readonly int srcFl, srcFr;           // Native: source front pair for MID/SIDE (−1 = absent)
+        readonly float[,] downmix;           // Downmix: 2 × source channels
+        readonly Upmixer upmixer;
+        readonly float[][] logical;          // 10 planar buffers
+        readonly float[][] upOuts;           // the first 8 logical buffers, for the upmixer
+        readonly float[] left, right;
+
+        readonly BassManagementSettings bass;
+        readonly RouteProcessor processor;
+        readonly float[][] routeIn, routeOut;
+
+        readonly int[] devChannels;
+        readonly float[][][] devBuf;         // [device][channel][MaxBlock]
+        readonly bool[][] devMapped;
+        readonly float[][] allChannels;      // every device channel, for the linked compressor and the master ramp
+        readonly DelayLine[][] align;
+        readonly double[] alignMs;
+        readonly int[] alignSamples;
+        readonly Compressor compressor;
+        readonly PeakLimiter[] limiters;
+        readonly GainRamp ramp;
+
+        IReadOnlyList<string> warnings;
+        double volumeDb, volumeLinear = 1;
+        bool muted;
+
+        /// <exception cref="ArgumentException">with every error, when the graph or the settings are invalid</exception>
+        public HomeCinemaEngine(HomeCinemaProfile profile, double sampleRate, ChannelLayout sourceLayout, int maxBlock = 1024)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var errors = new List<string>();
+            var notes = new List<string>();
+
+            if (!(sampleRate >= 8000 && sampleRate <= 768000)) errors.Add("sample rate must be within 8000…768000 Hz");
+            if (maxBlock < 1 || maxBlock > 1 << 16) errors.Add("block size must be within 1…65536 frames");
+            if (sourceLayout == null || sourceLayout.Count == 0) errors.Add("source layout is missing");
+            var sound = profile.Sound;
+            if (sound == null) errors.Add("sound preset is missing");
+            else
+            {
+                if (sound.Upmix == null) errors.Add("upmix settings are missing");
+                else errors.AddRange(sound.Upmix.Validate().Select(e => "upmix: " + e));
+                if (sound.NightMode && (double.IsNaN(sound.NightRatio) || sound.NightRatio < 1 || sound.NightRatio > 20)) errors.Add("night ratio must be within 1…20");
+                if (sound.NightMode && (double.IsNaN(sound.NightThresholdDb) || sound.NightThresholdDb < -60 || sound.NightThresholdDb > 0)) errors.Add("night threshold must be within −60…0 dBFS");
+            }
+            if (double.IsNaN(profile.LimiterThresholdDbfs) || profile.LimiterThresholdDbfs < -30 || profile.LimiterThresholdDbfs > 0)
+                errors.Add("limiter threshold must be within −30…0 dBFS");
+
+            var devices = profile.Hardware?.Devices;
+            if (devices == null || devices.Count == 0) errors.Add("the hardware profile has no output device");
+            else
+            {
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                for (int d = 0; d < devices.Count; d++)
+                {
+                    var dev = devices[d];
+                    if (dev == null) { errors.Add("device " + d + " is missing"); continue; }
+                    if (string.IsNullOrEmpty(dev.Key) || dev.Key.IndexOf(':') >= 0) errors.Add("device " + d + ": key must be non-empty and contain no ':'");
+                    else if (!keys.Add(dev.Key)) errors.Add("device key " + dev.Key + " is used twice");
+                    if (dev.Channels < 1 || dev.Channels > 32) errors.Add("device " + dev.Key + ": channel count must be within 1…32");
+                    if (double.IsNaN(dev.LatencyMs) || dev.LatencyMs < 0 || dev.LatencyMs > 2000) errors.Add("device " + dev.Key + ": latency must be within 0…2000 ms");
+                }
+            }
+            if (profile.Routing == null) errors.Add("routing graph is missing");
+
+            RouteEngine engine = null;
+            if (errors.Count == 0)
+            {
+                bass = profile.Bass?.Clone();
+                try { engine = CompileRouting(profile.Routing, bass, sampleRate, maxBlock, notes); }
+                catch (ArgumentException e) { errors.Add("routing: " + e.Message); }
+            }
+            if (errors.Count > 0) throw new ArgumentException(string.Join("; ", errors));
+
+            SampleRate = sampleRate;
+            MaxBlock = maxBlock;
+            SourceLayout = sourceLayout;
+            Devices = devices.ToArray();
+            NightMode = sound.NightMode;
+
+            // ---- source mapping
+            srcChannels = sourceLayout.Count;
+            logical = LogicalIds.Select(_ => new float[maxBlock]).ToArray();
+            upOuts = logical.Take(Upmixer.Channels).ToArray();
+            left = new float[maxBlock];
+            right = new float[maxBlock];
+            srcFl = srcFr = -1;
+            if (srcChannels > 2 && sound.Native == NativeSurroundPolicy.Original)
+            {
+                mode = SourceMode.Native;
+                srcSlot = new int[srcChannels];
+                for (int c = 0; c < srcChannels; c++)
+                {
+                    string name = sourceLayout.Speakers[c].ToString();
+                    srcSlot[c] = Array.IndexOf(LogicalIds, name, 0, Upmixer.Channels);
+                    if (srcSlot[c] < 0) notes.Add("source speaker " + name + " has no input node and is dropped");
+                    else if (engine.InputIndex(name) < 0) notes.Add("source speaker " + name + " has no input node in the graph and is silent");
+                }
+                srcFl = sourceLayout.IndexOf(Speaker.FL);
+                srcFr = sourceLayout.IndexOf(Speaker.FR);
+            }
+            else
+            {
+                if (srcChannels == 1) mode = SourceMode.Mono;
+                else if (srcChannels == 2) mode = SourceMode.Stereo;
+                else
+                {
+                    mode = SourceMode.Downmix;
+                    downmix = Downmix.Matrix(sourceLayout, ChannelLayout.Stereo);
+                }
+                upmixer = new Upmixer(sound.Upmix, sampleRate, maxBlock);
+            }
+
+            // ---- routing
+            processor = new RouteProcessor(engine, (int)Math.Round(RoutingCrossfadeMs * sampleRate / 1000));
+            routeIn = new float[engine.InputIds.Count][];
+            for (int i = 0; i < routeIn.Length; i++)
+            {
+                int slot = Array.IndexOf(LogicalIds, engine.InputIds[i]);
+                if (slot >= 0) routeIn[i] = logical[slot];
+                else notes.Add("input node " + engine.InputIds[i] + " is not a source channel and stays silent");
+            }
+
+            // ---- devices
+            int nd = Devices.Count;
+            devChannels = Devices.Select(x => x.Channels).ToArray();
+            devBuf = new float[nd][][];
+            devMapped = new bool[nd][];
+            for (int d = 0; d < nd; d++)
+            {
+                devBuf[d] = Enumerable.Range(0, devChannels[d]).Select(_ => new float[maxBlock]).ToArray();
+                devMapped[d] = new bool[devChannels[d]];
+            }
+            allChannels = devBuf.SelectMany(x => x).ToArray();
+            routeOut = new float[engine.OutputIds.Count][];
+            for (int o = 0; o < routeOut.Length; o++)
+            {
+                string id = engine.OutputIds[o];
+                if (TryParseOutput(id, out int d, out int c) && c < devChannels[d])
+                {
+                    routeOut[o] = devBuf[d][c];
+                    devMapped[d][c] = true;
+                }
+                else
+                {
+                    routeOut[o] = new float[maxBlock];   // computed, then discarded
+                    notes.Add("output node " + id + " matches no device channel and is not played");
+                }
+            }
+            for (int d = 0; d < nd; d++)
+                for (int c = 0; c < devChannels[d]; c++)
+                    if (!devMapped[d][c]) notes.Add("device " + Devices[d].Key + " channel " + c + " has no output node and is silent");
+
+            // ---- alignment: every device is delayed so that all of them sound at the moment of the slowest one
+            double maxLat = Devices.Max(x => x.LatencyMs);
+            alignMs = new double[nd];
+            alignSamples = new int[nd];
+            align = new DelayLine[nd][];
+            for (int d = 0; d < nd; d++)
+            {
+                alignMs[d] = maxLat - Devices[d].LatencyMs;
+                alignSamples[d] = (int)Math.Round(alignMs[d] * sampleRate / 1000);
+                align[d] = new DelayLine[devChannels[d]];
+                if (alignSamples[d] > 0)
+                    for (int c = 0; c < devChannels[d]; c++) align[d][c] = new DelayLine(alignSamples[d]);
+            }
+
+            // ---- output stage
+            compressor = new Compressor(sampleRate) { ThresholdDb = sound.NightThresholdDb, Ratio = sound.NightRatio };
+            limiters = new PeakLimiter[nd];
+            for (int d = 0; d < nd; d++) limiters[d] = new PeakLimiter(devChannels[d], sampleRate, profile.LimiterThresholdDbfs, 150, 0);
+            ramp = new GainRamp(sampleRate, FadeTimeMs, 0) { Target = 1 };
+
+            warnings = engine.Validation.Warnings.Concat(notes).ToArray();
+        }
+
+        static RouteEngine CompileRouting(RouteGraph g, BassManagementSettings bass, double fs, int maxBlock, List<string> notes)
+        {
+            // Bass management is re-applied to a copy, so the compiled graph always matches the profile's bass settings.
+            var copy = g.Clone();
+            if (bass != null) notes.AddRange(BassManagement.Apply(copy, bass));
+            return RouteEngine.Compile(copy, fs, maxBlock);
+        }
+
+        bool TryParseOutput(string id, out int device, out int channel)
+        {
+            device = channel = -1;
+            int colon = id?.LastIndexOf(':') ?? -1;
+            if (colon <= 0) return false;
+            string key = id.Substring(0, colon);
+            for (int d = 0; d < Devices.Count; d++)
+                if (Devices[d].Key == key) { device = d; break; }
+            return device >= 0 && int.TryParse(id.Substring(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out channel);
+        }
+
+        /// <summary>Delay added to a device so that it sounds together with the slowest device (max LatencyMs − its LatencyMs).</summary>
+        public double AlignmentDelayMs(int deviceIndex) => alignMs[deviceIndex];
+        public int AlignmentDelaySamples(int deviceIndex) => alignSamples[deviceIndex];
+
+        /// <summary>Current gain reduction of the device's peak limiter, in dB (0 = none).</summary>
+        public double LimiterReductionDb(int device) => limiters[device].ReductionDb;
+
+        /// <summary>
+        /// Master volume in dB, ramped. It only attenuates (values above 0 dB are taken as 0 dB), so the limiter threshold
+        /// still holds after it; at or below <see cref="MinVolumeDb"/> it is silence.
+        /// </summary>
+        public void SetVolumeDb(double db)
+        {
+            if (double.IsNaN(db)) throw new ArgumentException("volume is NaN", nameof(db));
+            db = Math.Min(0, Math.Max(MinVolumeDb, db));
+            Volatile.Write(ref volumeDb, db);
+            Volatile.Write(ref volumeLinear, db <= MinVolumeDb ? 0 : Math.Pow(10, db / 20));
+        }
+
+        /// <summary>Mute or unmute with the same ramp as the volume (no click).</summary>
+        public void SetMute(bool mute) => Volatile.Write(ref muted, mute);
+
+        /// <summary>Compiles a new graph off the audio thread and crossfades to it (10 ms). Inputs and outputs must stay the same.</summary>
+        public void UpdateRouting(RouteGraph graph) => UpdateRouting(graph, bass);
+
+        /// <summary>As <see cref="UpdateRouting(RouteGraph)"/>, with new bass management settings (null = leave the graph's own links).</summary>
+        public void UpdateRouting(RouteGraph graph, BassManagementSettings bassSettings)
+        {
+            if (graph == null) throw new ArgumentNullException(nameof(graph));
+            var notes = new List<string>();
+            var next = CompileRouting(graph, bassSettings?.Clone(), SampleRate, MaxBlock, notes);
+            processor.Submit(next);   // throws ArgumentException when inputs or outputs differ
+            var old = Volatile.Read(ref warnings);
+            // keep the source/device mapping notes, replace the graph and bass ones
+            var mapping = old.Where(w => w.StartsWith("source speaker ", StringComparison.Ordinal) || w.StartsWith("input node ", StringComparison.Ordinal)
+                || w.StartsWith("output node ", StringComparison.Ordinal) || w.StartsWith("device ", StringComparison.Ordinal));
+            Volatile.Write(ref warnings, next.Validation.Warnings.Concat(notes).Concat(mapping).ToArray());
+        }
+
+        /// <summary>
+        /// Audio thread. interleavedSource holds frames × SourceLayout.Count samples; deviceInterleaved[d] receives
+        /// frames × Devices[d].Channels samples. Any frame count (internally chunked by <see cref="MaxBlock"/>).
+        /// </summary>
+        public void Process(float[] interleavedSource, int frames, float[][] deviceInterleaved)
+        {
+            if (frames <= 0) return;
+            if (interleavedSource == null || interleavedSource.Length < frames * srcChannels)
+                throw new ArgumentException("source buffer is shorter than frames × source channels", nameof(interleavedSource));
+            if (deviceInterleaved == null || deviceInterleaved.Length < devBuf.Length)
+                throw new ArgumentException("one output buffer per device is required", nameof(deviceInterleaved));
+            for (int d = 0; d < devBuf.Length; d++)
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < frames * devChannels[d])
+                    throw new ArgumentException("device buffer is shorter than frames × device channels", nameof(deviceInterleaved));
+
+            for (int done = 0; done < frames;)
+            {
+                int n = Math.Min(MaxBlock, frames - done);
+                Block(interleavedSource, done, n, deviceInterleaved);
+                done += n;
+            }
+        }
+
+        void Block(float[] src, int off, int n, float[][] dev)
+        {
+            LoadSource(src, off, n);
+            processor.Process(routeIn, routeOut, n);
+
+            for (int d = 0; d < devBuf.Length; d++)
+            {
+                var bufs = devBuf[d];
+                for (int c = 0; c < bufs.Length; c++)
+                {
+                    if (!devMapped[d][c]) Array.Clear(bufs[c], 0, n);
+                    align[d][c]?.Process(bufs[c], n);
+                }
+            }
+
+            if (NightMode) compressor.Process(allChannels, n);
+            for (int d = 0; d < limiters.Length; d++) limiters[d].Process(devBuf[d], n);
+            ramp.Target = Volatile.Read(ref muted) ? 0 : Volatile.Read(ref volumeLinear);
+            ramp.Process(allChannels, n);
+
+            for (int d = 0; d < devBuf.Length; d++)
+            {
+                var o = dev[d];
+                int ch = devChannels[d];
+                var bufs = devBuf[d];
+                for (int c = 0; c < ch; c++)
+                {
+                    var b = bufs[c];
+                    int idx = off * ch + c;
+                    for (int k = 0; k < n; k++, idx += ch) o[idx] = b[k];
+                }
+            }
+        }
+
+        static float Clean(float x) => float.IsNaN(x) || float.IsInfinity(x) ? 0 : x;
+
+        void LoadSource(float[] src, int off, int n)
+        {
+            int ch = srcChannels;
+            float[] mid = logical[MidSlot], side = logical[SideSlot];
+            if (mode == SourceMode.Native)
+            {
+                for (int c = 0; c < ch; c++)
+                {
+                    int slot = srcSlot[c];
+                    if (slot < 0) continue;
+                    var b = logical[slot];
+                    int idx = off * ch + c;
+                    for (int k = 0; k < n; k++, idx += ch) b[k] = Clean(src[idx]);
+                }
+                if (srcFl >= 0 && srcFr >= 0)
+                {
+                    float[] l = logical[srcSlot[srcFl]], r = logical[srcSlot[srcFr]];
+                    for (int k = 0; k < n; k++) { mid[k] = 0.5f * (l[k] + r[k]); side[k] = 0.5f * (l[k] - r[k]); }
+                }
+                return;
+            }
+
+            switch (mode)
+            {
+                case SourceMode.Mono:
+                    for (int k = 0; k < n; k++) left[k] = right[k] = Clean(src[off + k]);
+                    break;
+                case SourceMode.Stereo:
+                    for (int k = 0, idx = off * 2; k < n; k++, idx += 2) { left[k] = Clean(src[idx]); right[k] = Clean(src[idx + 1]); }
+                    break;
+                default:
+                    for (int k = 0; k < n; k++)
+                    {
+                        int b = (off + k) * ch;
+                        float l = 0, r = 0;
+                        for (int c = 0; c < ch; c++)
+                        {
+                            float x = Clean(src[b + c]);
+                            l += downmix[0, c] * x;
+                            r += downmix[1, c] * x;
+                        }
+                        left[k] = l;
+                        right[k] = r;
+                    }
+                    break;
+            }
+            upmixer.Process(left, right, upOuts, n);
+            for (int k = 0; k < n; k++) { mid[k] = 0.5f * (left[k] + right[k]); side[k] = 0.5f * (left[k] - right[k]); }
+        }
+    }
+}
