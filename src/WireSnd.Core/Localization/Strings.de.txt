@@ -234,6 +234,7 @@ hc.testNext=Nächster Kanal
 hc.testNow=Es spielt: {0}, Kanal {1}
 hc.testStart=Kanaltest
 hc.testStop=Test beenden
+hc.waitDevice=Warte auf das Gerät: Das Heimkino startet von selbst wieder.
 hc.title=WireSnd: Heimkino
 hc.volume=Lautstärke:
 hint.both=Um ein Echo auf diesem PC zu vermeiden, sollten Programme auf einem Gerät abspielen (von dem aufgenommen wird) und WireSnd auf einem anderen ausgeben. Jeder freie Ausgang (HDMI, digital, eine zweite Soundkarte) eignet sich, der in Windows als Standardgerät festgelegt ist; ein virtuelles Kabel ist nicht nötig.

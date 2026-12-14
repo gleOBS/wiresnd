@@ -16,3 +16,7 @@
   or the "Device delay, ms" field sets it.
 - The calibration measures the first channel of each device only, and assumes the microphone and the outputs run in
   real time from the moment the sweeps start (it looks for each sweep within −0.2…+1.3 s of its scheduled place).
+- Found on the PC 2026-12-14: changing the format of an output in Windows (or losing the device) stopped Home Cinema with
+  0x88890004 and it stayed stopped. Now the window waits and starts again by itself every 2 s until it works or Stop is
+  pressed. To be confirmed on the PC.
+- Found on the PC 2026-12-14: the channel test ignored the volume slider. Now it follows it, never above −20 dBFS.

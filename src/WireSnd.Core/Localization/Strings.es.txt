@@ -234,6 +234,7 @@ hc.testNext=Canal siguiente
 hc.testNow=Suena: {0}, canal {1}
 hc.testStart=Prueba de canales
 hc.testStop=Detener prueba
+hc.waitDevice=Esperando el dispositivo: el cine en casa se reanudará solo.
 hc.title=WireSnd: cine en casa
 hc.volume=Volumen:
 hint.both=Para evitar el eco en este PC, los programas deben reproducir en un dispositivo (el que se captura) y WireSnd debe sacar el sonido por otro. Sirve cualquier salida libre (HDMI, digital, una segunda tarjeta de sonido) establecida como dispositivo predeterminado de Windows; no hace falta un cable virtual.

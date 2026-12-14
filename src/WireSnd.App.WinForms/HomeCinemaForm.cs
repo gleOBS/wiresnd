@@ -52,7 +52,14 @@ namespace WireSnd.App.WinForms
         readonly TextBox txtStatus = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 560, Height = 120 };
         readonly FlowLayoutPanel outputsPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
 
+        /// <summary>After a running cinema lost a device (format changed, screen with HDMI audio off): tries to start again until
+        /// it works or the user stops it.</summary>
+        readonly Timer retryTimer = new Timer { Interval = 2000 };
+        bool waitingForDevice, opened;
+
         public bool Running => runtime != null;
+        /// <summary>Running, or waiting for a lost device to come back.</summary>
+        public bool Active => Running || waitingForDevice;
 
         public HomeCinemaForm(Func<bool> multiroomBusy)
         {
@@ -82,7 +89,8 @@ namespace WireSnd.App.WinForms
             });
             Controls.Add(root);
 
-            btnStart.Click += (s, e) => { if (Running) StopRuntime(L.T("hc.stopped")); else StartRuntime(); };
+            btnStart.Click += (s, e) => { if (Active) StopRuntime(L.T("hc.stopped")); else StartRuntime(); };
+            retryTimer.Tick += (s, e) => Retry();
             trkVolume.ValueChanged += (s, e) => runtime?.Engine.SetVolumeDb(trkVolume.Value);
             chkMute.CheckedChanged += (s, e) => runtime?.Engine.SetMute(chkMute.Checked);
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
@@ -95,7 +103,7 @@ namespace WireSnd.App.WinForms
             btnNext.Click += (s, e) => (runtime?.Test as ChannelTest)?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
-            FormClosing += (s, e) => { if (Running) { e.Cancel = e.CloseReason == CloseReason.UserClosing; Hide(); } };
+            FormClosing += (s, e) => { if (Active) { e.Cancel = e.CloseReason == CloseReason.UserClosing; Hide(); } };
 
             profile = LoadSaved(out string loadNote) ?? DefaultProfiles.OwnerSetup();
             BuildDeviceControls();
@@ -120,7 +128,7 @@ namespace WireSnd.App.WinForms
             lblPreset.Text = L.T("hc.preset");
             lblVolume.Text = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
-            btnStart.Text = L.T(Running ? "hc.stop" : "hc.start");
+            btnStart.Text = L.T(Active ? "hc.stop" : "hc.start");
             btnLoad.Text = L.T("hc.load");
             btnTest.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.testStart");
             btnNext.Text = L.T("hc.testNext");
@@ -335,8 +343,10 @@ namespace WireSnd.App.WinForms
             {
                 foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
                 cap = MakeCapture(capture.Id);
-                runtime = new HomeCinemaRuntime(profile, cap, made);
-                runtime.Failed += e => BeginInvokeSafe(() => StopRuntime(L.T("hc.failed", e.Message)));
+                var rt = runtime = new HomeCinemaRuntime(profile, cap, made);
+                opened = false;
+                // both devices can fail at once: a late report of the old runtime must not stop the new one
+                rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(L.T("hc.failed", e.Message)); });
                 runtime.Engine.SetVolumeDb(trkVolume.Value);
                 runtime.Engine.SetMute(chkMute.Checked);
                 runtime.Start();
@@ -346,10 +356,14 @@ namespace WireSnd.App.WinForms
                 if (runtime != null) runtime.Dispose();
                 else { cap?.Dispose(); foreach (var m in made) m.Dispose(); }
                 runtime = null;
-                Status(L.T("hc.failed", e.Message));
+                Status(L.T("hc.failed", e.Message) + (waitingForDevice ? Environment.NewLine + L.T("hc.waitDevice") : ""));
                 ApplyTexts();
                 return;
             }
+            if (made.Any(m => m.SampleRate == 0)) { ApplyTexts(); return; }   // not opened: the reason comes through Failed
+            opened = true;
+            waitingForDevice = false;
+            retryTimer.Stop();
             var lines = new List<string> { L.T("hc.source", runtime.SourceLayout), L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + runtime.BridgeLatencyMs + runtime.Engine.AlignmentDelayMs(0))) };
             for (int d = 0; d < made.Count; d++)
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
@@ -360,12 +374,31 @@ namespace WireSnd.App.WinForms
             ApplyTexts();
         }
 
-        /// <summary>Pink-noise bursts at −20 dBFS, one channel at a time, to check which speaker is which (§19).</summary>
+        /// <summary>A device stopped. If the cinema had been playing, it starts again by itself when the device is back.</summary>
+        void DeviceFailed(string message)
+        {
+            bool wait = opened || waitingForDevice, first = !waitingForDevice;
+            StopRuntime(wait ? message + Environment.NewLine + L.T("hc.waitDevice") : message, first);
+            if (!wait) return;
+            waitingForDevice = true;
+            retryTimer.Start();
+            ApplyTexts();
+        }
+
+        void Retry()
+        {
+            if (!waitingForDevice || Running) { retryTimer.Stop(); return; }
+            if (multiroomBusy()) { StopRuntime(L.T("hc.multiroomBusy")); return; }
+            StartRuntime();
+        }
+
+        /// <summary>Pink-noise bursts, one channel at a time, to check which speaker is which (§19): at the volume of the
+        /// window, but never above −20 dBFS.</summary>
         void ToggleTest()
         {
             if (!Running) { Status(L.T("hc.testNeedsRun")); return; }
             if (runtime.Test != null) { runtime.Test = null; }
-            else runtime.Test = new ChannelTest(profile.Hardware, 48000);
+            else runtime.Test = new ChannelTest(profile.Hardware, 48000, Math.Min(-20, trkVolume.Value));
             ShowTest();
             ApplyTexts();
         }
@@ -394,15 +427,17 @@ namespace WireSnd.App.WinForms
             return new StereoCaptureAdapter(new WasapiLoopbackCapture(id));
         }
 
-        void StopRuntime(string message)
+        void StopRuntime(string message, bool log = true)
         {
+            waitingForDevice = false;
+            retryTimer.Stop();
             if (calibration != null) EndMeasurement(null);
             var r = runtime;
             runtime = null;
             if (r != null)
             {
                 try { r.Dispose(); } catch (Exception e) { AppLog.Write("Home Cinema stop: " + e.Message); }
-                AppLog.Write("Home Cinema stopped" + (message != null ? ": " + message : ""));
+                if (log) AppLog.Write("Home Cinema stopped" + (message != null ? ": " + message : ""));
             }
             if (message != null) Status(message);
             ShowTest();
@@ -449,7 +484,7 @@ namespace WireSnd.App.WinForms
 
         void LoadFromFile()
         {
-            if (Running) StopRuntime(null);
+            if (Active) StopRuntime(null);
             using (var dlg = new OpenFileDialog { Filter = "JSON (*.json)|*.json" })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;

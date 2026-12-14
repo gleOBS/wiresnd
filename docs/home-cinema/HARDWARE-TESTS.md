@@ -13,7 +13,7 @@ hardware. Every Windows class is compiled only. Fill this file in on the owner's
 |---|---|---|---|
 | 1 | Format probe | "Device formats" button; record channels, rate, mask, period (no device IDs) | **passed** 2026-12-14, see below |
 | 2 | Start/stop | Tray → Home Cinema… → pick source and outputs → Start, at low volume | not run |
-| 3 | Channel order | Channel test: each burst must come from the named speaker | not run |
+| 3 | Channel order | Channel test: each burst must come from the named speaker | **passed** 2026-12-14: FL FR RL RR on the Z-540, L R on the TV, each from its own speaker |
 | 4 | Dropouts | 30 min of music; watch the log and listen | not run |
 | 5 | TV drift | 1 h film; centre must stay in sync (DeviceClockBridge ratio within ±0.5 %) | not run |
 | 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | not run |

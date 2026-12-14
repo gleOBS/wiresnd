@@ -169,7 +169,7 @@ namespace WireSnd.App.WinForms
 
         void StopHomeCinemaForMultiroom()
         {
-            if (homeCinema != null && !homeCinema.IsDisposed && homeCinema.Running)
+            if (homeCinema != null && !homeCinema.IsDisposed && homeCinema.Active)
                 homeCinema.Stop(L.T("hc.stoppedForMultiroom"));
         }
 

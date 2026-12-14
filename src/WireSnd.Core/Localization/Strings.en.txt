@@ -234,6 +234,7 @@ hc.testNext=Next channel
 hc.testNow=Playing: {0}, channel {1}
 hc.testStart=Channel test
 hc.testStop=Stop test
+hc.waitDevice=Waiting for the device; Home Cinema will start again by itself.
 hc.title=WireSnd Home Cinema
 hc.volume=Volume:
 hint.both=To avoid an echo on this PC, programs should play to one device (the one being captured) and WireSnd should output to another. Any free output (HDMI, digital, a second sound card) set as the Windows default device will do; no virtual cable is needed.
