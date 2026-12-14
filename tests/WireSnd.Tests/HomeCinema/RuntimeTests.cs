@@ -98,5 +98,29 @@ namespace WireSnd.Tests.HomeCinema
             }
             Assert.Throws<ArgumentException>(() => new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl }));
         }
+    
+        [Fact]
+        public void ChannelTestPlaysOneChannelAtATimeThenTheSourceComesBack()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var rl = new MockOutput("rl", 4);
+            var tv = new MockOutput("tv", 2);
+            using (var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl, tv }))
+            {
+                rt.Start();
+                var t = new ChannelTest(profile.Hardware, 48000, -20, 0.1, 0.05) { AutoAdvance = false };
+                rt.Test = t;
+                var st = new float[960];
+                for (int i = 0; i < st.Length; i++) st[i] = 0.5f;
+                for (int b = 0; b < 20; b++) { cap.Push(st, 480); rl.Pull(480); }
+                var ch = Enumerable.Range(0, 4).Select(c => Hc.Peak(rl.Channel(c))).ToArray();
+                Assert.True(ch[0] > 0.01 && ch[1] == 0 && ch[2] == 0 && ch[3] == 0, string.Join(" ", ch));
+                rt.Test = null;
+                rl.Played.Clear();
+                for (int b = 0; b < 40; b++) { cap.Push(st, 480); rl.Pull(480); }
+                Assert.True(Hc.Peak(rl.Channel(0)) > 0.01);
+            }
+        }
     }
 }

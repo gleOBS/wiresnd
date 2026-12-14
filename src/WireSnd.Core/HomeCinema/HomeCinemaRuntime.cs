@@ -23,6 +23,13 @@ namespace WireSnd.Core.HomeCinema
         public double DeviceRatio(int device) => device == 0 ? 1 : bridges[device].Ratio;
         public double SourceRatio => sourceBridge.Ratio;
 
+        ChannelTest test;
+        /// <summary>
+        /// While set and not done, the devices play this channel test instead of the source (the source keeps being
+        /// drained). Set null to go back to the source. Volume and mute of the engine do not apply to the test.
+        /// </summary>
+        public ChannelTest Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
+
         readonly IAudioCapture capture;
         readonly IReadOnlyList<IMultichannelOutput> outputs;
         readonly DeviceClockBridge sourceBridge;
@@ -90,7 +97,9 @@ namespace WireSnd.Core.HomeCinema
             {
                 int n = Math.Min(MaxCallbackFrames, frames - done);
                 sourceBridge.Read(src, n);
-                Engine.Process(src, n, dev);
+                var t = Volatile.Read(ref test);
+                if (t != null && !t.Done) t.Fill(dev, n);
+                else Engine.Process(src, n, dev);
                 CopyChannels(dev[0], devChannels[0], buf, done, channels, n);
                 for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
                 done += n;

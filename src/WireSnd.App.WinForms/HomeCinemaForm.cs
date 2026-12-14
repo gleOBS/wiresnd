@@ -31,6 +31,9 @@ namespace WireSnd.App.WinForms
         readonly Button btnStart = new Button { AutoSize = true };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
+        readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
+        readonly Label lblTest = new Label { AutoSize = true };
+        readonly Timer testTimer = new Timer { Interval = 200 };
         readonly Button btnLoad = new Button { AutoSize = true }, btnSave = new Button { AutoSize = true };
         readonly Label lblCapture = new Label { AutoSize = true }, lblPreset = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
         readonly Label lblNote = new Label { AutoSize = true, ForeColor = Ui.Theme.Warn, MaximumSize = new Size(560, 0) };
@@ -57,9 +60,11 @@ namespace WireSnd.App.WinForms
             buttons.Controls.AddRange(new Control[] { btnStart, btnLoad, btnSave });
             var vol = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
             vol.Controls.AddRange(new Control[] { trkVolume, chkMute });
+            var testRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+            testRow.Controls.AddRange(new Control[] { btnTest, btnNext, lblTest });
             root.Controls.AddRange(new Control[]
             {
-                lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, txtStatus,
+                lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, testRow, txtStatus,
             });
             Controls.Add(root);
 
@@ -68,6 +73,9 @@ namespace WireSnd.App.WinForms
             chkMute.CheckedChanged += (s, e) => runtime?.Engine.SetMute(chkMute.Checked);
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
             btnLoad.Click += (s, e) => LoadFromFile();
+            btnTest.Click += (s, e) => ToggleTest();
+            btnNext.Click += (s, e) => runtime?.Test?.Next();
+            testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
             FormClosing += (s, e) => { if (Running) { e.Cancel = e.CloseReason == CloseReason.UserClosing; Hide(); } };
 
@@ -96,6 +104,8 @@ namespace WireSnd.App.WinForms
             chkMute.Text = L.T("hc.mute");
             btnStart.Text = L.T(Running ? "hc.stop" : "hc.start");
             btnLoad.Text = L.T("hc.load");
+            btnTest.Text = L.T(runtime?.Test != null ? "hc.testStop" : "hc.testStart");
+            btnNext.Text = L.T("hc.testNext");
             btnSave.Text = L.T("hc.save");
             for (int i = 0; i < lblOutputs.Count; i++)
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);
@@ -184,6 +194,29 @@ namespace WireSnd.App.WinForms
             ApplyTexts();
         }
 
+        /// <summary>Pink-noise bursts at −20 dBFS, one channel at a time, to check which speaker is which (§19).</summary>
+        void ToggleTest()
+        {
+            if (!Running) { Status(L.T("hc.testNeedsRun")); return; }
+            if (runtime.Test != null) { runtime.Test = null; }
+            else runtime.Test = new ChannelTest(profile.Hardware, 48000);
+            ShowTest();
+            ApplyTexts();
+        }
+
+        void ShowTest()
+        {
+            var t = runtime?.Test;
+            if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
+            testTimer.Enabled = t != null;
+            btnNext.Enabled = t != null;
+            if (t == null) { lblTest.Text = ""; return; }
+            var (d, c) = t.Current;
+            var dev = profile.Hardware.Devices[d];
+            string chName = c < dev.ChannelNames.Count ? dev.ChannelNames[c] : (c + 1).ToString();
+            lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+        }
+
         void StopRuntime(string message)
         {
             var r = runtime;
@@ -194,6 +227,7 @@ namespace WireSnd.App.WinForms
                 AppLog.Write("Home Cinema stopped" + (message != null ? ": " + message : ""));
             }
             if (message != null) Status(message);
+            ShowTest();
             ApplyTexts();
         }
 
