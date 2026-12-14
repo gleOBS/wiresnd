@@ -151,6 +151,8 @@ namespace WireSnd.App.WinForms
             miRooms.Text = L.T("tray.rooms");
             miSync.Text = L.T("grp.syncBtn");
             miExit.Text = L.T("tray.exit");
+            miHomeCinema.Text = L.T("hc.menu");
+            if (homeCinema != null && !homeCinema.IsDisposed) homeCinema.ApplyTexts();
             trayPanel.ApplyTexts();
 
             // the texts that are rewritten by the timer: at once, not at the next tick

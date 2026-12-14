@@ -132,7 +132,7 @@ namespace WireSnd.Tests.HomeCinema
             var outs = new[] { new float[200] };
             e.Process(new[] { imp, null }, outs, 200);
             Assert.InRange(outs[0][48], -0.502f, -0.499f);
-            Assert.Equal(0, outs[0].Where((v, i) => i != 48 && v != 0).Count());
+            Assert.DoesNotContain(outs[0].Where((v, i) => i != 48), v => v != 0);
 
             b.Solo = true;   // only FR sounds
             e = RouteEngine.Compile(g, Fs, 64);

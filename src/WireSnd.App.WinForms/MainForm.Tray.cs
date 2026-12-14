@@ -21,7 +21,8 @@ namespace WireSnd.App.WinForms
         string trayText;
         readonly TrayIcons trayIcons = new TrayIcons();
         Icon trayShownIcon;
-        ToolStripMenuItem miSync, miOpen, miRooms, miExit;
+        ToolStripMenuItem miSync, miOpen, miRooms, miExit, miHomeCinema;
+        HomeCinemaForm homeCinema;
         TrayPanel trayPanel;
         RoomsList roomsTrayList;
         readonly Timer trayClickTimer = new Timer();   // a single click waits for the double-click time
@@ -43,8 +44,9 @@ namespace WireSnd.App.WinForms
                 if (groupAdapter.Available) groupAdapter.SetSyncTest(!groupAdapter.SyncTest);
             });
             miExit = new ToolStripMenuItem("", null, (s, e) => ExitApp());
+            miHomeCinema = new ToolStripMenuItem("", null, (s, e) => ShowHomeCinema());
             var menu = new ContextMenuStrip();
-            menu.Items.AddRange(new ToolStripItem[] { miOpen, miRooms, new ToolStripSeparator(), miSource, miSink, miSync, new ToolStripSeparator(), miExit });
+            menu.Items.AddRange(new ToolStripItem[] { miOpen, miRooms, miHomeCinema, new ToolStripSeparator(), miSource, miSink, miSync, new ToolStripSeparator(), miExit });
             menu.Opening += (s, e) =>
             {
                 bool avail = groupAdapter.Available;
@@ -151,6 +153,15 @@ namespace WireSnd.App.WinForms
             settings.TrayHintShown = true;
             settings.Save();
             tray.ShowBalloonTip(5000, L.T("tray.balloonTitle"), L.T("tray.balloonText", L.T("tray.exit")), ToolTipIcon.Info);
+        }
+
+        /// <summary>Home Cinema runs on its own devices, so it is not started while Multiroom uses capture or playback.</summary>
+        void ShowHomeCinema()
+        {
+            if (homeCinema == null || homeCinema.IsDisposed)
+                homeCinema = new HomeCinemaForm(() => chkSource.Checked || chkSink.Checked);
+            homeCinema.Show();
+            homeCinema.Activate();
         }
 
         void ExitApp()

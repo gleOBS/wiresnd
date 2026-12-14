@@ -29,6 +29,8 @@ namespace WireSnd.Core.HomeCinema
     {
         public string Name;
         public List<OutputDevice> Devices = new List<OutputDevice>();
+        /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
+        public string CaptureEndpointId;
     }
 
     public sealed class SoundPreset

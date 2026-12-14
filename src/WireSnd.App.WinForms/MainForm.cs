@@ -139,7 +139,7 @@ namespace WireSnd.App.WinForms
             FormClosing += (s, e) =>
             {
                 if (CloseGoesToTray(e)) { e.Cancel = true; HideToTray(); return; }
-                timer.Stop(); flyTimer.Stop(); SaveSettings(); StopAll(); RemoveTray(); DisposePlayers();
+                timer.Stop(); flyTimer.Stop(); SaveSettings(); homeCinema?.Shutdown(); homeCinema?.Dispose(); StopAll(); RemoveTray(); DisposePlayers();
             };
             // started in the tray, the nodes are already running and this fires when the window is first opened:
             // the firewall question (UAC) never comes up without a window
