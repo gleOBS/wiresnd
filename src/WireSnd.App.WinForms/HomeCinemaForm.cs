@@ -231,12 +231,13 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>The router editor checked the graph; a running engine takes it with a crossfade, no restart.</summary>
-        string ApplyRouting(RouteGraph g)
+        string ApplyRouting(RouteGraph g, BassManagementSettings bass)
         {
             profile.Routing = g;
+            profile.Bass = bass;
             Save();
             if (!Running) return null;
-            try { runtime.Engine.UpdateRouting(g, profile.Bass); return null; }
+            try { runtime.Engine.UpdateRouting(g, bass); return null; }
             catch (Exception e) { return L.T("hc.failed", e.Message); }
         }
 

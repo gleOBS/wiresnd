@@ -46,5 +46,23 @@ namespace WireSnd.Core.HomeCinema
             validation = copy.Validate(sampleRate);
             return validation.Ok ? copy : null;
         }
+    
+        /// <summary>
+        /// Magnitude (dB) from one input to one output at log-spaced frequencies (20 Hz…20 kHz, or up to 0.45·fs), for the
+        /// response plot. Silence is reported as −120 dB.
+        /// </summary>
+        public static (double[] Hz, double[] Db) ResponseCurve(RouteGraph g, string inputId, string outputId, double sampleRate, int points = 200)
+        {
+            double lo = 20, hi = Math.Min(20000, sampleRate * 0.45);
+            var hz = new double[points];
+            var db = new double[points];
+            for (int i = 0; i < points; i++)
+            {
+                hz[i] = lo * Math.Pow(hi / lo, (double)i / (points - 1));
+                double m = g.Response(inputId, outputId, hz[i], sampleRate).Magnitude;
+                db[i] = m > 1e-6 ? 20 * Math.Log10(m) : -120;
+            }
+            return (hz, db);
+        }
     }
 }

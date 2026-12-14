@@ -12,26 +12,36 @@ namespace WireSnd.App.WinForms
     /// <summary>
     /// Frequency Router editor (§11): one row per hand-made link (Send / Redirect / Suppress with band, gain, polarity,
     /// delay, mute). Bass-management links are made from the profile's bass settings and are not listed.
-    /// Apply checks the whole graph first; a running Home Cinema takes it with a crossfade. Not verified on Windows.
+    /// Filters use FilterText (e.g. "peq 1000 -3 1.4; hp 80 lr4"). Bass crossover, LFE gain and Small channels are edited
+    /// here too. Apply checks the whole graph first; a running Home Cinema takes it with a crossfade; Undo/Redo step through
+    /// applied states; Response plots input→output magnitude. Not verified on Windows.
     /// </summary>
     sealed class RouterForm : Form
     {
         readonly HomeCinemaProfile profile;
-        readonly Func<RouteGraph, string> apply;
+        readonly Func<RouteGraph, BassManagementSettings, string> apply;
+        readonly RouteHistory history = new RouteHistory();
         readonly DataGridView grid = new DataGridView
         {
             Width = 860, Height = 320, AllowUserToAddRows = true, AllowUserToDeleteRows = true, RowHeadersWidth = 24,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
         };
-        readonly Button btnApply = new Button { AutoSize = true }, btnReload = new Button { AutoSize = true };
+        readonly Button btnApply = new Button { AutoSize = true }, btnReload = new Button { AutoSize = true },
+            btnUndo = new Button { AutoSize = true }, btnRedo = new Button { AutoSize = true }, btnResponse = new Button { AutoSize = true };
+        readonly Label lblXover = new Label { AutoSize = true, Anchor = AnchorStyles.Left }, lblLfe = new Label { AutoSize = true, Anchor = AnchorStyles.Left },
+            lblSmall = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+        readonly NumericUpDown numXover = new NumericUpDown { Minimum = 0, Maximum = 250, Width = 60 };
+        readonly NumericUpDown numLfe = new NumericUpDown { Minimum = -20, Maximum = 15, DecimalPlaces = 1, Increment = 0.5m, Width = 60 };
+        readonly TextBox txtSmall = new TextBox { Width = 260 };
+        ResponseForm response;
         readonly TextBox txtResult = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 860, Height = 90 };
         readonly Label lblHint = new Label { AutoSize = true, MaximumSize = new Size(860, 0) };
         DataGridViewComboBoxColumn colFrom, colTo, colAction;
-        DataGridViewTextBoxColumn colLow, colHigh, colGain, colDelay;
+        DataGridViewTextBoxColumn colLow, colHigh, colGain, colDelay, colFilters;
         DataGridViewCheckBoxColumn colInvert, colMute;
 
-        /// <param name="apply">takes the checked graph, returns a message for the user (or null)</param>
-        public RouterForm(HomeCinemaProfile profile, Func<RouteGraph, string> apply)
+        /// <param name="apply">takes the checked graph and bass settings, returns a message for the user (or null)</param>
+        public RouterForm(HomeCinemaProfile profile, Func<RouteGraph, BassManagementSettings, string> apply)
         {
             this.profile = profile;
             this.apply = apply;
@@ -55,7 +65,9 @@ namespace WireSnd.App.WinForms
             colInvert = new DataGridViewCheckBoxColumn { FillWeight = 50 };
             colDelay = new DataGridViewTextBoxColumn();
             colMute = new DataGridViewCheckBoxColumn { FillWeight = 50 };
-            grid.Columns.AddRange(colFrom, colAction, colTo, colLow, colHigh, colGain, colInvert, colDelay, colMute);
+            colFilters = new DataGridViewTextBoxColumn { FillWeight = 220 };
+            grid.Width = 1020;
+            grid.Columns.AddRange(colFrom, colAction, colTo, colLow, colHigh, colGain, colInvert, colDelay, colMute, colFilters);
             grid.DataError += (s, e) => e.ThrowException = false;
             grid.DefaultValuesNeeded += (s, e) =>
             {
@@ -66,12 +78,20 @@ namespace WireSnd.App.WinForms
 
             var root = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            buttons.Controls.AddRange(new Control[] { btnApply, btnReload });
-            root.Controls.AddRange(new Control[] { lblHint, grid, buttons, txtResult });
+            buttons.Controls.AddRange(new Control[] { btnApply, btnUndo, btnRedo, btnReload, btnResponse });
+            var bass = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+            bass.Controls.AddRange(new Control[] { lblXover, numXover, lblLfe, numLfe, lblSmall, txtSmall });
+            txtResult.Width = 1020;
+            lblHint.MaximumSize = new Size(1020, 0);
+            root.Controls.AddRange(new Control[] { lblHint, grid, bass, buttons, txtResult });
             Controls.Add(root);
 
             btnApply.Click += (s, e) => Apply();
             btnReload.Click += (s, e) => LoadRows();
+            btnUndo.Click += (s, e) => Step(true);
+            btnRedo.Click += (s, e) => Step(false);
+            btnResponse.Click += (s, e) => ShowResponse();
+            history.Push(profile.Routing, profile.Bass);
             ApplyTexts();
             LoadRows();
         }
@@ -89,6 +109,15 @@ namespace WireSnd.App.WinForms
             colInvert.HeaderText = L.T("hc.router.invert");
             colDelay.HeaderText = L.T("hc.router.delay");
             colMute.HeaderText = L.T("hc.mute");
+            colFilters.HeaderText = L.T("hc.router.filters");
+            colFilters.ToolTipText = L.T("hc.router.filtersHelp");
+            lblXover.Text = L.T("hc.router.crossover");
+            lblLfe.Text = L.T("hc.router.lfeGain");
+            lblSmall.Text = L.T("hc.router.small");
+            btnUndo.Text = L.T("hc.router.undo");
+            btnRedo.Text = L.T("hc.router.redo");
+            btnResponse.Text = L.T("hc.router.response");
+            response?.ApplyTexts();
             btnApply.Text = L.T("hc.router.apply");
             btnReload.Text = L.T("hc.router.reload");
         }
@@ -110,8 +139,35 @@ namespace WireSnd.App.WinForms
                 row.Cells[colInvert.Index].Value = l.Invert;
                 row.Cells[colDelay.Index].Value = Num(l.DelayMs);
                 row.Cells[colMute.Index].Value = l.Mute;
+                row.Cells[colFilters.Index].Value = FilterText.Format(l.Filters);
             }
+            var b = profile.Bass;
+            numXover.Value = (decimal)Math.Max(0, Math.Min(250, b.CrossoverHz));
+            numLfe.Value = (decimal)Math.Max(-20, Math.Min(15, b.LfeGainDb));
+            txtSmall.Text = string.Join(" ", b.SmallChannels);
+            btnUndo.Enabled = history.CanUndo;
+            btnRedo.Enabled = history.CanRedo;
             txtResult.Text = "";
+        }
+
+        /// <summary>Undo/Redo re-applies an earlier applied state through the same callback.</summary>
+        void Step(bool undo)
+        {
+            if (undo ? !history.CanUndo : !history.CanRedo) return;
+            var st = undo ? history.Undo() : history.Redo();
+            string msg = apply(st.Graph, st.Bass);
+            LoadRows();
+            txtResult.Text = msg ?? L.T("hc.router.applied");
+        }
+
+        void ShowResponse()
+        {
+            var built = Build(out var errors, out _);
+            if (response == null || response.IsDisposed) response = new ResponseForm();
+            response.SetGraph(built?.Graph ?? profile.Routing, built == null);
+            response.Show(this);
+            response.Activate();
+            if (errors.Count > 0) txtResult.Text = string.Join(Environment.NewLine, errors);
         }
 
         static string Num(double v) => v == 0 ? "" : v.ToString("0.##", CultureInfo.CurrentCulture);
@@ -126,10 +182,12 @@ namespace WireSnd.App.WinForms
             return 0;
         }
 
-        void Apply()
+        /// <summary>Graph and bass settings from the table and the bass row, or null (reasons in errors).</summary>
+        (RouteGraph Graph, BassManagementSettings Bass)? Build(out List<string> errors, out GraphValidation validation)
         {
             grid.EndEdit();
-            var errors = new List<string>();
+            errors = new List<string>();
+            validation = null;
             var links = new List<RouteLink>();
             foreach (DataGridViewRow row in grid.Rows)
             {
@@ -137,7 +195,7 @@ namespace WireSnd.App.WinForms
                 var from = row.Cells[colFrom.Index].Value as string;
                 if (string.IsNullOrEmpty(from)) continue;
                 var keep = row.Tag as RouteLink;
-                var l = keep != null ? keep.Clone() : new RouteLink();   // keeps filters, family and order made elsewhere
+                var l = keep != null ? keep.Clone() : new RouteLink();   // keeps family, order, solo and bypass made elsewhere
                 l.From = from;
                 l.Action = Enum.TryParse(row.Cells[colAction.Index].Value as string, out LinkAction a) ? a : LinkAction.Send;
                 var to = row.Cells[colTo.Index].Value as string;
@@ -148,20 +206,138 @@ namespace WireSnd.App.WinForms
                 l.DelayMs = Parse(row.Cells[colDelay.Index].Value, colDelay.HeaderText, errors, row.Index);
                 l.Invert = row.Cells[colInvert.Index].Value as bool? ?? false;
                 l.Mute = row.Cells[colMute.Index].Value as bool? ?? false;
+                var ferr = new List<string>();
+                l.Filters = FilterText.Parse(row.Cells[colFilters.Index].Value as string, ferr);
+                foreach (var e in ferr) errors.Add(L.T("hc.router.badFilter", row.Index + 1, e));
                 if (l.Action != LinkAction.Suppress && l.To == null) errors.Add(L.T("hc.router.noTarget", row.Index + 1));
                 links.Add(l);
             }
-            if (errors.Count > 0) { txtResult.Text = string.Join(Environment.NewLine, errors); return; }
+            var bass = profile.Bass.Clone();
+            bass.CrossoverHz = (double)numXover.Value;
+            bass.LfeGainDb = (double)numLfe.Value;
+            bass.SmallChannels = txtSmall.Text.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
+            var known = new HashSet<string>(RouteEditing.Sources(profile.Routing));
+            foreach (var c in bass.SmallChannels) if (!known.Contains(c)) errors.Add(L.T("hc.router.unknownChannel", c));
+            if (errors.Count > 0) return null;
+            var g = RouteEditing.Rebuild(profile.Routing, links, bass, 48000, out validation);
+            return g == null ? ((RouteGraph, BassManagementSettings)?)null : (g, bass);
+        }
 
-            var g = RouteEditing.Rebuild(profile.Routing, links, profile.Bass, 48000, out var v);
+        void Apply()
+        {
+            var built = Build(out var errors, out var v);
+            if (errors.Count > 0) { txtResult.Text = string.Join(Environment.NewLine, errors); return; }
             var lines = v.Errors.Concat(v.Warnings).ToList();
-            if (g != null)
+            if (built != null)
             {
-                string msg = apply(g);
+                string msg = apply(built.Value.Graph, built.Value.Bass);
+                history.Push(built.Value.Graph, built.Value.Bass);
                 lines.Insert(0, msg ?? L.T("hc.router.applied"));
                 LoadRows();
+                if (response != null && !response.IsDisposed) response.SetGraph(built.Value.Graph, false);
             }
             txtResult.Text = string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    /// <summary>Magnitude of one input→output path of the router (20 Hz…20 kHz, log axis, ±24 dB view).</summary>
+    sealed class ResponseForm : Form
+    {
+        readonly ComboBox cmbIn = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
+        readonly ComboBox cmbOut = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
+        readonly Label lblNote = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+        readonly Panel plot = new DoubleBufferedPanel { Width = 720, Height = 320, BackColor = SystemColors.Window, BorderStyle = BorderStyle.FixedSingle };
+        RouteGraph graph;
+        bool applied;
+        double[] hz, db;
+
+        sealed class DoubleBufferedPanel : Panel { public DoubleBufferedPanel() { DoubleBuffered = true; ResizeRedraw = true; } }
+
+        public ResponseForm()
+        {
+            Font = SystemFonts.MessageBoxFont;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            StartPosition = FormStartPosition.CenterParent;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
+            MinimizeBox = false;
+            Icon = AppIcon.Window;
+            var top = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+            top.Controls.AddRange(new Control[] { cmbIn, new Label { Text = "→", AutoSize = true, Anchor = AnchorStyles.Left }, cmbOut, lblNote });
+            var root = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+            root.Controls.AddRange(new Control[] { top, plot });
+            Controls.Add(root);
+            cmbIn.SelectedIndexChanged += (s, e) => Recalc();
+            cmbOut.SelectedIndexChanged += (s, e) => Recalc();
+            plot.Paint += Draw;
+            ApplyTexts();
+        }
+
+        public void ApplyTexts()
+        {
+            Text = L.T("hc.router.responseTitle");
+            lblNote.Text = applied ? L.T("hc.router.responseApplied") : "";
+        }
+
+        /// <param name="showingApplied">true when the table had errors and the applied graph is shown instead</param>
+        public void SetGraph(RouteGraph g, bool showingApplied)
+        {
+            graph = g;
+            applied = showingApplied;
+            string i0 = cmbIn.SelectedItem as string, o0 = cmbOut.SelectedItem as string;
+            cmbIn.Items.Clear();
+            cmbOut.Items.Clear();
+            foreach (var n in g.Nodes)
+            {
+                if (n.Kind == NodeKind.Input) cmbIn.Items.Add(n.Id);
+                else if (n.Kind == NodeKind.Output) cmbOut.Items.Add(n.Id);
+            }
+            if (cmbIn.Items.Count > 0) cmbIn.SelectedItem = i0 != null && cmbIn.Items.Contains(i0) ? i0 : cmbIn.Items[0];
+            if (cmbOut.Items.Count > 0) cmbOut.SelectedItem = o0 != null && cmbOut.Items.Contains(o0) ? o0 : cmbOut.Items[0];
+            ApplyTexts();
+            Recalc();
+        }
+
+        void Recalc()
+        {
+            hz = db = null;
+            if (graph != null && cmbIn.SelectedItem is string i && cmbOut.SelectedItem is string o)
+            {
+                try { (hz, db) = RouteEditing.ResponseCurve(graph, i, o, 48000); }
+                catch (Exception e) { lblNote.Text = e.Message; }
+            }
+            plot.Invalidate();
+        }
+
+        void Draw(object sender, PaintEventArgs e)
+        {
+            var gr = e.Graphics;
+            gr.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var r = plot.ClientRectangle;
+            int left = 40, bottom = 20;
+            var area = new Rectangle(left, 6, r.Width - left - 8, r.Height - bottom - 12);
+            const double top = 12, floor = -36;
+            float X(double f) => area.Left + (float)(Math.Log(f / 20) / Math.Log(1000) * area.Width);
+            float Y(double d) => area.Top + (float)((top - Math.Max(floor, Math.Min(top, d))) / (top - floor) * area.Height);
+            using (var grid = new Pen(SystemColors.ControlLight))
+            using (var text = new SolidBrush(SystemColors.GrayText))
+            {
+                foreach (double f in new double[] { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
+                {
+                    gr.DrawLine(grid, X(f), area.Top, X(f), area.Bottom);
+                    gr.DrawString(f >= 1000 ? (f / 1000) + "k" : f.ToString(CultureInfo.InvariantCulture), Font, text, X(f) - 10, area.Bottom + 2);
+                }
+                for (double d = top; d >= floor; d -= 6)
+                {
+                    gr.DrawLine(grid, area.Left, Y(d), area.Right, Y(d));
+                    gr.DrawString(d.ToString("0", CultureInfo.InvariantCulture), Font, text, 2, Y(d) - 7);
+                }
+            }
+            if (hz == null) return;
+            var pts = new PointF[hz.Length];
+            for (int k = 0; k < hz.Length; k++) pts[k] = new PointF(X(hz[k]), Y(db[k]));
+            using (var pen = new Pen(SystemColors.Highlight, 2)) gr.DrawLines(pen, pts);
         }
     }
 }
