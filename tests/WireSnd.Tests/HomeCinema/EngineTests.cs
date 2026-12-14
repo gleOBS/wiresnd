@@ -123,6 +123,36 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(0, e.AlgorithmicLatencySamples);
         }
 
+        /// <summary>A browser playing music into a device set to 5.1: FL/FR only. It must reach the centre and the rears too,
+        /// as from a stereo source, and real 5.1 must take over as soon as another channel has sound, without a click.</summary>
+        [Fact]
+        public void StereoInsideA51SourceIsUpmixedUntilAnotherChannelPlays()
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var e = new HomeCinemaEngine(p, Fs, ChannelLayout.Surround51Side);
+            int n = 4 * (int)Fs;
+            var s = Hc.Sine(1000, Fs, n, 0.3);
+            var none = new float[n];
+            var stereo = Run(e, Interleave(s, s, none, none, none, none), n);
+            Assert.True(e.StereoInNativeSource);
+
+            var reference = new HomeCinemaEngine(p, Fs, ChannelLayout.Stereo);
+            var expected = Run(reference, Interleave(s, s), n);
+            for (int d = 0; d < stereo.Length; d++)
+                for (int c = 0; c < stereo[d].Length; c++)
+                    Assert.InRange(Amp(stereo[d][c], 1000), Amp(expected[d][c], 1000) - 0.002, Amp(expected[d][c], 1000) + 0.002);
+            Assert.True(Hc.Db(Amp(stereo[Tv][0], 1000) / 0.3) > -10);
+            Assert.True(MaxStep(stereo[Tv][0]) < 0.06, "click at the crossfade");
+
+            // silence keeps the state; a rear channel brings the native channels back
+            Run(e, new float[(int)Fs * 6], (int)Fs);
+            Assert.True(e.StereoInNativeSource);
+            var native = Run(e, Interleave(s, s, none, none, Hc.Sine(900, Fs, n, 0.2), none), n);
+            Assert.False(e.StereoInNativeSource);
+            Assert.True(Hc.Db(Amp(native[Tv][0], 1000) / 0.3) < -60);
+            Assert.InRange(Hc.Db(Amp(native[Rl][2], 900) / 0.2), -0.5, 0.5);
+        }
+
         [Fact]
         public void PureDirectPlaysOnlyTheLogitechFronts()
         {

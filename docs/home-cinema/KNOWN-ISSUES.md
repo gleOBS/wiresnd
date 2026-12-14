@@ -20,3 +20,10 @@
   0x88890004 and it stayed stopped. Now the window waits and starts again by itself every 2 s until it works or Stop is
   pressed. To be confirmed on the PC.
 - Found on the PC 2026-12-14: the channel test ignored the volume slider. Now it follows it, never above −20 dBFS.
+- Found on the PC 2026-12-14: with the source device set to 5.1 in Windows, stereo content (music, browser) played from
+  FL/FR only; the TV and the rears were silent, because any 5.1 source was taken as real 5.1. Now FL/FR-only sound for
+  1 s is upmixed like a stereo source, and the native channels come back (50 ms fade) when another channel has sound.
+  To be confirmed on the PC.
+- The volume slider is not saved: it is −20 dB after every start of WireSnd.
+- If only the Home Cinema window is visible (main window in the tray), an external close request (taskkill, installer)
+  hides it instead of closing WireSnd.

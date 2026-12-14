@@ -19,6 +19,10 @@ namespace WireSnd.Core.HomeCinema
         public const double FadeTimeMs = 12;
         public const double RoutingCrossfadeMs = 10;
         public const double MinVolumeDb = -100;
+        /// <summary>A multichannel source whose sound is in FL/FR only for this long is taken as stereo and upmixed.</summary>
+        public const double StereoDetectSeconds = 1;
+        const double StereoBlendSeconds = 0.05;
+        const float StereoSilence = 1e-4f;   // −80 dBFS
 
         // Logical source slots: the speaker inputs in Upmixer.ChannelIds order, then MID and SIDE.
         static readonly string[] LogicalIds = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "MID", "SIDE" };
@@ -56,6 +60,17 @@ namespace WireSnd.Core.HomeCinema
         readonly float[][] logical;          // 10 planar buffers
         readonly float[][] upOuts;           // the first 8 logical buffers, for the upmixer
         readonly float[] left, right;
+
+        // Native source that carries plain stereo (music or a browser playing into a device set to 5.1): only FL/FR have
+        // sound, so without help the centre and the rears would stay silent. Audio thread only, except the flag.
+        readonly Upmixer stereoUpmixer;      // null when the source has no FL/FR pair
+        readonly float[][] stereoOuts;
+        readonly bool[] slotFromSource;
+        double stereoBlend, frontOnlyFrames;
+        bool stereoContent;
+
+        /// <summary>The native multichannel source currently carries stereo only, so it is upmixed like a stereo source.</summary>
+        public bool StereoInNativeSource => Volatile.Read(ref stereoContent);
 
         readonly BassManagementSettings bass;
         readonly RouteProcessor processor;
@@ -150,6 +165,13 @@ namespace WireSnd.Core.HomeCinema
                 }
                 srcFl = sourceLayout.IndexOf(Speaker.FL);
                 srcFr = sourceLayout.IndexOf(Speaker.FR);
+                slotFromSource = new bool[Upmixer.Channels];
+                foreach (int slot in srcSlot) if (slot >= 0) slotFromSource[slot] = true;
+                if (srcFl >= 0 && srcFr >= 0)
+                {
+                    stereoUpmixer = new Upmixer(sound.Upmix, sampleRate, maxBlock);
+                    stereoOuts = Enumerable.Range(0, Upmixer.Channels).Select(_ => new float[maxBlock]).ToArray();
+                }
             }
             else
             {
@@ -343,6 +365,50 @@ namespace WireSnd.Core.HomeCinema
 
         static float Clean(float x) => float.IsNaN(x) || float.IsInfinity(x) ? 0 : x;
 
+        static float PeakOf(float[] b, int n)
+        {
+            float p = 0;
+            for (int k = 0; k < n; k++) { float a = Math.Abs(b[k]); if (a > p) p = a; }
+            return p;
+        }
+
+        /// <summary>
+        /// Crossfades the native channels to the upmix after <see cref="StereoDetectSeconds"/> of sound in FL/FR only, and
+        /// back as soon as any other channel has sound. Silence everywhere changes nothing (a pause between tracks).
+        /// </summary>
+        void UpmixStereoContent(int n)
+        {
+            for (int s = 0; s < Upmixer.Channels; s++) if (!slotFromSource[s]) Array.Clear(logical[s], 0, n);
+            float[] l = logical[srcSlot[srcFl]], r = logical[srcSlot[srcFr]];
+            float rest = 0;
+            for (int s = 0; s < Upmixer.Channels; s++)
+                if (slotFromSource[s] && logical[s] != l && logical[s] != r) rest = Math.Max(rest, PeakOf(logical[s], n));
+            if (rest > StereoSilence) { frontOnlyFrames = 0; Volatile.Write(ref stereoContent, false); }
+            else if (Math.Max(PeakOf(l, n), PeakOf(r, n)) > StereoSilence)
+            {
+                frontOnlyFrames += n;
+                if (frontOnlyFrames >= StereoDetectSeconds * SampleRate) Volatile.Write(ref stereoContent, true);
+            }
+
+            Array.Copy(l, left, n);
+            Array.Copy(r, right, n);
+            stereoUpmixer.Process(left, right, stereoOuts, n);   // always, so that its filters are settled at the crossfade
+            double target = stereoContent ? 1 : 0, start = stereoBlend;
+            if (start == 0 && target == 0) return;
+            double step = (target > start ? 1 : -1) / (StereoBlendSeconds * SampleRate), w = start;
+            for (int s = 0; s < Upmixer.Channels; s++)
+            {
+                float[] b = logical[s], u = stereoOuts[s];
+                w = start;
+                for (int k = 0; k < n; k++)
+                {
+                    if (w != target) { w += step; if (step > 0 ? w > target : w < target) w = target; }
+                    b[k] = (float)(b[k] + (u[k] - b[k]) * w);
+                }
+            }
+            stereoBlend = w;
+        }
+
         void LoadSource(float[] src, int off, int n)
         {
             int ch = srcChannels;
@@ -361,6 +427,7 @@ namespace WireSnd.Core.HomeCinema
                 {
                     float[] l = logical[srcSlot[srcFl]], r = logical[srcSlot[srcFr]];
                     for (int k = 0; k < n; k++) { mid[k] = 0.5f * (l[k] + r[k]); side[k] = 0.5f * (l[k] - r[k]); }
+                    UpmixStereoContent(n);
                 }
                 return;
             }
