@@ -27,15 +27,21 @@ Also done: Frequency Router editor (`RouterForm`, button in the Home Cinema wind
 (From, Action, To, band Hz, gain, invert, delay, mute); `RouteEditing.Rebuild` re-applies bass management and validates
 before anything changes; a running engine takes the new graph with its crossfade.
 
+Also done: latency calibration. `LatencyCalibration` (Core, tested with a simulated room) plays a log sweep on the
+first channel of each device in turn while a microphone records (`WasapiLoopbackCapture(id, loopback: false)`,
+`WasapiDevices.CaptureDevices()`), finds each sweep by FFT correlation and sets every `OutputDevice.LatencyMs`
+(the bridge delay is taken out because the runtime adds it). Window: microphone picker + "Measure delays".
+Nothing is applied unless every device was heard. Not verified on a device.
+
 1. **Router extras**: per-link filters (PEQ/shelves) in the table, log-frequency response plot from
    `RouteGraph.Response`, undo/redo history, A/B, bass-management settings (small speakers, crossover) in the window.
 2. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
    resampler would remove that limit.
-3. **Calibration (stage 7)**: impulse + microphone measurement of per-device latency.
-4. **Virtual input (stage 6)**: research only; no driver installation without the owner.
+3. **Virtual input (stage 6)**: research only; no driver installation without the owner.
 
 ## Owner's hardware checklist (cannot be done in the cloud)
 - Run `WasapiFormatProbe.Probe` on Realtek and on the TV endpoint; record results in HARDWARE-TESTS.md.
 - Channel test: confirm Realtek channel order FL FR RL RR (profile marks it unverified).
 - Check dropouts at the IAudioClient3 minimum period; if any, set a period floor (e.g. 5–10 ms).
-- Compare reported vs measured TV latency; set `LatencyMs` per device.
+- Run "Measure delays" with a microphone at the listening place; compare with a clap test by ear.
+- Measure per-channel delays too if the Z-540 rear and front differ (the calibration uses the first channel of each device).

@@ -36,7 +36,12 @@ namespace WireSnd.Platform.Windows
             }
         }
 
-        public static List<AudioDeviceInfo> RenderDevices()
+        public static List<AudioDeviceInfo> RenderDevices() => Devices(EDataFlow.Render);
+
+        /// <summary>Microphones and other inputs (for the Home Cinema latency measurement).</summary>
+        public static List<AudioDeviceInfo> CaptureDevices() => Devices(EDataFlow.Capture);
+
+        static List<AudioDeviceInfo> Devices(EDataFlow flow)
         {
             var list = new List<AudioDeviceInfo>();
             IMMDeviceEnumerator en = null;
@@ -47,13 +52,13 @@ namespace WireSnd.Platform.Windows
                 string defaultId = null;
                 try
                 {
-                    var d = en.GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia);
+                    var d = en.GetDefaultAudioEndpoint(flow, ERole.Multimedia);
                     defaultId = d.GetId();
                     CoreAudio.Release(d);
                 }
                 catch (COMException) { }   // no output devices at all
 
-                col = en.EnumAudioEndpoints(EDataFlow.Render, CoreAudio.DeviceStateActive);
+                col = en.EnumAudioEndpoints(flow, CoreAudio.DeviceStateActive);
                 uint n = col.GetCount();
                 for (uint i = 0; i < n; i++)
                 {

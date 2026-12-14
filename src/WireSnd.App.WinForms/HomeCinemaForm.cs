@@ -37,6 +37,14 @@ namespace WireSnd.App.WinForms
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
         readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
         readonly Label lblTest = new Label { AutoSize = true };
+        readonly Label lblMic = new Label { AutoSize = true };
+        readonly ComboBox cmbMic = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
+        readonly Button btnMeasure = new Button { AutoSize = true };
+        readonly Timer measureTimer = new Timer { Interval = 250 };
+        LatencyCalibration calibration;
+        IAudioCapture micCapture;
+        DateTime measureDoneAt;
+        bool settingLatency;
         readonly Timer testTimer = new Timer { Interval = 200 };
         readonly Button btnLoad = new Button { AutoSize = true }, btnSave = new Button { AutoSize = true };
         readonly Label lblCapture = new Label { AutoSize = true }, lblPreset = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
@@ -66,9 +74,11 @@ namespace WireSnd.App.WinForms
             vol.Controls.AddRange(new Control[] { trkVolume, chkMute });
             var testRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
             testRow.Controls.AddRange(new Control[] { btnTest, btnNext, lblTest });
+            var micRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+            micRow.Controls.AddRange(new Control[] { cmbMic, btnMeasure });
             root.Controls.AddRange(new Control[]
             {
-                lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, testRow, txtStatus,
+                lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, testRow, lblMic, micRow, txtStatus,
             });
             Controls.Add(root);
 
@@ -80,6 +90,8 @@ namespace WireSnd.App.WinForms
             btnTest.Click += (s, e) => ToggleTest();
             btnProbe.Click += (s, e) => Probe();
             btnRouter.Click += (s, e) => ShowRouter();
+            btnMeasure.Click += (s, e) => StartMeasurement();
+            measureTimer.Tick += (s, e) => PollMeasurement();
             btnNext.Click += (s, e) => (runtime?.Test as ChannelTest)?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
@@ -115,6 +127,8 @@ namespace WireSnd.App.WinForms
             btnSave.Text = L.T("hc.save");
             btnProbe.Text = L.T("hc.probe");
             btnRouter.Text = L.T("hc.router.open");
+            lblMic.Text = L.T("hc.mic");
+            btnMeasure.Text = L.T("hc.measure");
             if (router != null && !router.IsDisposed) router.ApplyTexts();
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
@@ -127,6 +141,12 @@ namespace WireSnd.App.WinForms
             try { devices = WasapiDevices.RenderDevices(); }
             catch (Exception e) { devices = new List<AudioDeviceInfo>(); Status(L.T("hc.failed", e.Message)); }
             Fill(cmbCapture, devices, profile.Hardware.CaptureEndpointId);
+            try
+            {
+                var mics = WasapiDevices.CaptureDevices();
+                Fill(cmbMic, mics, mics.FirstOrDefault(m => m.IsDefault)?.Id);
+            }
+            catch (Exception e) { Status(L.T("hc.failed", e.Message)); }
             outputsPanel.Controls.Clear();
             cmbOutputs.Clear();
             lblOutputs.Clear();
@@ -179,6 +199,7 @@ namespace WireSnd.App.WinForms
         /// <summary>The engine aligns devices when it is made, so a running runtime is restarted (as for a preset).</summary>
         void ChangeLatency(OutputDevice d, double ms)
         {
+            if (settingLatency) return;
             if (Math.Abs(d.LatencyMs - ms) < 0.5) return;
             d.LatencyMs = ms;
             Save();
@@ -217,6 +238,82 @@ namespace WireSnd.App.WinForms
             if (!Running) return null;
             try { runtime.Engine.UpdateRouting(g, profile.Bass); return null; }
             catch (Exception e) { return L.T("hc.failed", e.Message); }
+        }
+
+        /// <summary>
+        /// Plays a sweep on the first channel of each device in turn while the chosen microphone records, then sets every
+        /// device delay from where the sweeps were heard (LatencyCalibration). Nothing changes unless every device was heard.
+        /// </summary>
+        void StartMeasurement()
+        {
+            if (!Running) { Status(L.T("hc.measureNeedsRun")); return; }
+            if (calibration != null) return;
+            if (!(cmbMic.SelectedItem is AudioDeviceInfo mic)) { Status(L.T("hc.noDevice")); return; }
+            try
+            {
+                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs);
+                var cap = new WasapiLoopbackCapture(mic.Id, false);
+                cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
+                cap.Failed += e => BeginInvokeSafe(() => EndMeasurement(L.T("hc.failed", e.Message)));
+                calibration = cal;
+                micCapture = cap;
+                cap.Start();
+                measureDoneAt = DateTime.MinValue;
+                measureTimer.Start();
+                btnMeasure.Enabled = false;
+                Status(L.T("hc.measuring"));
+            }
+            catch (Exception e) { EndMeasurement(L.T("hc.failed", e.Message)); }
+        }
+
+        void PollMeasurement()
+        {
+            var cal = calibration;
+            if (cal == null || !Running) { EndMeasurement(null); return; }
+            // the microphone runs a moment before the sweeps start, so that the first one is recorded whole
+            if (runtime.Test == null && cal.RecordedFrames > 0 && measureDoneAt == DateTime.MinValue && !cal.Done) { runtime.Test = cal; return; }
+            if (!cal.Done) return;
+            if (measureDoneAt == DateTime.MinValue) { measureDoneAt = DateTime.UtcNow; return; }
+            if (DateTime.UtcNow - measureDoneAt < TimeSpan.FromSeconds(1)) return;   // the slowest device's tail
+            runtime.Test = null;
+            List<DeviceLatencyResult> results;
+            try { results = cal.Analyze(); }
+            catch (Exception e) { EndMeasurement(L.T("hc.failed", e.Message)); return; }
+            var lines = new List<string>();
+            foreach (var r in results)
+            {
+                string name = profile.Hardware.Devices[r.Device].Name;
+                lines.Add(r.Heard ? L.T("hc.measured", name, r.LatencyMs, Math.Round(r.Confidence, 1)) : L.T("hc.notHeard", name));
+            }
+            if (results.All(r => r.Heard))
+            {
+                settingLatency = true;
+                try
+                {
+                    foreach (var r in results)
+                    {
+                        profile.Hardware.Devices[r.Device].LatencyMs = r.LatencyMs;
+                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(500, r.LatencyMs));
+                    }
+                }
+                finally { settingLatency = false; }
+                Save();
+                lines.Insert(0, L.T("hc.measureApplied"));
+            }
+            EndMeasurement(string.Join(Environment.NewLine, lines));
+            if (results.All(r => r.Heard) && Running) { var keep = txtStatus.Text; StopRuntime(null); StartRuntime(); Status(keep); }
+        }
+
+        void EndMeasurement(string message)
+        {
+            measureTimer.Stop();
+            if (runtime != null && runtime.Test is LatencyCalibration) runtime.Test = null;
+            var cap = micCapture;
+            micCapture = null;
+            calibration = null;
+            try { cap?.Dispose(); } catch (Exception) { }
+            btnMeasure.Enabled = true;
+            if (message != null) Status(message);
         }
 
         void StartRuntime()
@@ -295,6 +392,7 @@ namespace WireSnd.App.WinForms
 
         void StopRuntime(string message)
         {
+            if (calibration != null) EndMeasurement(null);
             var r = runtime;
             runtime = null;
             if (r != null)

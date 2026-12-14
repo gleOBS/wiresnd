@@ -11,5 +11,7 @@
 - `RouterTests.ProcessingAllocatesNothing` failed once in a run against stale binaries (a build had failed); it passed
   on every run since. If it flakes, look at JIT tiering allocations on the first calls before blaming the engine.
 - Every device, the source included, must run at 48 kHz; the runtime reports any other rate instead of resampling.
-- The reported WASAPI latency of each device is not added to the alignment automatically; set "Device delay, ms" from a
-  measurement (HARDWARE-TESTS.md, test 6).
+- The reported WASAPI latency of each device is not added to the alignment automatically; "Measure delays" (microphone)
+  or the "Device delay, ms" field sets it.
+- The calibration measures the first channel of each device only, and assumes the microphone and the outputs run in
+  real time from the moment the sweeps start (it looks for each sweep within −0.2…+1.3 s of its scheduled place).

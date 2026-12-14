@@ -20,6 +20,7 @@ namespace WireSnd.Platform.Windows
         const int AudclntSBufferEmpty = 0x08890001;
 
         readonly string deviceId;
+        readonly bool loopback = true;
         Thread thread;
         volatile bool stop;
 
@@ -33,6 +34,17 @@ namespace WireSnd.Platform.Windows
         public WasapiLoopbackCapture(string renderDeviceId)
         {
             deviceId = renderDeviceId;
+        }
+
+        /// <summary>
+        /// With <paramref name="loopback"/> false the device is an input (a microphone) captured directly, with the same
+        /// 48 kHz stereo conversion; <paramref name="deviceId"/> must then name a capture endpoint.
+        /// </summary>
+        public WasapiLoopbackCapture(string deviceId, bool loopback)
+        {
+            if (deviceId == null && !loopback) throw new ArgumentNullException(nameof(deviceId), "an input device must be named");
+            this.deviceId = deviceId;
+            this.loopback = loopback;
         }
 
         public void Start()
@@ -63,7 +75,7 @@ namespace WireSnd.Platform.Windows
                 try
                 {
                     fmt = WaveFormatInfo.Read(mix);
-                    client.Initialize(0, CoreAudio.StreamFlagsLoopback, BufferHns, 0, mix, IntPtr.Zero);
+                    client.Initialize(0, loopback ? CoreAudio.StreamFlagsLoopback : 0, BufferHns, 0, mix, IntPtr.Zero);
                 }
                 finally { Marshal.FreeCoTaskMem(mix); }
                 FormatDescription = fmt.ToString();
