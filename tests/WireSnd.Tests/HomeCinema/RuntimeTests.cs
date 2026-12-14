@@ -122,5 +122,20 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.True(Hc.Peak(rl.Channel(0)) > 0.01);
             }
         }
+    
+        [Fact]
+        public void TheMasterIsDelayedByTheBridgeOfTheOtherDevicesAndTheProfileIsNotChanged()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            profile.Hardware.Devices[1].LatencyMs = 40;   // TV processing
+            var outs = new IMultichannelOutput[] { new MockOutput("rl", 4), new MockOutput("tv", 2) };
+            using (var rt = new HomeCinemaRuntime(profile, new MockCapture(), outs, bufferMs: 30))
+            {
+                Assert.Equal(70, rt.Engine.AlignmentDelayMs(0), 3);
+                Assert.Equal(0, rt.Engine.AlignmentDelayMs(1), 3);
+                Assert.Equal(40, profile.Hardware.Devices[1].LatencyMs);
+                Assert.Equal(0, profile.Hardware.Devices[0].LatencyMs);
+            }
+        }
     }
 }

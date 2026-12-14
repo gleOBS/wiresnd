@@ -27,6 +27,9 @@ namespace WireSnd.App.WinForms
         readonly ComboBox cmbCapture = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly List<ComboBox> cmbOutputs = new List<ComboBox>();
         readonly List<Label> lblOutputs = new List<Label>();
+        readonly List<NumericUpDown> numLatency = new List<NumericUpDown>();
+        readonly List<Label> lblLatency = new List<Label>();
+        readonly Button btnProbe = new Button { AutoSize = true };
         readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly Button btnStart = new Button { AutoSize = true };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
@@ -57,7 +60,7 @@ namespace WireSnd.App.WinForms
 
             var root = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            buttons.Controls.AddRange(new Control[] { btnStart, btnLoad, btnSave });
+            buttons.Controls.AddRange(new Control[] { btnStart, btnLoad, btnSave, btnProbe });
             var vol = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
             vol.Controls.AddRange(new Control[] { trkVolume, chkMute });
             var testRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
@@ -74,6 +77,7 @@ namespace WireSnd.App.WinForms
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
             btnLoad.Click += (s, e) => LoadFromFile();
             btnTest.Click += (s, e) => ToggleTest();
+            btnProbe.Click += (s, e) => Probe();
             btnNext.Click += (s, e) => runtime?.Test?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
@@ -107,6 +111,8 @@ namespace WireSnd.App.WinForms
             btnTest.Text = L.T(runtime?.Test != null ? "hc.testStop" : "hc.testStart");
             btnNext.Text = L.T("hc.testNext");
             btnSave.Text = L.T("hc.save");
+            btnProbe.Text = L.T("hc.probe");
+            foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);
         }
@@ -120,15 +126,27 @@ namespace WireSnd.App.WinForms
             outputsPanel.Controls.Clear();
             cmbOutputs.Clear();
             lblOutputs.Clear();
+            numLatency.Clear();
+            lblLatency.Clear();
             foreach (var d in profile.Hardware.Devices)
             {
                 var lbl = new Label { AutoSize = true };
                 var cmb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
                 Fill(cmb, devices, d.EndpointId);
+                // the device's own delay (TV processing, Bluetooth…): the engine delays the other devices to match it
+                var num = new NumericUpDown { Minimum = 0, Maximum = 500, DecimalPlaces = 0, Width = 70,
+                    Value = (decimal)Math.Max(0, Math.Min(500, d.LatencyMs)) };
+                var dev = d;
+                num.ValueChanged += (s, e) => ChangeLatency(dev, (double)num.Value);
+                var latLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+                var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+                row.Controls.AddRange(new Control[] { cmb, latLbl, num });
                 lblOutputs.Add(lbl);
                 cmbOutputs.Add(cmb);
+                numLatency.Add(num);
+                lblLatency.Add(latLbl);
                 outputsPanel.Controls.Add(lbl);
-                outputsPanel.Controls.Add(cmb);
+                outputsPanel.Controls.Add(row);
             }
         }
 
@@ -152,6 +170,32 @@ namespace WireSnd.App.WinForms
             profile.Sound = item.Preset.Clone();
             Save();
             if (Running) { StopRuntime(null); StartRuntime(); }   // the engine takes the preset when it is made
+        }
+
+        /// <summary>The engine aligns devices when it is made, so a running runtime is restarted (as for a preset).</summary>
+        void ChangeLatency(OutputDevice d, double ms)
+        {
+            if (Math.Abs(d.LatencyMs - ms) < 0.5) return;
+            d.LatencyMs = ms;
+            Save();
+            if (Running) { StopRuntime(null); StartRuntime(); }
+        }
+
+        /// <summary>What Windows reports for each chosen output (§5), also copied to the clipboard for HARDWARE-TESTS.md.</summary>
+        void Probe()
+        {
+            var lines = new List<string>();
+            foreach (var c in cmbOutputs)
+            {
+                if (!(c.SelectedItem is AudioDeviceInfo d)) continue;
+                try { lines.Add(WasapiFormatProbe.Probe(d.Id).ToString()); }
+                catch (Exception e) { lines.Add(d.Name + ": " + e.Message); }
+            }
+            if (lines.Count == 0) { Status(L.T("hc.noDevice")); return; }
+            string text = string.Join(Environment.NewLine + Environment.NewLine, lines);
+            Status(text);
+            try { Clipboard.SetText(text); } catch (Exception) { }
+            AppLog.Write("Home Cinema format probe:" + Environment.NewLine + text);
         }
 
         void StartRuntime()
@@ -187,7 +231,7 @@ namespace WireSnd.App.WinForms
                 ApplyTexts();
                 return;
             }
-            var lines = new List<string> { L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + 2 * 30)) };
+            var lines = new List<string> { L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + runtime.BridgeLatencyMs + runtime.Engine.AlignmentDelayMs(0))) };
             lines.AddRange(runtime.Engine.Warnings);
             Status(string.Join(Environment.NewLine, lines));
             AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));
