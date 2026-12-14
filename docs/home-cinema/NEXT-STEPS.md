@@ -23,8 +23,12 @@ Also done: native multichannel source. `WasapiMultichannelLoopbackCapture` keeps
 guessed and marked so); the window uses it when the source endpoint has more than 2 channels at 48 kHz, and the old
 stereo capture otherwise. Not verified on a device.
 
-1. **Frequency Router editor**: list of links (add/edit Send/Redirect/Suppress with Hz/dB fields), then a log-frequency
-   plot from `RouteGraph.Response`, undo/redo, A/B.
+Also done: Frequency Router editor (`RouterForm`, button in the Home Cinema window): a table of hand-made links
+(From, Action, To, band Hz, gain, invert, delay, mute); `RouteEditing.Rebuild` re-applies bass management and validates
+before anything changes; a running engine takes the new graph with its crossfade.
+
+1. **Router extras**: per-link filters (PEQ/shelves) in the table, log-frequency response plot from
+   `RouteGraph.Response`, undo/redo history, A/B, bass-management settings (small speakers, crossover) in the window.
 2. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
    resampler would remove that limit.
 3. **Calibration (stage 7)**: impulse + microphone measurement of per-device latency.

@@ -30,6 +30,7 @@ Last update: 2026-12-14.
 |---|---|---|
 | Runtime | Core/HomeCinema/HomeCinemaRuntime.cs | loopback capture → source bridge → engine in the master device callback → master; other devices via DeviceClockBridge; channel test override; wrong device rate reported; tested with mock devices |
 | Multichannel source | Platform.Windows/WasapiMultichannelLoopbackCapture.cs, OutputContracts.cs | 5.1/7.1 loopback keeps every channel; `IMultichannelCapture`, `StereoCaptureAdapter` for the old stereo capture |
+| Router editor | App.WinForms/RouterForm.cs, Core/HomeCinema/RouteEditing.cs | table of hand-made links; rebuild + bass management + validation before applying; live crossfade swap |
 | Window | App.WinForms/HomeCinemaForm.cs | tray menu item, source/outputs/preset/volume/mute/start/stop, channel test with "now playing", per-device delay, device format report, profile in AppData + JSON load/save, refuses to start while Multiroom is on or when the source is also an output |
 
 ## Done but NOT verified on a device (Windows, compiled only)
@@ -37,4 +38,4 @@ Last update: 2026-12-14.
 - `src/WireSnd.Platform.Windows/WasapiFormatProbe.cs`: report of endpoint mix format, mask, periods and supported 2/4/6/8-channel formats.
 
 ## Test totals
-- Linux, 2026-12-14, commit 1af7f2d: 613 tests, 612 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing). Home Cinema tests: 112.
+- Linux, 2026-12-14: 616 tests, 615 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing). Home Cinema tests: 115.

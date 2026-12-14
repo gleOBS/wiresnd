@@ -29,7 +29,8 @@ namespace WireSnd.App.WinForms
         readonly List<Label> lblOutputs = new List<Label>();
         readonly List<NumericUpDown> numLatency = new List<NumericUpDown>();
         readonly List<Label> lblLatency = new List<Label>();
-        readonly Button btnProbe = new Button { AutoSize = true };
+        readonly Button btnProbe = new Button { AutoSize = true }, btnRouter = new Button { AutoSize = true };
+        RouterForm router;
         readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly Button btnStart = new Button { AutoSize = true };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
@@ -60,7 +61,7 @@ namespace WireSnd.App.WinForms
 
             var root = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            buttons.Controls.AddRange(new Control[] { btnStart, btnLoad, btnSave, btnProbe });
+            buttons.Controls.AddRange(new Control[] { btnStart, btnRouter, btnLoad, btnSave, btnProbe });
             var vol = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
             vol.Controls.AddRange(new Control[] { trkVolume, chkMute });
             var testRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
@@ -78,6 +79,7 @@ namespace WireSnd.App.WinForms
             btnLoad.Click += (s, e) => LoadFromFile();
             btnTest.Click += (s, e) => ToggleTest();
             btnProbe.Click += (s, e) => Probe();
+            btnRouter.Click += (s, e) => ShowRouter();
             btnNext.Click += (s, e) => runtime?.Test?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
@@ -112,6 +114,8 @@ namespace WireSnd.App.WinForms
             btnNext.Text = L.T("hc.testNext");
             btnSave.Text = L.T("hc.save");
             btnProbe.Text = L.T("hc.probe");
+            btnRouter.Text = L.T("hc.router.open");
+            if (router != null && !router.IsDisposed) router.ApplyTexts();
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);
@@ -196,6 +200,23 @@ namespace WireSnd.App.WinForms
             Status(text);
             try { Clipboard.SetText(text); } catch (Exception) { }
             AppLog.Write("Home Cinema format probe:" + Environment.NewLine + text);
+        }
+
+        void ShowRouter()
+        {
+            if (router == null || router.IsDisposed) router = new RouterForm(profile, ApplyRouting);
+            router.Show(this);
+            router.Activate();
+        }
+
+        /// <summary>The router editor checked the graph; a running engine takes it with a crossfade, no restart.</summary>
+        string ApplyRouting(RouteGraph g)
+        {
+            profile.Routing = g;
+            Save();
+            if (!Running) return null;
+            try { runtime.Engine.UpdateRouting(g, profile.Bass); return null; }
+            catch (Exception e) { return L.T("hc.failed", e.Message); }
         }
 
         void StartRuntime()
@@ -335,6 +356,7 @@ namespace WireSnd.App.WinForms
                 catch (Exception e) { Status(L.T("hc.failed", e.Message)); return; }
                 if (r.Profile == null) { Status(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); return; }
                 profile = r.Profile;
+                if (router != null && !router.IsDisposed) router.Close();
                 BuildDeviceControls();
                 SelectPreset();
                 ApplyTexts();
