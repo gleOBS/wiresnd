@@ -123,6 +123,19 @@ Firewall rules are limited to the local subnet.
 
 ![Tray panel](docs/ui/tray-panel.png)
 
+## Home Cinema (preview, not yet tested on hardware)
+
+A separate local mode: one PC plays multichannel sound on several of its own outputs at once, for example a 4-channel
+Realtek card with Logitech speakers plus a TV over HDMI as the centre. Tray → **Home Cinema…**.
+
+- Source: the loopback of a silent third output (stereo or 5.1/7.1); 11 presets with upmix from stereo.
+- Frequency Router: send, move or cut any frequency band of any channel to any speaker, with filters, bass management,
+  undo and a response plot.
+- Per-device clock sync and delay alignment, with a microphone measurement; channel test; Night mode and limiter.
+- Multiroom is unchanged; the two modes do not run at the same time.
+- No virtual WireSnd device yet. Everything that touches Windows audio devices has been compiled but not run:
+  see [docs/home-cinema](docs/home-cinema/TECH-REPORT.md) and the [hardware checklist](docs/home-cinema/HARDWARE-TESTS.md).
+
 ## Build and test
 
 Requires the .NET 10 SDK on Windows.

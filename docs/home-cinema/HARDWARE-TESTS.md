@@ -11,7 +11,7 @@ hardware. Every Windows class is compiled only. Fill this file in on the owner's
 ## Checklist
 | # | Test | How | Result |
 |---|---|---|---|
-| 1 | Format probe | `WasapiFormatProbe.Probe(id)` for Realtek and TV | not run |
+| 1 | Format probe | "Device formats" button; record channels, rate, mask, period (no device IDs) | not run |
 | 2 | Start/stop | Tray → Home Cinema… → pick source and outputs → Start, at low volume | not run |
 | 3 | Channel order | Channel test: each burst must come from the named speaker | not run |
 | 4 | Dropouts | 30 min of music; watch the log and listen | not run |
@@ -19,3 +19,11 @@ hardware. Every Windows class is compiled only. Fill this file in on the owner's
 | 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | not run |
 | 7 | Night / limiter | loud film scene with Night preset; no clipping | not run |
 | 8 | Multiroom untouched | Multiroom source/speakers still work when Home Cinema is stopped | not run |
+| 9 | Router live | Frequency Router: add `FC → Send → rl:0 −9 dB`, Apply while playing; no click, centre also from the left front; Undo removes it | not run |
+| 10 | Other sample rates | Set Realtek or the source to 44.1 kHz in Windows; status line shows the conversion; no pitch change or crackle | not run |
+| 11 | Native 5.1 source | Source device set to 5.1 in Windows; Windows speaker test of that device: each speaker in its place, centre on the TV | not run |
+| 12 | Response plot | Frequency response… for FC → tv:0 with FC in Small channels: falls off below 80 Hz | not run |
+
+## Restore
+Stop Home Cinema; set the Windows default device back to Realtek; to reset the profile delete
+`%AppData%\WireSnd\homecinema.json`; to go back to the old WireSnd copy the backup exe and config over the new ones.

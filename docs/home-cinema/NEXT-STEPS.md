@@ -33,9 +33,15 @@ first channel of each device in turn while a microphone records (`WasapiLoopback
 (the bridge delay is taken out because the runtime adds it). Window: microphone picker + "Measure delays".
 Nothing is applied unless every device was heard. Not verified on a device.
 
-1. **Router extras**: per-link filters (PEQ/shelves) in the table, log-frequency response plot from
-   `RouteGraph.Response`, undo/redo history, A/B, bass-management settings (small speakers, crossover) in the window.
-2. **Virtual input (stage 6)**: research only; no driver installation without the owner.
+Also done: rate converters at the edges (devices and sources not at 48 kHz), router editor extras (filters column,
+bass row, undo/redo, response plot), all §28 documents that can be written without the PC.
+
+1. **On the owner's PC** (CLAUDE-CODE-HANDOFF.md has the ready prompt): build, install, run HARDWARE-TESTS.md 1–12,
+   fix what fails, fill LATENCY-REPORT.md and screenshots.
+2. **Latency knob**: put the bridge target (`bufferMs`, 30 ms) in the window if measurements show it matters.
+3. **Calibration per channel** if the Z-540 front and rear differ.
+4. **UI**: speaker layout picture, setup wizard, expert matrix view (spec §12–13), after the window is checked on the PC.
+5. **Virtual input (stage 6)**: see VIRTUAL-INPUT.md; no driver installation without the owner.
 
 ## Owner's hardware checklist (cannot be done in the cloud)
 - Run `WasapiFormatProbe.Probe` on Realtek and on the TV endpoint; record results in HARDWARE-TESTS.md.

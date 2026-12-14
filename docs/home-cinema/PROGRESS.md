@@ -32,12 +32,21 @@ Last update: 2026-12-14.
 | Multichannel source | Platform.Windows/WasapiMultichannelLoopbackCapture.cs, OutputContracts.cs | 5.1/7.1 loopback keeps every channel; `IMultichannelCapture`, `StereoCaptureAdapter` for the old stereo capture |
 | Router editor | App.WinForms/RouterForm.cs, Core/HomeCinema/RouteEditing.cs | table of hand-made links; rebuild + bass management + validation before applying; live crossfade swap |
 | Latency calibration | Core/HomeCinema/LatencyCalibration.cs; WasapiDevices.CaptureDevices, WasapiLoopbackCapture(id, loopback:false) | sweep per device, FFT correlation, relative delays with the bridge taken out, applied only if every device was heard |
+| Other sample rates | Core/HomeCinema/RateConverter.cs | one 32-tap windowed-sinc converter at each edge (source or device not at 48 kHz); > 60 dB SNR in tests |
+| Router editor extras | Core/HomeCinema/FilterText.cs (+ RouteHistory), RouteEditing.ResponseCurve; RouterForm | filters column in a short text form, bass row (crossover, LFE gain, Small channels), undo/redo of applied versions, response plot window |
 | Window | App.WinForms/HomeCinemaForm.cs | tray menu item, source/outputs/preset/volume/mute/start/stop, channel test with "now playing", per-device delay, device format report, profile in AppData + JSON load/save, refuses to start while Multiroom is on or when the source is also an output |
 
 ## Done but NOT verified on a device (Windows, compiled only)
 - `src/WireSnd.Platform.Windows/WasapiMultichannelRender.cs`: shared event mode (IAudioClient3 minimum period with fallback), optional exclusive mode with fallback, float/PCM16 (TPDF)/24/32 output, MMCSS.
 - `src/WireSnd.Platform.Windows/WasapiFormatProbe.cs`: report of endpoint mix format, mask, periods and supported 2/4/6/8-channel formats.
 
+## Documents (spec §28)
+ARCHITECTURE, DECISIONS (with the comparison of analogous tools), TECH-REPORT (status, readiness, licences),
+LATENCY-REPORT (method and estimate, no measurements yet), FREQUENCY-ROUTER (guide; its examples are unit tests),
+SETUP-RU (Samsung + Z-540, channel test, no separate LFE), USAGE-RU (War Thunder, YouTube, music, films),
+HARDWARE-TESTS (12 checks for the owner), VIRTUAL-INPUT (stage 6 research, no driver), CLAUDE-CODE-HANDOFF
+(prompt for the owner's local Claude Code session). No screenshots: the window has never been run.
+
 ## Test totals
-- Linux, 2026-12-14: 619 tests, 618 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing). Home Cinema tests: 118.
+- Linux, 2026-12-14: 645 tests, all 645 passed in the last run (the old timing test `SilenceFillTests.StalledCaptureThreadLosesNoAudio` sometimes fails on Linux). Home Cinema tests: 143.
 - Allocation tests take the smallest of a few runs (`Hc.AllocatedBytes`): tiered JIT once allocated on the test thread.
