@@ -91,12 +91,16 @@ Protocol and algorithms in detail: [docs/architecture.md](docs/architecture.md).
 | Setup | Result |
 |---|---|
 | Two Windows 10 PCs over a TP-Link WDS wireless bridge, 1.5 hours of music | Rooms in sync by ear |
-| Network during that run | Ping 1-2 ms, jitter 3-9 ms, packet loss 0 % |
+| Network, 8 short calibrations during that run | Ping 1-2 ms, jitter 3-9 ms, packet loss 0 % |
 | Group delay | 80-120 ms |
+| Automatic source discovery, room control from the second PC, group key | Work |
+| Several outputs on one PC, recovery of an output that disappeared | Work |
+| iPhone, AirPlay | Plays |
 | Android 11 phone, BubbleUPnP, DLNA | Plays |
 
-Covered by automated tests but not yet tried on real devices: AirPlay with Apple devices, Bluetooth, Windows
-"Cast to device", several outputs on one PC, group key, discovery without broadcast, Windows 7, 150 % display scaling.
+Not yet confirmed on real devices: Bluetooth (simulated only), Windows "Cast to device", blocking a phone during
+playback, discovery when broadcast is blocked, Windows 7, 150 % display scaling. The offset between rooms was judged by
+ear, not measured.
 
 **Limitations**
 - AirPlay 1 only (no AirPlay 2), IPv4 only. Spotify Connect and Chromecast are not supported.
