@@ -12,7 +12,7 @@ namespace WireSnd.Platform.Windows
     /// <summary>
     /// WASAPI loopback of a render endpoint that keeps every channel of its mix format (5.1/7.1 stay 5.1/7.1),
     /// for Home Cinema. The layout comes from the endpoint's channel mask, or is guessed from the channel count
-    /// (<see cref="ChannelLayout.MaskReported"/> false). No resampling: the endpoint must run at 48 kHz.
+    /// (<see cref="ChannelLayout.MaskReported"/> false). No resampling here: HomeCinemaRuntime converts a rate other than 48 kHz.
     /// Polled every 5 ms like <see cref="WasapiLoopbackCapture"/>. NOT verified on a device yet.
     /// </summary>
     public sealed class WasapiMultichannelLoopbackCapture : IMultichannelCapture

@@ -383,12 +383,12 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>
-        /// A source with more than two channels at 48 kHz is captured as it is (5.1/7.1 stay 5.1/7.1); anything else goes
-        /// through the existing stereo capture, which also converts other sample rates to 48 kHz.
+        /// A source with more than two channels is captured as it is (5.1/7.1 stay 5.1/7.1; the runtime converts its rate
+        /// if needed); a stereo or mono source goes through the existing stereo capture.
         /// </summary>
         static IMultichannelCapture MakeCapture(string id)
         {
-            if (WasapiMultichannelLoopbackCapture.MixChannels(id) > 2 && WasapiMultichannelLoopbackCapture.MixSampleRate(id) == 48000)
+            if (WasapiMultichannelLoopbackCapture.MixChannels(id) > 2)
                 return new WasapiMultichannelLoopbackCapture(id);
             return new StereoCaptureAdapter(new WasapiLoopbackCapture(id));
         }
