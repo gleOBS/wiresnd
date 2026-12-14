@@ -6,3 +6,10 @@
   `SilenceFillTests.StalledCaptureThreadLosesNoAudio` (timing) and
   `FindSourceTests.NothingIsAskedWhileTheQuietTimeLastsAndAHintIsAskedAtOnce` (network timing; passes on rerun).
   They are environment-dependent and not related to Home Cinema. CI on windows-latest is the reference.
+
+## Home Cinema
+- `RouterTests.ProcessingAllocatesNothing` failed once in a run against stale binaries (a build had failed); it passed
+  on every run since. If it flakes, look at JIT tiering allocations on the first calls before blaming the engine.
+- Every device, the source included, must run at 48 kHz; the runtime reports any other rate instead of resampling.
+- The reported WASAPI latency of each device is not added to the alignment automatically; set "Device delay, ms" from a
+  measurement (HARDWARE-TESTS.md, test 6).

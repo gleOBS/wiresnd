@@ -19,14 +19,16 @@ volume, mute, channel test, profile load/save in `%AppData%\WireSnd\homecinema.j
 Also done: per-device delay field (`OutputDevice.LatencyMs`, the runtime adds the bridge delay of non-master devices
 itself), "Device formats" button (WasapiFormatProbe report, copied to the clipboard), Multiroom ↔ Home Cinema guard both ways.
 
-1. **Native multichannel source**: `WasapiMultichannelLoopbackCapture` reporting the real mask, so 5.1/7.1 games/films
-   are not reduced to stereo; the runtime currently assumes a stereo source (`ChannelLayout.Stereo`).
-2. **Frequency Router editor**: list of links (add/edit Send/Redirect/Suppress with Hz/dB fields), then a log-frequency
+Also done: native multichannel source. `WasapiMultichannelLoopbackCapture` keeps 5.1/7.1 (layout from the mask, or
+guessed and marked so); the window uses it when the source endpoint has more than 2 channels at 48 kHz, and the old
+stereo capture otherwise. Not verified on a device.
+
+1. **Frequency Router editor**: list of links (add/edit Send/Redirect/Suppress with Hz/dB fields), then a log-frequency
    plot from `RouteGraph.Response`, undo/redo, A/B.
-3. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
+2. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
    resampler would remove that limit.
-4. **Calibration (stage 7)**: impulse + microphone measurement of per-device latency.
-5. **Virtual input (stage 6)**: research only; no driver installation without the owner.
+3. **Calibration (stage 7)**: impulse + microphone measurement of per-device latency.
+4. **Virtual input (stage 6)**: research only; no driver installation without the owner.
 
 ## Owner's hardware checklist (cannot be done in the cloud)
 - Run `WasapiFormatProbe.Probe` on Realtek and on the TV endpoint; record results in HARDWARE-TESTS.md.
