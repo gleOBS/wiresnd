@@ -12,20 +12,23 @@ dotnet test tests/WireSnd.Tests -c Release                                      
 ```
 
 ## Exact next tasks, in order
-1. **Host wiring (Windows, App)**: new `src/WireSnd.App.WinForms/HomeCinemaHost.cs` that
-   - captures the source (existing `WasapiLoopbackCapture` gives 48 kHz stereo; for native 5.1/7.1 a multichannel loopback
-     capture is still needed — add `WasapiMultichannelLoopbackCapture` reporting the real mask),
-   - opens one `WasapiMultichannelRender` per device of the profile (Realtek = master clock, TV via `DeviceClockBridge`),
-   - drives `HomeCinemaEngine.Process` from the master device's render callback,
-   - keeps Multiroom and Home Cinema mutually exclusive (a mode switch), restores the system state on exit.
-2. **Minimal UI**: a "Home Cinema" window: device list with `WasapiFormatProbe` report, channel test (`ChannelTest`),
-   preset picker (`FactoryPresets`), volume/mute, Frequency Router list of links (add/edit Send/Redirect/Suppress with
-   Hz/dB fields), save/load profile JSON (`ProfileJson`), warnings from `HomeCinemaEngine.Warnings`. Localise via
-   `src/WireSnd.Core/Localization/Strings.*.txt`.
-3. **Graph UI extras**: log-frequency response plot from `RouteGraph.Response`, undo/redo, A/B, copy EQ between speakers.
-4. **Native capture policy**: honest format display (`ChannelLayout.MaskReported`), downmix 7.1 → available speakers.
-5. **Calibration (stage 7)**: per-device latency measurement (impulse + microphone) feeding `OutputDevice.LatencyMs`.
-6. **Virtual input (stage 6)**: research only; no driver installation without the owner.
+Done since the last handoff: `HomeCinemaRuntime` (capture → engine → master device, other devices through
+`DeviceClockBridge`), `HomeCinemaForm` (tray menu → "Home Cinema…": source, device per profile output, preset, start/stop,
+volume, mute, channel test, profile load/save in `%AppData%\WireSnd\homecinema.json`), texts in 5 languages.
+
+1. **Device latency in the window**: numeric "delay, ms" per device feeding `OutputDevice.LatencyMs` (engine aligns
+   devices from it; needs a restart of the runtime, like a preset change).
+2. **Format report**: show `WasapiFormatProbe.Probe` per device in the window (copy-to-clipboard for HARDWARE-TESTS.md).
+3. **Native multichannel source**: `WasapiMultichannelLoopbackCapture` reporting the real mask, so 5.1/7.1 games/films
+   are not reduced to stereo; the runtime currently assumes a stereo source (`ChannelLayout.Stereo`).
+4. **Frequency Router editor**: list of links (add/edit Send/Redirect/Suppress with Hz/dB fields), then a log-frequency
+   plot from `RouteGraph.Response`, undo/redo, A/B.
+5. **Multiroom guard both ways**: the window refuses to start while Multiroom source/speakers are on; the main window
+   does not yet refuse Multiroom while Home Cinema runs (`MainForm.Tray.cs`, `homeCinema.Running`).
+6. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
+   resampler would remove that limit.
+7. **Calibration (stage 7)**: impulse + microphone measurement of per-device latency.
+8. **Virtual input (stage 6)**: research only; no driver installation without the owner.
 
 ## Owner's hardware checklist (cannot be done in the cloud)
 - Run `WasapiFormatProbe.Probe` on Realtek and on the TV endpoint; record results in HARDWARE-TESTS.md.

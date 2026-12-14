@@ -25,9 +25,15 @@ Last update: 2026-12-14.
 | Test signals | TestSignals.cs | sine, log sweep, white/pink noise, impulse, safe channel test (−20 dBFS bursts, one channel at a time) |
 | Output contracts | OutputContracts.cs | IMultichannelOutput / IMultichannelRenderSource |
 
+## App wiring (compiled; window and devices NOT verified on Windows)
+| Block | Files | Notes |
+|---|---|---|
+| Runtime | Core/HomeCinema/HomeCinemaRuntime.cs | loopback capture → source bridge → engine in the master device callback → master; other devices via DeviceClockBridge; channel test override; wrong device rate reported; tested with mock devices |
+| Window | App.WinForms/HomeCinemaForm.cs | tray menu item, source/outputs/preset/volume/mute/start/stop, channel test with "now playing", profile in AppData + JSON load/save, refuses to start while Multiroom is on or when the source is also an output |
+
 ## Done but NOT verified on a device (Windows, compiled only)
 - `src/WireSnd.Platform.Windows/WasapiMultichannelRender.cs`: shared event mode (IAudioClient3 minimum period with fallback), optional exclusive mode with fallback, float/PCM16 (TPDF)/24/32 output, MMCSS.
 - `src/WireSnd.Platform.Windows/WasapiFormatProbe.cs`: report of endpoint mix format, mask, periods and supported 2/4/6/8-channel formats.
 
 ## Test totals
-- Linux, 2026-12-14, commit with this file: 608 tests, 607 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing).
+- Linux, 2026-12-14, commit dbe0ce3: 611 tests, 610 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing). Home Cinema tests: 110.
