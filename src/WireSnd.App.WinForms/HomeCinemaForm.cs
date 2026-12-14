@@ -278,6 +278,9 @@ namespace WireSnd.App.WinForms
         /// <summary>Called by the main window when it closes for real.</summary>
         public void Shutdown() => StopRuntime(null);
 
+        /// <summary>Stops with a reason shown in the window (Multiroom was turned on).</summary>
+        public void Stop(string reason) => StopRuntime(reason);
+
         void BeginInvokeSafe(Action a)
         {
             if (IsDisposed) return;

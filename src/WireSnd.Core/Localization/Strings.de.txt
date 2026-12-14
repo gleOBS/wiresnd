@@ -191,6 +191,7 @@ hc.save=Profil speichern…
 hc.start=Starten
 hc.stop=Stoppen
 hc.stopped=Gestoppt.
+hc.stoppedForMultiroom=Das Heimkino wurde gestoppt, weil Multiroom eingeschaltet wurde.
 hc.testNeedsRun=Starten Sie zuerst das Heimkino, dann den Kanaltest.
 hc.testNext=Nächster Kanal
 hc.testNow=Es spielt: {0}, Kanal {1}

@@ -191,6 +191,7 @@ hc.save=Save profile…
 hc.start=Start
 hc.stop=Stop
 hc.stopped=Stopped.
+hc.stoppedForMultiroom=Home Cinema was stopped because Multiroom was turned on.
 hc.testNeedsRun=Start Home Cinema first, then run the channel test.
 hc.testNext=Next channel
 hc.testNow=Playing: {0}, channel {1}

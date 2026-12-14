@@ -62,6 +62,9 @@ namespace WireSnd.App.WinForms
 
             chkSource.CheckedChanged += (s, e) => miSource.Checked = chkSource.Checked;
             chkSink.CheckedChanged += (s, e) => miSink.Checked = chkSink.Checked;
+            // Multiroom and Home Cinema are not run together: the last one the user turns on wins
+            chkSource.CheckedChanged += (s, e) => { if (chkSource.Checked) StopHomeCinemaForMultiroom(); };
+            chkSink.CheckedChanged += (s, e) => { if (chkSink.Checked) StopHomeCinemaForMultiroom(); };
             chkCloseToTray.CheckedChanged += (s, e) =>
             {
                 if (loading) return;
@@ -162,6 +165,12 @@ namespace WireSnd.App.WinForms
                 homeCinema = new HomeCinemaForm(() => chkSource.Checked || chkSink.Checked);
             homeCinema.Show();
             homeCinema.Activate();
+        }
+
+        void StopHomeCinemaForMultiroom()
+        {
+            if (homeCinema != null && !homeCinema.IsDisposed && homeCinema.Running)
+                homeCinema.Stop(L.T("hc.stoppedForMultiroom"));
         }
 
         void ExitApp()

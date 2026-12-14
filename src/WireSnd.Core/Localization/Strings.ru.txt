@@ -191,6 +191,7 @@ hc.save=Сохранить профиль…
 hc.start=Запустить
 hc.stop=Остановить
 hc.stopped=Остановлено.
+hc.stoppedForMultiroom=Домашний кинотеатр остановлен, потому что включён Multiroom.
 hc.testNeedsRun=Сначала запустите домашний кинотеатр, потом тест каналов.
 hc.testNext=Следующий канал
 hc.testNow=Звучит: {0}, канал {1}

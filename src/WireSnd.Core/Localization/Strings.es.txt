@@ -191,6 +191,7 @@ hc.save=Guardar perfil…
 hc.start=Iniciar
 hc.stop=Detener
 hc.stopped=Detenido.
+hc.stoppedForMultiroom=El cine en casa se detuvo porque se activó Multiroom.
 hc.testNeedsRun=Inicie primero el cine en casa y después la prueba de canales.
 hc.testNext=Canal siguiente
 hc.testNow=Suena: {0}, canal {1}
