@@ -79,26 +79,43 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
-        public void WrongDeviceRateIsReportedAndMismatchedChannelsAreHandled()
+        public void DevicesAndSourcesAtOtherRatesAreConvertedAndMismatchedChannelsAreHandled()
         {
             var profile = DefaultProfiles.OwnerSetup();
-            var cap = new MockCapture();
-            var rl = new MockOutput("rl", 6);              // device has more channels than the profile
+            var cap = new MockSurroundCapture(ChannelLayout.Stereo, 44100);
+            var rl = new MockOutput("rl", 6, 96000);       // device has more channels than the profile, and runs at 96 kHz
             var tv = new MockOutput("tv", 2, 44100);
             var errors = new List<Exception>();
             using (var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl, tv }))
             {
                 rt.Failed += errors.Add;
                 rt.Start();
-                Assert.Contains(errors, e => e.Message.Contains("44100"));
-                rl.Pull(256);
+                var st = new float[441 * 2];
+                // per 10 ms: 441 frames in, 960 out on the Realtek, 441 out on the TV
+                for (int b = 0; b < 300; b++)
+                {
+                    for (int i = 0; i < 441; i++) { float v = (float)(0.5 * Math.Sin(2 * Math.PI * 1000 * (b * 441 + i) / 44100.0)); st[2 * i] = v; st[2 * i + 1] = v; }
+                    cap.Push(st, 441);
+                    rl.Pull(960);
+                    tv.Pull(441);
+                }
+                Assert.Empty(errors);
+                Assert.Equal(96000, rt.ConvertedRate(0));
+                Assert.Equal(44100, rt.ConvertedRate(1));
+                Assert.True(Hc.TailRms(tv.Channel(0)) > 0.05, "TV got no centre: " + Hc.TailRms(tv.Channel(0)));
+                Assert.True(Hc.AllFinite(rl.Channel(0)) && Hc.TailRms(rl.Channel(0)) > 0.01);
                 Assert.True(rl.Channel(4).All(v => v == 0) && rl.Channel(5).All(v => v == 0));
+                // the TV's 1 kHz centre is still 1 kHz after two conversions: count zero crossings over the last second
+                var c = tv.Channel(0).Skip(tv.Channel(0).Length - 44100).ToArray();
+                int zc = 0;
+                for (int i = 1; i < c.Length; i++) if (c[i - 1] < 0 && c[i] >= 0) zc++;
+                Assert.InRange(zc, 990, 1010);
                 tv.Fail();
-                Assert.Equal(2, errors.Count);
+                Assert.Single(errors);
             }
             Assert.Throws<ArgumentException>(() => new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl }));
         }
-    
+
         [Fact]
         public void ChannelTestPlaysOneChannelAtATimeThenTheSourceComesBack()
         {
@@ -175,8 +192,6 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.True(Hc.TailRms(tv.Channel(0)) > 0.1, "TV: " + Hc.TailRms(tv.Channel(0)));
                 for (int c = 0; c < 4; c++) Assert.True(Hc.TailRms(rl.Channel(c)) < 1e-3, "rl " + c + ": " + Hc.TailRms(rl.Channel(c)));
             }
-            Assert.Throws<NotSupportedException>(() => new HomeCinemaRuntime(profile, new MockSurroundCapture(ChannelLayout.Surround51Side, 44100),
-                new IMultichannelOutput[] { rl, tv }));
         }
     }
 }

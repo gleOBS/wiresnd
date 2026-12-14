@@ -35,9 +35,7 @@ Nothing is applied unless every device was heard. Not verified on a device.
 
 1. **Router extras**: per-link filters (PEQ/shelves) in the table, log-frequency response plot from
    `RouteGraph.Response`, undo/redo history, A/B, bass-management settings (small speakers, crossover) in the window.
-2. **Different device sample rates**: the runtime reports an error when a device is not at 48 kHz; a per-device
-   resampler would remove that limit.
-3. **Virtual input (stage 6)**: research only; no driver installation without the owner.
+2. **Virtual input (stage 6)**: research only; no driver installation without the owner.
 
 ## Owner's hardware checklist (cannot be done in the cloud)
 - Run `WasapiFormatProbe.Probe` on Realtek and on the TV endpoint; record results in HARDWARE-TESTS.md.

@@ -172,6 +172,7 @@ grp.unreadable=No se pudo descifrar la clave de grupo guardada (el archivo de co
 grp.weak=Una contraseña corta es fácil de adivinar; mejor de {0} caracteres o más. Funcionará igualmente.
 h.outputs=Salidas de este PC
 hc.capture=Fuente (se captura el sonido de este dispositivo):
+hc.converted={0} funciona a {1} Hz: el sonido se convierte desde 48 kHz (48 kHz en la configuración de sonido de Windows lo evita).
 hc.failed=Error: {0}
 hc.importErrors=No se pudo cargar el perfil:\n{0}
 hc.latency=Retardo del dispositivo, ms:

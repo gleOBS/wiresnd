@@ -172,6 +172,7 @@ grp.unreadable=The saved group key could not be decrypted (the settings file was
 grp.weak=A short password is easy to guess; {0} characters or more is better. It will work anyway.
 h.outputs=Outputs of this PC
 hc.capture=Source (sound of this device is captured):
+hc.converted={0} runs at {1} Hz: the sound is converted from 48 kHz for it (48 kHz in the Windows sound settings avoids that).
 hc.failed=Error: {0}
 hc.importErrors=The profile could not be loaded:\n{0}
 hc.latency=Device delay, ms:

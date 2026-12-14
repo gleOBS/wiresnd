@@ -10,7 +10,8 @@
 ## Home Cinema
 - `RouterTests.ProcessingAllocatesNothing` failed once in a run against stale binaries (a build had failed); it passed
   on every run since. If it flakes, look at JIT tiering allocations on the first calls before blaming the engine.
-- Every device, the source included, must run at 48 kHz; the runtime reports any other rate instead of resampling.
+- The engine runs at 48 kHz. A source or device at another rate goes through one `RateConverter` at the edge
+  (32-tap windowed sinc, > 60 dB SNR in tests); its converter is made on the device's first callback (one allocation).
 - The reported WASAPI latency of each device is not added to the alignment automatically; "Measure delays" (microphone)
   or the "Device delay, ms" field sets it.
 - The calibration measures the first channel of each device only, and assumes the microphone and the outputs run in

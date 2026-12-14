@@ -350,6 +350,9 @@ namespace WireSnd.App.WinForms
                 return;
             }
             var lines = new List<string> { L.T("hc.source", runtime.SourceLayout), L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + runtime.BridgeLatencyMs + runtime.Engine.AlignmentDelayMs(0))) };
+            for (int d = 0; d < made.Count; d++)
+                if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
+                    lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
             lines.AddRange(runtime.Engine.Warnings);
             Status(string.Join(Environment.NewLine, lines));
             AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));

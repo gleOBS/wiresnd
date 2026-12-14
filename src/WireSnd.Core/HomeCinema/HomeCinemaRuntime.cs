@@ -85,9 +85,13 @@ namespace WireSnd.Core.HomeCinema
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             this.capture = capture ?? throw new ArgumentNullException(nameof(capture));
-            if (capture.SampleRate != (int)sampleRate)
-                throw new NotSupportedException(capture.DeviceId + " runs at " + capture.SampleRate + " Hz; Home Cinema needs " + sampleRate + " Hz");
             srcChannels = capture.Layout.Count;
+            if (capture.SampleRate != (int)sampleRate)
+            {
+                // the one conversion on the way in: everything inside runs at the engine rate
+                capConv = new RateConverter(srcChannels, capture.SampleRate, (int)sampleRate, MaxCallbackFrames);
+                capOut = new float[((int)Math.Ceiling(MaxCallbackFrames * sampleRate / capture.SampleRate) + 64) * srcChannels];
+            }
             this.outputs = outputs ?? throw new ArgumentNullException(nameof(outputs));
             if (outputs.Count != profile.Hardware.Devices.Count || outputs.Count == 0)
                 throw new ArgumentException("one output per profile device is required");
@@ -107,7 +111,31 @@ namespace WireSnd.Core.HomeCinema
                 if (d > 0) bridges[d] = new DeviceClockBridge(devChannels[d], sampleRate, target);
             }
             src = new float[MaxCallbackFrames * srcChannels];
+            outConv = new RateConverter[n];
+            bridgeProduce = new Action<float[], int>[n];
+            src2 = capConv != null ? new float[MaxCallbackFrames * srcChannels] : null;
+            outTmp = new float[n][];
+            for (int d = 0; d < n; d++) outTmp[d] = new float[MaxCallbackFrames * devChannels[d]];
         }
+
+        readonly RateConverter capConv;
+        readonly float[] capOut;
+        readonly RateConverter[] outConv;   // made on a device's first callback when it runs at another rate
+        readonly float[][] outTmp;
+
+        /// <summary>Output-rate converter of a device, or null when it runs at the engine rate.</summary>
+        RateConverter OutConverter(int d)
+        {
+            int rate = outputs[d].SampleRate;
+            if (rate == 0 || rate == (int)sampleRate) return null;
+            var c = outConv[d];
+            if (c == null || c.OutRate != rate)
+                outConv[d] = c = new RateConverter(devChannels[d], (int)sampleRate, rate, MaxCallbackFrames);   // once per device
+            return c;
+        }
+
+        /// <summary>Sample rate of device <paramref name="d"/> when it differs from the engine (converted), else 0.</summary>
+        public int ConvertedRate(int d) => outConv[d]?.OutRate ?? 0;
 
         /// <summary>Starts devices (master last, so the bridges have readers) and then the capture.</summary>
         public void Start()
@@ -119,9 +147,6 @@ namespace WireSnd.Core.HomeCinema
             {
                 outputs[d].Failed += OnFailed;
                 outputs[d].Start(d == 0 ? (IMultichannelRenderSource)new MasterSource(this) : new BridgeSource(this, d));
-                if (outputs[d].SampleRate != 0 && outputs[d].SampleRate != (int)sampleRate)
-                    OnFailed(new NotSupportedException(outputs[d].DeviceId + " runs at " + outputs[d].SampleRate
-                        + " Hz; Home Cinema needs every device at " + sampleRate + " Hz (set it in the Windows sound settings)"));
             }
             capture.Start();
         }
@@ -130,31 +155,79 @@ namespace WireSnd.Core.HomeCinema
 
         void OnCapture(float[] interleaved, int frames, int channels, long hostTimeNs, CaptureFlags flags)
         {
-            if (frames > 0 && channels == srcChannels) sourceBridge.Write(interleaved, frames);
-        }
-
-        void RenderMaster(float[] buf, int frames, int channels)
-        {
+            if (frames <= 0 || channels != srcChannels) return;
+            if (capConv == null) { sourceBridge.Write(interleaved, frames); return; }
             for (int done = 0; done < frames;)
             {
                 int n = Math.Min(MaxCallbackFrames, frames - done);
-                sourceBridge.Read(src, n);
-                var t = Volatile.Read(ref test);
-                if (t != null && !t.Done) t.Fill(dev, n);
-                else Engine.Process(src, n, dev);
-                CopyChannels(dev[0], devChannels[0], buf, done, channels, n);
-                for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
+                if (done == 0) capConv.Write(interleaved, n);
+                else
+                {
+                    Array.Copy(interleaved, done * channels, src2, 0, n * channels);
+                    capConv.Write(src2, n);
+                }
+                int m = capConv.Read(capOut, capOut.Length / channels);
+                if (m > 0) sourceBridge.Write(capOut, m);
                 done += n;
             }
         }
 
-        void RenderSecondary(int d, float[] buf, int frames, int channels)
+        readonly float[] src2;
+
+        /// <summary>One engine block at the engine rate: dev[0] is the master's audio, the others go into their bridges.</summary>
+        void ProduceEngine(int n)
         {
+            sourceBridge.Read(src, n);
+            var t = Volatile.Read(ref test);
+            if (t != null && !t.Done) t.Fill(dev, n);
+            else Engine.Process(src, n, dev);
+            for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
+        }
+
+        void RenderMaster(float[] buf, int frames, int channels)
+        {
+            var conv = OutConverter(0);
             for (int done = 0; done < frames;)
             {
                 int n = Math.Min(MaxCallbackFrames, frames - done);
-                bridges[d].Read(dev[d], n);
-                CopyChannels(dev[d], devChannels[d], buf, done, channels, n);
+                if (conv == null)
+                {
+                    ProduceEngine(n);
+                    CopyChannels(dev[0], devChannels[0], buf, done, channels, n);
+                }
+                else
+                {
+                    conv.Pull(outTmp[0], n, masterProduce ?? (masterProduce = (chunk, m) =>
+                    {
+                        ProduceEngine(m);
+                        Array.Copy(dev[0], chunk, m * devChannels[0]);
+                    }));
+                    CopyChannels(outTmp[0], devChannels[0], buf, done, channels, n);
+                }
+                done += n;
+            }
+        }
+
+        Action<float[], int> masterProduce;
+        readonly Action<float[], int>[] bridgeProduce;
+
+        void RenderSecondary(int d, float[] buf, int frames, int channels)
+        {
+            var conv = OutConverter(d);
+            for (int done = 0; done < frames;)
+            {
+                int n = Math.Min(MaxCallbackFrames, frames - done);
+                if (conv == null)
+                {
+                    bridges[d].Read(dev[d], n);
+                    CopyChannels(dev[d], devChannels[d], buf, done, channels, n);
+                }
+                else
+                {
+                    var produce = bridgeProduce[d] ?? (bridgeProduce[d] = (chunk, m) => bridges[d].Read(chunk, m));
+                    conv.Pull(outTmp[d], n, produce);
+                    CopyChannels(outTmp[d], devChannels[d], buf, done, channels, n);
+                }
                 done += n;
             }
         }

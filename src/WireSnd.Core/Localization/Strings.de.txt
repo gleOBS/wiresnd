@@ -172,6 +172,7 @@ grp.unreadable=Der gespeicherte Gruppenschlüssel konnte nicht entschlüsselt we
 grp.weak=Ein kurzes Passwort ist leicht zu erraten; besser sind {0} Zeichen oder mehr. Es funktioniert trotzdem.
 h.outputs=Ausgänge dieses PCs
 hc.capture=Quelle (der Ton dieses Geräts wird aufgenommen):
+hc.converted={0} läuft mit {1} Hz: der Ton wird von 48 kHz umgerechnet (48 kHz in den Windows-Soundeinstellungen vermeidet das).
 hc.failed=Fehler: {0}
 hc.importErrors=Das Profil konnte nicht geladen werden:\n{0}
 hc.latency=Geräteverzögerung, ms:
