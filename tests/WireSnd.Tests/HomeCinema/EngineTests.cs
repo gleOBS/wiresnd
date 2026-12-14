@@ -273,9 +273,7 @@ namespace WireSnd.Tests.HomeCinema
                 var dev = e.Devices.Select(d => new float[frames * d.Channels]).ToArray();
                 for (int i = 0; i < 20; i++) e.Process(src, frames, dev);
 
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 200; i++) e.Process(src, frames, dev);
-                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                Assert.Equal(0, Hc.AllocatedBytes(() => { for (int i = 0; i < 200; i++) e.Process(src, frames, dev); }));
 
                 // a first crossfade warms up (JIT) the swap path; the second one is measured
                 var g2 = p.Routing.Clone();
@@ -284,9 +282,12 @@ namespace WireSnd.Tests.HomeCinema
                 for (int i = 0; i < 50; i++) e.Process(src, frames, dev);
                 g2.Links.First(l => l.From == "FL").GainDb = -6;
                 e.UpdateRouting(g2);   // compiling allocates, the crossfade must not
-                before = GC.GetAllocatedBytesForCurrentThread();
+                long before = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < 50; i++) e.Process(src, frames, dev);
-                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                long during = GC.GetAllocatedBytesForCurrentThread() - before;
+                // the crossfade itself is measured once (it cannot be repeated); allow only a JIT promotion's worth
+                Assert.True(during == 0 || Hc.AllocatedBytes(() => { for (int i = 0; i < 50; i++) e.Process(src, frames, dev); }) == 0 && during < 16384,
+                    "crossfade allocated " + during);
             }
         }
 

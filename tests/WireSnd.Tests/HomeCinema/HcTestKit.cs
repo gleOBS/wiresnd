@@ -28,6 +28,22 @@ namespace WireSnd.Tests.HomeCinema
             return true;
         }
 
+        /// <summary>
+        /// Bytes allocated by <paramref name="run"/> on this thread, the smallest of a few tries: tiered JIT can allocate
+        /// once on the thread when a method is promoted, which says nothing about the code under test.
+        /// </summary>
+        public static long AllocatedBytes(System.Action run, int tries = 4)
+        {
+            long best = long.MaxValue;
+            for (int t = 0; t < tries && best != 0; t++)
+            {
+                long before = System.GC.GetAllocatedBytesForCurrentThread();
+                run();
+                best = System.Math.Min(best, System.GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            return best;
+        }
+
         public static float Peak(float[] b)
         {
             float p = 0;

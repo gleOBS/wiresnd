@@ -222,9 +222,7 @@ namespace WireSnd.Tests.HomeCinema
             var ins = Enumerable.Range(0, e.InputIds.Count).Select(_ => Hc.Sine(440, Fs, 480)).ToArray();
             var outs = Enumerable.Range(0, e.OutputIds.Count).Select(_ => new float[480]).ToArray();
             e.Process(ins, outs, 480);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) e.Process(ins, outs, 480);
-            Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+            Assert.Equal(0, Hc.AllocatedBytes(() => { for (int i = 0; i < 100; i++) e.Process(ins, outs, 480); }));
         }
 
         [Fact]

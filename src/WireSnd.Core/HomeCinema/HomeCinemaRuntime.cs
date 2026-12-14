@@ -53,12 +53,12 @@ namespace WireSnd.Core.HomeCinema
             };
         }
 
-        ChannelTest test;
+        IRenderOverride test;
         /// <summary>
-        /// While set and not done, the devices play this channel test instead of the source (the source keeps being
+        /// While set and not done, the devices play this channel test or measurement instead of the source (the source keeps being
         /// drained). Set null to go back to the source. Volume and mute of the engine do not apply to the test.
         /// </summary>
-        public ChannelTest Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
+        public IRenderOverride Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
 
         readonly IMultichannelCapture capture;
         readonly int srcChannels;

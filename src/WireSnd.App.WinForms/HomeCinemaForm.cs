@@ -80,7 +80,7 @@ namespace WireSnd.App.WinForms
             btnTest.Click += (s, e) => ToggleTest();
             btnProbe.Click += (s, e) => Probe();
             btnRouter.Click += (s, e) => ShowRouter();
-            btnNext.Click += (s, e) => runtime?.Test?.Next();
+            btnNext.Click += (s, e) => (runtime?.Test as ChannelTest)?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
             FormClosing += (s, e) => { if (Running) { e.Cancel = e.CloseReason == CloseReason.UserClosing; Hide(); } };
@@ -110,7 +110,7 @@ namespace WireSnd.App.WinForms
             chkMute.Text = L.T("hc.mute");
             btnStart.Text = L.T(Running ? "hc.stop" : "hc.start");
             btnLoad.Text = L.T("hc.load");
-            btnTest.Text = L.T(runtime?.Test != null ? "hc.testStop" : "hc.testStart");
+            btnTest.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.testStart");
             btnNext.Text = L.T("hc.testNext");
             btnSave.Text = L.T("hc.save");
             btnProbe.Text = L.T("hc.probe");
@@ -271,7 +271,7 @@ namespace WireSnd.App.WinForms
 
         void ShowTest()
         {
-            var t = runtime?.Test;
+            var t = runtime?.Test as ChannelTest;
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
             testTimer.Enabled = t != null;
             btnNext.Enabled = t != null;

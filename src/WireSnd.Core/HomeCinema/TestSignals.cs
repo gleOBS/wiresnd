@@ -95,7 +95,7 @@ namespace WireSnd.Core.HomeCinema
     /// gap. The peak never exceeds the chosen level. With <see cref="AutoAdvance"/> the test moves to the next channel
     /// after each burst + gap; otherwise it repeats the current channel until <see cref="Next"/>.
     /// </summary>
-    public sealed class ChannelTest
+    public sealed class ChannelTest : IRenderOverride
     {
         readonly (int Device, int Channel)[] order;
         readonly int[] devChannels;
