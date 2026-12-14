@@ -32,6 +32,7 @@ namespace WireSnd.App.WinForms
         readonly Button btnProbe = new Button { AutoSize = true }, btnRouter = new Button { AutoSize = true };
         RouterForm router;
         readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
+        readonly CheckBox chkAllPresets = new CheckBox { AutoSize = true };
         readonly Button btnStart = new Button { AutoSize = true };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
@@ -88,6 +89,11 @@ namespace WireSnd.App.WinForms
                 lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, testRow, lblMic, micRow, txtStatus,
             });
             Controls.Add(root);
+            var presetRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
+            int at = root.Controls.GetChildIndex(cmbPreset);
+            presetRow.Controls.AddRange(new Control[] { cmbPreset, chkAllPresets });
+            root.Controls.Add(presetRow);
+            root.Controls.SetChildIndex(presetRow, at);
 
             btnStart.Click += (s, e) => { if (Active) StopRuntime(L.T("hc.stopped")); else StartRuntime(); };
             retryTimer.Tick += (s, e) => Retry();
@@ -107,8 +113,8 @@ namespace WireSnd.App.WinForms
 
             profile = LoadSaved(out string loadNote) ?? DefaultProfiles.OwnerSetup();
             BuildDeviceControls();
-            foreach (var p in FactoryPresets.All()) cmbPreset.Items.Add(new PresetItem(p));
             SelectPreset();
+            chkAllPresets.CheckedChanged += (s, e) => FillPresets();
             ApplyTexts();
             if (loadNote != null) Status(loadNote);
         }
@@ -117,7 +123,16 @@ namespace WireSnd.App.WinForms
         {
             public readonly SoundPreset Preset;
             public PresetItem(SoundPreset p) { Preset = p; }
-            public override string ToString() => string.IsNullOrEmpty(Preset.Name) ? Preset.Id : Preset.Name;
+            public override string ToString()
+            {
+                switch (Preset.Id)
+                {
+                    case FactoryPresets.Universal: return L.T("hc.preset.universal");
+                    case "night": return L.T("hc.preset.night");
+                    case FactoryPresets.StereoAll: return L.T("hc.preset.stereo-all");
+                    default: return string.IsNullOrEmpty(Preset.Name) ? Preset.Id : Preset.Name;
+                }
+            }
         }
 
         public void ApplyTexts()
@@ -126,6 +141,8 @@ namespace WireSnd.App.WinForms
             lblNote.Text = L.T("hc.notVerified");
             lblCapture.Text = L.T("hc.capture");
             lblPreset.Text = L.T("hc.preset");
+            chkAllPresets.Text = L.T("hc.presetAll");
+            FillPresets();   // the names are in the language of the window
             lblVolume.Text = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
             btnStart.Text = L.T(Active ? "hc.stop" : "hc.start");
@@ -189,11 +206,26 @@ namespace WireSnd.App.WinForms
             cmb.SelectedItem = devices.FirstOrDefault(d => d.Id == selectedId);
         }
 
-        void SelectPreset()
+        /// <summary>Three presets by default; the special ones only on request, or when the profile uses one.</summary>
+        void FillPresets()
         {
+            cmbPreset.BeginUpdate();
+            cmbPreset.Items.Clear();
+            foreach (var p in FactoryPresets.All())
+                if (chkAllPresets.Checked || FactoryPresets.Basic.Contains(p.Id)) cmbPreset.Items.Add(new PresetItem(p));
+            cmbPreset.EndUpdate();
             foreach (PresetItem p in cmbPreset.Items)
                 if (p.Preset.Id == profile.Sound?.Id) { cmbPreset.SelectedItem = p; return; }
-            if (cmbPreset.Items.Count > 0) cmbPreset.SelectedIndex = 0;
+        }
+
+        /// <summary>Shows the preset of the profile (the window just opened or a profile was loaded).</summary>
+        void SelectPreset()
+        {
+            if (profile.Sound == null) profile.Sound = FactoryPresets.Get(FactoryPresets.Universal);
+            string now = FactoryPresets.ReplacementFor(profile.Sound.Id);
+            if (now != null) profile.Sound = FactoryPresets.Get(now);
+            if (!FactoryPresets.Basic.Contains(profile.Sound.Id) && FactoryPresets.Get(profile.Sound.Id) != null) chkAllPresets.Checked = true;
+            FillPresets();
         }
 
         void ChangePreset()
@@ -368,8 +400,8 @@ namespace WireSnd.App.WinForms
             for (int d = 0; d < made.Count; d++)
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
                     lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
-            lines.AddRange(runtime.Engine.Warnings);
             Status(string.Join(Environment.NewLine, lines));
+            if (runtime.Engine.Warnings.Count > 0) AppLog.Write("Home Cinema notes: " + string.Join("; ", runtime.Engine.Warnings));
             AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));
             ApplyTexts();
         }

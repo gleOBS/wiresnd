@@ -8,7 +8,8 @@ namespace WireSnd.Core.HomeCinema
     {
         /// <summary>L/R to the front pair only.</summary>
         Direct,
-        /// <summary>The same stereo on every pair (fill the room); not surround.</summary>
+        /// <summary>The same stereo on every pair (fill the room); not surround. HomeCinemaEngine does it in the routing
+        /// (<see cref="RouteEditing.StereoEverywhere"/>), so that a stereo TV gets left and right instead of a mono centre.</summary>
         AllSpeakerStereo,
         /// <summary>One-band Mid/Side matrix with correlation steering; zero look-ahead, for games.</summary>
         MatrixLowLatency,
@@ -55,7 +56,7 @@ namespace WireSnd.Core.HomeCinema
         public double BandLowHz = 200, BandHighHz = 4000;
         /// <summary>Per-band strength of steering and ambience (low, mid, high) for the three-band modes.</summary>
         public double LowBandIntensity = 0, MidBandIntensity = 1, HighBandIntensity = 0.6;
-        /// <summary>Voice Surround: quiet copy of the mid signal on the rears so mono speech uses every speaker.</summary>
+        /// <summary>Voice Surround and Adaptive Cinema: quiet copy of the mid signal on the rears so mono sound uses every speaker.</summary>
         public bool AllSpeakerFill;
         public double AllSpeakerFillDb = -18;
 
@@ -188,7 +189,7 @@ namespace WireSnd.Core.HomeCinema
             double fg = Math.Pow(10, -6 * Math.Max(0, u.FrontRearBalance) / 20);
             double keep = u.PreserveFront ? 1 : u.CenterWidth;
             double wet = u.Intensity, dry = 1 - u.Intensity;
-            double fill = u.Mode == UpmixMode.VoiceSurround && u.AllSpeakerFill ? Math.Pow(10, u.AllSpeakerFillDb / 20) : 0;
+            double fill = (u.Mode == UpmixMode.VoiceSurround || u.Mode == UpmixMode.AdaptiveCinema) && u.AllSpeakerFill ? Math.Pow(10, u.AllSpeakerFillDb / 20) : 0;
 
             if (u.Mode == UpmixMode.AllSpeakerStereo)
             {

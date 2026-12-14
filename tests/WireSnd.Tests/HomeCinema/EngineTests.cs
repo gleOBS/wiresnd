@@ -153,6 +153,52 @@ namespace WireSnd.Tests.HomeCinema
             Assert.InRange(Hc.Db(Amp(native[Rl][2], 900) / 0.2), -0.5, 0.5);
         }
 
+        /// <summary>The default preset must use every speaker for any stereo content: centred speech and wide music alike.</summary>
+        [Theory]
+        [InlineData(1, 1)]      // mono speech
+        [InlineData(1, 0)]      // one side only
+        [InlineData(1, 0.5)]    // ordinary music
+        public void UniversalUsesTheFrontsAndTheRearsForAnyStereo(double left, double right)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            Assert.Equal(FactoryPresets.Universal, p.Sound.Id);
+            var e = new HomeCinemaEngine(p, Fs, ChannelLayout.Stereo);
+            int n = 2 * (int)Fs;
+            var o = Run(e, Interleave(Hc.Sine(1000, Fs, n, 0.3 * left), Hc.Sine(1000, Fs, n, 0.3 * right)), n);
+            double front = Math.Max(Amp(o[Rl][0], 1000), Amp(o[Rl][1], 1000));
+            double rear = Math.Max(Amp(o[Rl][2], 1000), Amp(o[Rl][3], 1000));
+            Assert.True(Hc.Db(front / 0.3) > -12, "front " + Hc.Db(front / 0.3));
+            Assert.InRange(Hc.Db(rear / 0.3), -30, -5);
+            Assert.True(rear < front, "the rears must not be louder than the fronts");
+            foreach (var x in o.SelectMany(d => d)) Assert.True(Hc.Peak(x) <= 1);
+        }
+
+        /// <summary>Left on every left speaker and right on every right one, the TV included, from a stereo or a 5.1 source.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void StereoOnAllSpeakersKeepsLeftAndRightEverywhere(bool source51)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            p.Sound = FactoryPresets.Get(FactoryPresets.StereoAll);
+            var e = new HomeCinemaEngine(p, Fs, source51 ? ChannelLayout.Surround51Side : ChannelLayout.Stereo);
+            int n = 2 * (int)Fs;
+            const double a = 0.3;
+            float[] l = Hc.Sine(1000, Fs, n, a), r = Hc.Sine(1500, Fs, n, a), z = new float[n];
+            var src = source51 ? Interleave(l, r, z, z, z, z) : Interleave(l, r);
+            var o = Run(e, src, n);
+            foreach (var pair in new[] { (o[Rl][0], o[Rl][1]), (o[Rl][2], o[Rl][3]), (o[Tv][0], o[Tv][1]) })
+            {
+                Assert.InRange(Hc.Db(Amp(pair.Item1, 1000) / a), -0.5, 0.5);
+                Assert.InRange(Hc.Db(Amp(pair.Item2, 1500) / a), -0.5, 0.5);
+                Assert.True(Hc.Db(Amp(pair.Item1, 1500) / a) < -60, "right leaks into left");
+                Assert.True(Hc.Db(Amp(pair.Item2, 1000) / a) < -60, "left leaks into right");
+            }
+            e.UpdateRouting(p.Routing);   // Apply in the router keeps the mode
+            o = Run(e, src, n);
+            Assert.InRange(Hc.Db(Amp(o[Tv][1], 1500) / a), -0.5, 0.5);
+        }
+
         [Fact]
         public void PureDirectPlaysOnlyTheLogitechFronts()
         {

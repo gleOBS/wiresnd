@@ -19,7 +19,7 @@ Last update: 2026-12-14.
 | Bass management + LFE | BassManagement.cs | Small channels, per-channel crossover, LFE LPF/gain, destinations, no double redirect, shared Z-540 subwoofer note |
 | Dynamics | Dynamics.cs | GainRamp, zero-latency PeakLimiter (+ optional look-ahead), Night compressor |
 | Upmix | Upmix.cs | Direct, All Speaker Stereo, Matrix Low Latency, Adaptive Cinema (3 bands), Music Ambience, Voice/YouTube (+ in-phase mono fill); 0 algorithmic latency; every parameter tested for effect |
-| Presets, profiles, JSON | Profiles.cs, Json.cs | 11 factory presets, owner's hardware profile (Realtek 4 ch + TV HDMI 2 ch), versioned JSON, unsafe gains reset on import |
+| Presets, profiles, JSON | Profiles.cs, Json.cs | 10 factory presets (3 shown by default, "Universal" first), owner's hardware profile (Realtek 4 ch + TV HDMI 2 ch), versioned JSON, unsafe gains reset on import |
 | Engine | HomeCinemaEngine.cs | source mapping (native / downmix / upmix, MID/SIDE), routing, per-device latency alignment, Night, limiter, volume/mute ramp |
 | Device clock bridge | DeviceClockBridge.cs | per-device ASRC (PI-steered 24-tap sinc, ±0.5 %), tested at +200/−300 ppm for 70 s |
 | Test signals | TestSignals.cs | sine, log sweep, white/pink noise, impulse, safe channel test (−20 dBFS bursts, one channel at a time) |

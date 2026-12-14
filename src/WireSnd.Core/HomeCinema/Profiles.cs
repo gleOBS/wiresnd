@@ -69,12 +69,32 @@ namespace WireSnd.Core.HomeCinema
 
     public static class FactoryPresets
     {
+        /// <summary>One preset for everything: voice on the centre, fronts stay wide, a little of the sound on the rears.
+        /// Real 5.1/7.1 is played as it is by every preset.</summary>
+        public const string Universal = "universal";
+
+        /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
+        public const string StereoAll = "stereo-all";
+
+        /// <summary>The presets the window shows; the others only with "show all".</summary>
+        public static readonly IReadOnlyList<string> Basic = new[] { Universal, StereoAll, "night" };
+
+        /// <summary>Removed presets that old profiles can still name: "competitive" was the same as "pure-direct", and
+        /// "custom" had nothing to customise, "party" became <see cref="StereoAll"/>. Null for any other id.</summary>
+        public static string ReplacementFor(string id) =>
+            id == "party" ? StereoAll : id == "competitive" || id == "custom" ? Universal : null;
+
         /// <summary>Fresh copies of every factory preset.</summary>
         public static List<SoundPreset> All() => new List<SoundPreset>
         {
+            P(Universal, "Universal", new UpmixSettings
+            {
+                Mode = UpmixMode.AdaptiveCinema, DialogFocus = 0.7, CenterWidth = 0.4, SurroundLevelDb = -4, Decorrelation = 0.6,
+                AllSpeakerFill = true, AllSpeakerFillDb = -12,
+            }),
+            P(StereoAll, "Stereo on all speakers", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = 0, RearDelayMs = 0 }),
             P("pure-direct", "Pure PCM / Direct", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("gaming", "Gaming", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency, Intensity = 0.6, RearDelayMs = 0, Decorrelation = 0.3, DialogFocus = 0.5 }),
-            P("competitive", "Competitive Gaming", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("cinema", "Cinema", new UpmixSettings { Mode = UpmixMode.AdaptiveCinema, DialogFocus = 0.8 }),
             P("youtube", "YouTube / Video", new UpmixSettings
             {
@@ -92,8 +112,6 @@ namespace WireSnd.Core.HomeCinema
             }),
             P("voice", "Voice Focus", new UpmixSettings { Mode = UpmixMode.VoiceSurround, DialogFocus = 1, CenterGainDb = 3, CenterWidth = 0, SurroundLevelDb = -12 }),
             P("night", "Night", new UpmixSettings { Mode = UpmixMode.AdaptiveCinema }, night: true),
-            P("party", "All Speaker Stereo / Party", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = -3 }),
-            P("custom", "Custom", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency }),
         };
 
         /// <summary>A fresh copy of the preset, or null for an unknown id.</summary>
@@ -160,7 +178,7 @@ namespace WireSnd.Core.HomeCinema
             {
                 Name = "Owner setup",
                 Hardware = new HardwareProfile { Name = "Realtek 4.0 + HDMI TV", Devices = new List<OutputDevice> { rl, tv } },
-                Sound = FactoryPresets.Get("cinema"),
+                Sound = FactoryPresets.Get(FactoryPresets.Universal),
                 Routing = g,
                 Bass = bass,
             };

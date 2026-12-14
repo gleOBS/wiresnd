@@ -122,8 +122,9 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(60.5, q.Bass.ChannelCrossoverHz["FL"]);
             Assert.Equal(2, q.Bass.Destinations.Count);
             Assert.Equal(UpmixMode.AdaptiveCinema, q.Sound.Upmix.Mode);
-            Assert.Equal(0.8, q.Sound.Upmix.DialogFocus);
-            Assert.Equal("cinema", q.Sound.Id);
+            Assert.Equal(p.Sound.Upmix.DialogFocus, q.Sound.Upmix.DialogFocus);
+            Assert.Equal(p.Sound.Upmix.AllSpeakerFillDb, q.Sound.Upmix.AllSpeakerFillDb);
+            Assert.Equal(p.Sound.Id, q.Sound.Id);
             Assert.True(q.Sound.Factory);
             Assert.Equal(-1, q.LimiterThresholdDbfs);
         }
@@ -193,7 +194,10 @@ namespace WireSnd.Tests.HomeCinema
         public void FactoryPresetsAreValidAndUnique()
         {
             var all = FactoryPresets.All();
-            Assert.Equal(11, all.Count);
+            Assert.Equal(10, all.Count);
+            Assert.All(FactoryPresets.Basic, id => Assert.NotNull(FactoryPresets.Get(id)));
+            foreach (var old in new[] { "competitive", "custom", "party" }) Assert.NotNull(FactoryPresets.Get(FactoryPresets.ReplacementFor(old)));
+            Assert.Null(FactoryPresets.Get("competitive"));   // was the same as pure-direct
             Assert.Equal(all.Count, all.Select(p => p.Id).Distinct().Count());
             foreach (var p in all)
             {

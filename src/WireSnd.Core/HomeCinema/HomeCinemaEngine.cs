@@ -73,6 +73,8 @@ namespace WireSnd.Core.HomeCinema
         public bool StereoInNativeSource => Volatile.Read(ref stereoContent);
 
         readonly BassManagementSettings bass;
+        readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
+        readonly double rearGainDb;
         readonly RouteProcessor processor;
         readonly float[][] routeIn, routeOut;
 
@@ -134,6 +136,9 @@ namespace WireSnd.Core.HomeCinema
             if (errors.Count == 0)
             {
                 bass = profile.Bass?.Clone();
+                stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
+                rearGainDb = sound.Upmix.SurroundLevelDb;
+                Devices = devices.ToArray();
                 try { engine = CompileRouting(profile.Routing, bass, sampleRate, maxBlock, notes); }
                 catch (ArgumentException e) { errors.Add("routing: " + e.Message); }
             }
@@ -142,7 +147,6 @@ namespace WireSnd.Core.HomeCinema
             SampleRate = sampleRate;
             MaxBlock = maxBlock;
             SourceLayout = sourceLayout;
-            Devices = devices.ToArray();
             NightMode = sound.NightMode;
 
             // ---- source mapping
@@ -152,7 +156,7 @@ namespace WireSnd.Core.HomeCinema
             left = new float[maxBlock];
             right = new float[maxBlock];
             srcFl = srcFr = -1;
-            if (srcChannels > 2 && sound.Native == NativeSurroundPolicy.Original)
+            if (srcChannels > 2 && sound.Native == NativeSurroundPolicy.Original && !stereoEverywhere)
             {
                 mode = SourceMode.Native;
                 srcSlot = new int[srcChannels];
@@ -181,6 +185,13 @@ namespace WireSnd.Core.HomeCinema
                 {
                     mode = SourceMode.Downmix;
                     downmix = Downmix.Matrix(sourceLayout, ChannelLayout.Stereo);
+                    int fl = sourceLayout.IndexOf(Speaker.FL);
+                    if (stereoEverywhere && fl >= 0 && downmix[0, fl] > 0)
+                    {
+                        // keep plain stereo at its own level (the matrix is normalised for the worst case); the limiter guards the peaks
+                        float k = 1 / downmix[0, fl];
+                        for (int o = 0; o < 2; o++) for (int c = 0; c < srcChannels; c++) downmix[o, c] *= k;
+                    }
                 }
                 upmixer = new Upmixer(sound.Upmix, sampleRate, maxBlock);
             }
@@ -248,10 +259,10 @@ namespace WireSnd.Core.HomeCinema
             warnings = engine.Validation.Warnings.Concat(notes).ToArray();
         }
 
-        static RouteEngine CompileRouting(RouteGraph g, BassManagementSettings bass, double fs, int maxBlock, List<string> notes)
+        RouteEngine CompileRouting(RouteGraph g, BassManagementSettings bass, double fs, int maxBlock, List<string> notes)
         {
             // Bass management is re-applied to a copy, so the compiled graph always matches the profile's bass settings.
-            var copy = g.Clone();
+            var copy = stereoEverywhere ? RouteEditing.StereoEverywhere(g, Devices, rearGainDb) : g.Clone();
             if (bass != null) notes.AddRange(BassManagement.Apply(copy, bass));
             return RouteEngine.Compile(copy, fs, maxBlock);
         }

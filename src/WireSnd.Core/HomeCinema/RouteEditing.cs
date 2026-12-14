@@ -48,6 +48,26 @@ namespace WireSnd.Core.HomeCinema
         }
     
         /// <summary>
+        /// A copy of <paramref name="g"/> for "stereo on all speakers": FL goes to every left channel and FR to every right
+        /// one, on each device; centre and one-channel outputs get both at −6 dB, an LFE output gets nothing. The links from
+        /// the inputs are replaced; node filters and gains, buses and bass management stay.
+        /// </summary>
+        public static RouteGraph StereoEverywhere(RouteGraph g, IEnumerable<OutputDevice> devices, double rearGainDb = 0)
+        {
+            var copy = g.Clone();
+            copy.Links.RemoveAll(l => copy.Node(l.From)?.Kind == NodeKind.Input);
+            foreach (var d in devices)
+                for (int c = 0; c < d.Channels; c++)
+                {
+                    string id = d.OutputId(c), name = c < d.ChannelNames.Count ? d.ChannelNames[c] : "";
+                    if (copy.Node(id) == null || name == "LFE") continue;
+                    if (name == "FC" || name == "C" || (c == d.Channels - 1 && c % 2 == 0)) { copy.Send("FL", id, -6.0206); copy.Send("FR", id, -6.0206); }
+                    else copy.Send(c % 2 == 0 ? "FL" : "FR", id, c >= 2 ? rearGainDb : 0);
+                }
+            return copy;
+        }
+
+        /// <summary>
         /// Magnitude (dB) from one input to one output at log-spaced frequencies (20 Hz…20 kHz, or up to 0.45·fs), for the
         /// response plot. Silence is reported as −120 dB.
         /// </summary>
