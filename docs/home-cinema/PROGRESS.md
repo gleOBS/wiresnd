@@ -1,8 +1,33 @@
 # Progress
 
 Branch: `feature/home-cinema` (from `main` 0155ef2). Pushed after every block so that Codex or Claude Code can continue.
+Last update: 2026-12-14.
 
 ## Stage 0 — audit (done)
-- Baseline: whole solution builds on Linux with .NET 10.0.116 (apt package `dotnet-sdk-10.0`); tests 500/502 (see KNOWN-ISSUES).
-- Existing audio path is 48 kHz stereo float everywhere (`IAudioCapture`, `IRenderSource`, `WasapiRender`).
-  Home Cinema adds a separate multichannel path; the network path (protocol v2) is not touched.
+- Whole solution (including net48 WinForms) builds on Linux with .NET 10.0.116 (apt package `dotnet-sdk-10.0`).
+- Baseline tests 500/502 on Linux; the 2 failures are timing/network tests that also fail before any change (KNOWN-ISSUES).
+- The existing audio path is 48 kHz stereo float everywhere; Home Cinema is a separate local multichannel path.
+  The network path (protocol v2, Multiroom, AirPlay/DLNA) is not touched.
+
+## Done (all in `src/WireSnd.Core/HomeCinema`, tests in `tests/WireSnd.Tests/HomeCinema`, 106 tests)
+| Block | Files | Notes |
+|---|---|---|
+| Channel layouts, masks, downmix | ChannelLayout.cs | WAVEFORMATEXTENSIBLE order, honest "guessed" flag, 7.1→5.1, normalised downmix |
+| Filters | Filters.cs | RBJ biquads, Butterworth 1–8, Linkwitz–Riley 2/4/6/8, Bessel 2–4, PEQ/shelves/all-pass, validation, 64-bit state |
+| Crossover | Crossover.cs | multi-band tree with all-pass compensation; LR sum flat < 0.01 dB (tested on complex sums) |
+| Frequency Router / graph | RouteGraph.cs, RouteEngine.cs | inputs → buses → outputs; Send / Redirect / Suppress; per-link filters, gain, polarity, delay, mute, solo, bypass; cycle/overlap/limit checks; headroom warnings; Trace; complex Response model; compiled zero-allocation engine; RouteProcessor with click-free crossfade swap |
+| Bass management + LFE | BassManagement.cs | Small channels, per-channel crossover, LFE LPF/gain, destinations, no double redirect, shared Z-540 subwoofer note |
+| Dynamics | Dynamics.cs | GainRamp, zero-latency PeakLimiter (+ optional look-ahead), Night compressor |
+| Upmix | Upmix.cs | Direct, All Speaker Stereo, Matrix Low Latency, Adaptive Cinema (3 bands), Music Ambience, Voice/YouTube (+ in-phase mono fill); 0 algorithmic latency; every parameter tested for effect |
+| Presets, profiles, JSON | Profiles.cs, Json.cs | 11 factory presets, owner's hardware profile (Realtek 4 ch + TV HDMI 2 ch), versioned JSON, unsafe gains reset on import |
+| Engine | HomeCinemaEngine.cs | source mapping (native / downmix / upmix, MID/SIDE), routing, per-device latency alignment, Night, limiter, volume/mute ramp |
+| Device clock bridge | DeviceClockBridge.cs | per-device ASRC (PI-steered 24-tap sinc, ±0.5 %), tested at +200/−300 ppm for 70 s |
+| Test signals | TestSignals.cs | sine, log sweep, white/pink noise, impulse, safe channel test (−20 dBFS bursts, one channel at a time) |
+| Output contracts | OutputContracts.cs | IMultichannelOutput / IMultichannelRenderSource |
+
+## Done but NOT verified on a device (Windows, compiled only)
+- `src/WireSnd.Platform.Windows/WasapiMultichannelRender.cs`: shared event mode (IAudioClient3 minimum period with fallback), optional exclusive mode with fallback, float/PCM16 (TPDF)/24/32 output, MMCSS.
+- `src/WireSnd.Platform.Windows/WasapiFormatProbe.cs`: report of endpoint mix format, mask, periods and supported 2/4/6/8-channel formats.
+
+## Test totals
+- Linux, 2026-12-14, commit with this file: 608 tests, 607 passed, 1 failed (`SilenceFillTests.StalledCaptureThreadLosesNoAudio`, pre-existing, timing).
