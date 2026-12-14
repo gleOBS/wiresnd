@@ -211,11 +211,11 @@ namespace WireSnd.App.WinForms
             Save();
 
             var made = new List<IMultichannelOutput>();
-            IAudioCapture cap = null;
+            IMultichannelCapture cap = null;
             try
             {
                 foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
-                cap = new WasapiLoopbackCapture(capture.Id);
+                cap = MakeCapture(capture.Id);
                 runtime = new HomeCinemaRuntime(profile, cap, made);
                 runtime.Failed += e => BeginInvokeSafe(() => StopRuntime(L.T("hc.failed", e.Message)));
                 runtime.Engine.SetVolumeDb(trkVolume.Value);
@@ -231,7 +231,7 @@ namespace WireSnd.App.WinForms
                 ApplyTexts();
                 return;
             }
-            var lines = new List<string> { L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + runtime.BridgeLatencyMs + runtime.Engine.AlignmentDelayMs(0))) };
+            var lines = new List<string> { L.T("hc.source", runtime.SourceLayout), L.T("hc.running", Math.Round(made[0].ReportedLatencyMs + runtime.BridgeLatencyMs + runtime.Engine.AlignmentDelayMs(0))) };
             lines.AddRange(runtime.Engine.Warnings);
             Status(string.Join(Environment.NewLine, lines));
             AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));
@@ -259,6 +259,17 @@ namespace WireSnd.App.WinForms
             var dev = profile.Hardware.Devices[d];
             string chName = c < dev.ChannelNames.Count ? dev.ChannelNames[c] : (c + 1).ToString();
             lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+        }
+
+        /// <summary>
+        /// A source with more than two channels at 48 kHz is captured as it is (5.1/7.1 stay 5.1/7.1); anything else goes
+        /// through the existing stereo capture, which also converts other sample rates to 48 kHz.
+        /// </summary>
+        static IMultichannelCapture MakeCapture(string id)
+        {
+            if (WasapiMultichannelLoopbackCapture.MixChannels(id) > 2 && WasapiMultichannelLoopbackCapture.MixSampleRate(id) == 48000)
+                return new WasapiMultichannelLoopbackCapture(id);
+            return new StereoCaptureAdapter(new WasapiLoopbackCapture(id));
         }
 
         void StopRuntime(string message)

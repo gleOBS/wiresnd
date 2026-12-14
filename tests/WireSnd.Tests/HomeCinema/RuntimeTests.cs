@@ -137,5 +137,46 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.Equal(0, profile.Hardware.Devices[0].LatencyMs);
             }
         }
+    
+        sealed class MockSurroundCapture : IMultichannelCapture
+        {
+            public MockSurroundCapture(ChannelLayout layout, int rate = 48000) { Layout = layout; SampleRate = rate; }
+            public string DeviceId => "mock-51";
+            public ChannelLayout Layout { get; }
+            public int SampleRate { get; }
+            public event MultichannelCaptureCallback Data;
+            public event Action<Exception> Failed;
+            public void Start() { }
+            public void Push(float[] b, int frames) => Data?.Invoke(b, frames, Layout.Count, 0, CaptureFlags.None);
+            public void Dispose() { Failed?.Invoke(null); }
+        }
+
+        [Fact]
+        public void ANativeCentreChannelReachesTheTvOnly()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            profile.Sound = FactoryPresets.Get("pure-direct");
+            var cap = new MockSurroundCapture(ChannelLayout.Surround51Side);
+            var rl = new MockOutput("rl", 4);
+            var tv = new MockOutput("tv", 2);
+            using (var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl, tv }))
+            {
+                rt.Start();
+                Assert.Equal(6, rt.SourceLayout.Count);
+                int fc = ChannelLayout.Surround51Side.IndexOf(Speaker.FC);
+                var b = new float[480 * 6];
+                for (int blk = 0; blk < 300; blk++)
+                {
+                    for (int i = 0; i < 480; i++) b[i * 6 + fc] = (float)(0.5 * Math.Sin(2 * Math.PI * 1000 * (blk * 480 + i) / 48000.0));
+                    cap.Push(b, 480);
+                    rl.Pull(480);
+                    tv.Pull(480);
+                }
+                Assert.True(Hc.TailRms(tv.Channel(0)) > 0.1, "TV: " + Hc.TailRms(tv.Channel(0)));
+                for (int c = 0; c < 4; c++) Assert.True(Hc.TailRms(rl.Channel(c)) < 1e-3, "rl " + c + ": " + Hc.TailRms(rl.Channel(c)));
+            }
+            Assert.Throws<NotSupportedException>(() => new HomeCinemaRuntime(profile, new MockSurroundCapture(ChannelLayout.Surround51Side, 44100),
+                new IMultichannelOutput[] { rl, tv }));
+        }
     }
 }

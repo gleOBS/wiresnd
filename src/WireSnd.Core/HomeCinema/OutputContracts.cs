@@ -24,4 +24,38 @@ namespace WireSnd.Core.HomeCinema
         event Action<Exception> Failed;
         void Start(IMultichannelRenderSource source);
     }
+
+    /// <param name="interleaved">frames × channels floats at the capture's sample rate</param>
+    public delegate void MultichannelCaptureCallback(float[] interleaved, int frames, int channels, long hostTimeNs, WireSnd.Core.Audio.CaptureFlags flags);
+
+    /// <summary>A multichannel source (WASAPI loopback of a 5.1/7.1 endpoint on Windows, a mock in tests).</summary>
+    public interface IMultichannelCapture : IDisposable
+    {
+        string DeviceId { get; }
+        /// <summary>Known before Start: the layout the source delivers (MaskReported false when it was guessed).</summary>
+        ChannelLayout Layout { get; }
+        int SampleRate { get; }
+        event MultichannelCaptureCallback Data;
+        event Action<Exception> Failed;
+        void Start();
+    }
+
+    /// <summary>The existing 48 kHz stereo capture seen as a multichannel source.</summary>
+    public sealed class StereoCaptureAdapter : IMultichannelCapture
+    {
+        readonly WireSnd.Core.Audio.IAudioCapture inner;
+        public StereoCaptureAdapter(WireSnd.Core.Audio.IAudioCapture inner)
+        {
+            this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            inner.Data += (b, f, t, fl) => Data?.Invoke(b, f, 2, t, fl);
+            inner.Failed += e => Failed?.Invoke(e);
+        }
+        public string DeviceId => inner.DeviceId;
+        public ChannelLayout Layout => ChannelLayout.Stereo;
+        public int SampleRate => 48000;
+        public event MultichannelCaptureCallback Data;
+        public event Action<Exception> Failed;
+        public void Start() => inner.Start();
+        public void Dispose() => inner.Dispose();
+    }
 }

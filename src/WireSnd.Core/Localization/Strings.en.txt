@@ -188,6 +188,7 @@ hc.probe=Device formats
 hc.running=Running. Added delay: about {0} ms.
 hc.sameOutput=Each output needs its own device.
 hc.save=Save profile…
+hc.source=Source: {0}
 hc.start=Start
 hc.stop=Stop
 hc.stopped=Stopped.

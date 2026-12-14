@@ -16,6 +16,7 @@ namespace WireSnd.Core.HomeCinema
         public const int MaxCallbackFrames = 8192;
 
         public HomeCinemaEngine Engine { get; }
+        public ChannelLayout SourceLayout => capture.Layout;
         public event Action<Exception> Failed;
         /// <summary>Underruns of the source bridge (capture → master) and of each secondary device bridge.</summary>
         public long SourceUnderruns => sourceBridge.Underruns;
@@ -59,7 +60,8 @@ namespace WireSnd.Core.HomeCinema
         /// </summary>
         public ChannelTest Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
 
-        readonly IAudioCapture capture;
+        readonly IMultichannelCapture capture;
+        readonly int srcChannels;
         readonly IReadOnlyList<IMultichannelOutput> outputs;
         readonly DeviceClockBridge sourceBridge;
         readonly DeviceClockBridge[] bridges;
@@ -73,17 +75,27 @@ namespace WireSnd.Core.HomeCinema
         /// <param name="bufferMs">target fill of each bridge: covers one callback of each side plus jitter</param>
         public HomeCinemaRuntime(HomeCinemaProfile profile, IAudioCapture capture, IReadOnlyList<IMultichannelOutput> outputs,
             double sampleRate = 48000, double bufferMs = 30, int maxBlock = 1024)
+            : this(profile, new StereoCaptureAdapter(capture ?? throw new ArgumentNullException(nameof(capture))), outputs, sampleRate, bufferMs, maxBlock)
+        {
+        }
+
+        /// <summary>Native multichannel source: its layout is mapped, downmixed or upmixed by the engine and preset.</summary>
+        public HomeCinemaRuntime(HomeCinemaProfile profile, IMultichannelCapture capture, IReadOnlyList<IMultichannelOutput> outputs,
+            double sampleRate = 48000, double bufferMs = 30, int maxBlock = 1024)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             this.capture = capture ?? throw new ArgumentNullException(nameof(capture));
+            if (capture.SampleRate != (int)sampleRate)
+                throw new NotSupportedException(capture.DeviceId + " runs at " + capture.SampleRate + " Hz; Home Cinema needs " + sampleRate + " Hz");
+            srcChannels = capture.Layout.Count;
             this.outputs = outputs ?? throw new ArgumentNullException(nameof(outputs));
             if (outputs.Count != profile.Hardware.Devices.Count || outputs.Count == 0)
                 throw new ArgumentException("one output per profile device is required");
             this.sampleRate = sampleRate;
             BridgeLatencyMs = bufferMs;
-            Engine = new HomeCinemaEngine(WithBridgeLatency(profile, bufferMs), sampleRate, ChannelLayout.Stereo, maxBlock);
+            Engine = new HomeCinemaEngine(WithBridgeLatency(profile, bufferMs), sampleRate, capture.Layout, maxBlock);
             int target = Math.Max(64, (int)(bufferMs * sampleRate / 1000));
-            sourceBridge = new DeviceClockBridge(2, sampleRate, target);
+            sourceBridge = new DeviceClockBridge(srcChannels, sampleRate, target);
             int n = outputs.Count;
             bridges = new DeviceClockBridge[n];
             devChannels = new int[n];
@@ -94,7 +106,7 @@ namespace WireSnd.Core.HomeCinema
                 dev[d] = new float[MaxCallbackFrames * devChannels[d]];
                 if (d > 0) bridges[d] = new DeviceClockBridge(devChannels[d], sampleRate, target);
             }
-            src = new float[MaxCallbackFrames * 2];
+            src = new float[MaxCallbackFrames * srcChannels];
         }
 
         /// <summary>Starts devices (master last, so the bridges have readers) and then the capture.</summary>
@@ -116,9 +128,9 @@ namespace WireSnd.Core.HomeCinema
 
         void OnFailed(Exception e) => Failed?.Invoke(e);
 
-        void OnCapture(float[] stereo48k, int frames, long hostTimeNs, CaptureFlags flags)
+        void OnCapture(float[] interleaved, int frames, int channels, long hostTimeNs, CaptureFlags flags)
         {
-            if (frames > 0) sourceBridge.Write(stereo48k, frames);
+            if (frames > 0 && channels == srcChannels) sourceBridge.Write(interleaved, frames);
         }
 
         void RenderMaster(float[] buf, int frames, int channels)

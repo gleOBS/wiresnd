@@ -188,6 +188,7 @@ hc.probe=Formatos de dispositivos
 hc.running=En marcha. Retardo añadido: unos {0} ms.
 hc.sameOutput=Cada salida necesita su propio dispositivo.
 hc.save=Guardar perfil…
+hc.source=Fuente: {0}
 hc.start=Iniciar
 hc.stop=Detener
 hc.stopped=Detenido.

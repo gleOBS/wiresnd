@@ -12,6 +12,8 @@ namespace WireSnd.Platform.Windows
         static readonly Guid SubtypeFloat = new Guid("00000003-0000-0010-8000-00aa00389b71");
 
         public int Channels, SampleRate, BlockAlign, Bits;
+        /// <summary>dwChannelMask of WAVEFORMATEXTENSIBLE, 0 when the format is not extensible.</summary>
+        public uint ChannelMask;
         public bool IsFloat, IsPcm;
 
         public static WaveFormatInfo Read(IntPtr p)
@@ -29,6 +31,7 @@ namespace WireSnd.Platform.Windows
                 var g = new byte[16];
                 Marshal.Copy(p + 24, g, 0, 16);
                 var sub = new Guid(g);
+                f.ChannelMask = unchecked((uint)Marshal.ReadInt32(p, 20));
                 f.IsFloat = sub == SubtypeFloat;
                 f.IsPcm = sub == SubtypePcm;
             }

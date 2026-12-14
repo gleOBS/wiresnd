@@ -188,6 +188,7 @@ hc.probe=Geräteformate
 hc.running=Läuft. Zusätzliche Verzögerung: etwa {0} ms.
 hc.sameOutput=Jede Ausgabe braucht ein eigenes Gerät.
 hc.save=Profil speichern…
+hc.source=Quelle: {0}
 hc.start=Starten
 hc.stop=Stoppen
 hc.stopped=Gestoppt.
