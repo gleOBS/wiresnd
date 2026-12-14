@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WireSnd.Core.Audio;
+using WireSnd.Core.HomeCinema;
+using Xunit;
+
+namespace WireSnd.Tests.HomeCinema
+{
+    public class RuntimeTests
+    {
+        sealed class MockCapture : IAudioCapture
+        {
+            public string DeviceId => "mock-capture";
+            public event CaptureCallback Data;
+            public event Action<Exception> Failed;
+            public bool Started, Disposed;
+            public void Start() => Started = true;
+            public void Push(float[] stereo, int frames) => Data?.Invoke(stereo, frames, 0, CaptureFlags.None);
+            public void Fail(Exception e) => Failed?.Invoke(e);
+            public void Dispose() => Disposed = true;
+        }
+
+        sealed class MockOutput : IMultichannelOutput
+        {
+            public MockOutput(string id, int channels, int rate = 48000) { DeviceId = id; Channels = channels; SampleRate = rate; }
+            public string DeviceId { get; }
+            public int Channels { get; }
+            public int SampleRate { get; }
+            public uint ChannelMask => 0;
+            public double ReportedLatencyMs => 10;
+            public event Action<Exception> Failed;
+            public IMultichannelRenderSource Source;
+            public readonly List<float> Played = new List<float>();
+            public bool Disposed;
+            public void Start(IMultichannelRenderSource source) => Source = source;
+            public void Pull(int frames)
+            {
+                var b = new float[frames * Channels];
+                Source.Render(b, frames, Channels, 0);
+                Played.AddRange(b);
+            }
+            public void Dispose() => Disposed = true;
+            public float[] Channel(int c) => Played.Where((v, i) => i % Channels == c).ToArray();
+            public void Fail() => Failed?.Invoke(new Exception("x"));
+        }
+
+        [Fact]
+        public void CapturedStereoReachesBothDevicesThroughTheBridges()
+        {
+            var profile = DefaultProfiles.OwnerSetup();   // rl (4 ch) master, tv (2 ch)
+            var cap = new MockCapture();
+            var rl = new MockOutput("rl", 4);
+            var tv = new MockOutput("tv", 2);
+            var errors = new List<Exception>();
+            using (var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl, tv }))
+            {
+                rt.Failed += errors.Add;
+                rt.Start();
+                Assert.True(cap.Started);
+                var x = Hc.Sine(1000, 48000, 480);   // centred speech-like tone, 10 ms blocks
+                var st = new float[960];
+                // real time is not simulated here, so feed the bridges ahead and pull the same amount
+                for (int b = 0; b < 300; b++)
+                {
+                    for (int i = 0; i < 480; i++) { float v = (float)(0.5 * Math.Sin(2 * Math.PI * 1000 * (b * 480 + i) / 48000.0)); st[2 * i] = v; st[2 * i + 1] = v; }
+                    cap.Push(st, 480);
+                    rl.Pull(480);
+                    tv.Pull(480);
+                }
+                Assert.Empty(errors);
+                var tv0 = tv.Channel(0);
+                var rl0 = rl.Channel(0);
+                Assert.True(Hc.AllFinite(tv0) && Hc.AllFinite(rl0));
+                Assert.True(Hc.TailRms(tv0) > 0.05, "TV got no centre: " + Hc.TailRms(tv0));
+                Assert.True(Hc.TailRms(rl0) > 0.01, "Realtek front got nothing");
+            }
+            Assert.True(cap.Disposed && rl.Disposed && tv.Disposed);
+        }
+
+        [Fact]
+        public void WrongDeviceRateIsReportedAndMismatchedChannelsAreHandled()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var rl = new MockOutput("rl", 6);              // device has more channels than the profile
+            var tv = new MockOutput("tv", 2, 44100);
+            var errors = new List<Exception>();
+            using (var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl, tv }))
+            {
+                rt.Failed += errors.Add;
+                rt.Start();
+                Assert.Contains(errors, e => e.Message.Contains("44100"));
+                rl.Pull(256);
+                Assert.True(rl.Channel(4).All(v => v == 0) && rl.Channel(5).All(v => v == 0));
+                tv.Fail();
+                Assert.Equal(2, errors.Count);
+            }
+            Assert.Throws<ArgumentException>(() => new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl }));
+        }
+    }
+}

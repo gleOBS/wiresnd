@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using WireSnd.Core.Audio;
+
+namespace WireSnd.Core.HomeCinema
+{
+    /// <summary>
+    /// Runs Home Cinema locally: capture → source bridge → engine (driven by the master device) → master device directly,
+    /// every other device through its own <see cref="DeviceClockBridge"/> (per-device ASRC). Device 0 of the profile is
+    /// the master clock. No network path and no Multiroom delay are involved (§6, §9).
+    /// Platform objects are passed in, so this class runs with mock devices in tests.
+    /// </summary>
+    public sealed class HomeCinemaRuntime : IDisposable
+    {
+        public const int MaxCallbackFrames = 8192;
+
+        public HomeCinemaEngine Engine { get; }
+        public event Action<Exception> Failed;
+        /// <summary>Underruns of the source bridge (capture → master) and of each secondary device bridge.</summary>
+        public long SourceUnderruns => sourceBridge.Underruns;
+        public long DeviceUnderruns(int device) => device == 0 ? 0 : bridges[device].Underruns;
+        public double DeviceRatio(int device) => device == 0 ? 1 : bridges[device].Ratio;
+        public double SourceRatio => sourceBridge.Ratio;
+
+        readonly IAudioCapture capture;
+        readonly IReadOnlyList<IMultichannelOutput> outputs;
+        readonly DeviceClockBridge sourceBridge;
+        readonly DeviceClockBridge[] bridges;
+        readonly float[] src;
+        readonly float[][] dev;
+        readonly int[] devChannels;
+        readonly double sampleRate;
+        int started, disposed;
+
+        /// <param name="outputs">one per device of the profile, same order; outputs[0] is the master clock</param>
+        /// <param name="bufferMs">target fill of each bridge: covers one callback of each side plus jitter</param>
+        public HomeCinemaRuntime(HomeCinemaProfile profile, IAudioCapture capture, IReadOnlyList<IMultichannelOutput> outputs,
+            double sampleRate = 48000, double bufferMs = 30, int maxBlock = 1024)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            this.capture = capture ?? throw new ArgumentNullException(nameof(capture));
+            this.outputs = outputs ?? throw new ArgumentNullException(nameof(outputs));
+            if (outputs.Count != profile.Hardware.Devices.Count || outputs.Count == 0)
+                throw new ArgumentException("one output per profile device is required");
+            this.sampleRate = sampleRate;
+            Engine = new HomeCinemaEngine(profile, sampleRate, ChannelLayout.Stereo, maxBlock);
+            int target = Math.Max(64, (int)(bufferMs * sampleRate / 1000));
+            sourceBridge = new DeviceClockBridge(2, sampleRate, target);
+            int n = outputs.Count;
+            bridges = new DeviceClockBridge[n];
+            devChannels = new int[n];
+            dev = new float[n][];
+            for (int d = 0; d < n; d++)
+            {
+                devChannels[d] = profile.Hardware.Devices[d].Channels;
+                dev[d] = new float[MaxCallbackFrames * devChannels[d]];
+                if (d > 0) bridges[d] = new DeviceClockBridge(devChannels[d], sampleRate, target);
+            }
+            src = new float[MaxCallbackFrames * 2];
+        }
+
+        /// <summary>Starts devices (master last, so the bridges have readers) and then the capture.</summary>
+        public void Start()
+        {
+            if (Interlocked.Exchange(ref started, 1) != 0) throw new InvalidOperationException("already started");
+            capture.Failed += OnFailed;
+            capture.Data += OnCapture;
+            for (int d = outputs.Count - 1; d >= 0; d--)
+            {
+                outputs[d].Failed += OnFailed;
+                outputs[d].Start(d == 0 ? (IMultichannelRenderSource)new MasterSource(this) : new BridgeSource(this, d));
+                if (outputs[d].SampleRate != 0 && outputs[d].SampleRate != (int)sampleRate)
+                    OnFailed(new NotSupportedException(outputs[d].DeviceId + " runs at " + outputs[d].SampleRate
+                        + " Hz; Home Cinema needs every device at " + sampleRate + " Hz (set it in the Windows sound settings)"));
+            }
+            capture.Start();
+        }
+
+        void OnFailed(Exception e) => Failed?.Invoke(e);
+
+        void OnCapture(float[] stereo48k, int frames, long hostTimeNs, CaptureFlags flags)
+        {
+            if (frames > 0) sourceBridge.Write(stereo48k, frames);
+        }
+
+        void RenderMaster(float[] buf, int frames, int channels)
+        {
+            for (int done = 0; done < frames;)
+            {
+                int n = Math.Min(MaxCallbackFrames, frames - done);
+                sourceBridge.Read(src, n);
+                Engine.Process(src, n, dev);
+                CopyChannels(dev[0], devChannels[0], buf, done, channels, n);
+                for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
+                done += n;
+            }
+        }
+
+        void RenderSecondary(int d, float[] buf, int frames, int channels)
+        {
+            for (int done = 0; done < frames;)
+            {
+                int n = Math.Min(MaxCallbackFrames, frames - done);
+                bridges[d].Read(dev[d], n);
+                CopyChannels(dev[d], devChannels[d], buf, done, channels, n);
+                done += n;
+            }
+        }
+
+        /// <summary>Profile channels → device channels: extra device channels are silent, missing ones are dropped.</summary>
+        static void CopyChannels(float[] from, int fromCh, float[] to, int toFrame, int toCh, int frames)
+        {
+            int common = Math.Min(fromCh, toCh);
+            for (int f = 0; f < frames; f++)
+            {
+                int a = f * fromCh, b = (toFrame + f) * toCh;
+                for (int c = 0; c < common; c++) to[b + c] = from[a + c];
+                for (int c = common; c < toCh; c++) to[b + c] = 0;
+            }
+        }
+
+        sealed class MasterSource : IMultichannelRenderSource
+        {
+            readonly HomeCinemaRuntime r;
+            public MasterSource(HomeCinemaRuntime r) { this.r = r; }
+            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderMaster(interleaved, frames, channels);
+        }
+
+        sealed class BridgeSource : IMultichannelRenderSource
+        {
+            readonly HomeCinemaRuntime r;
+            readonly int d;
+            public BridgeSource(HomeCinemaRuntime r, int d) { this.r = r; this.d = d; }
+            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderSecondary(d, interleaved, frames, channels);
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            capture.Data -= OnCapture;
+            try { capture.Dispose(); } catch (Exception e) { OnFailed(e); }
+            foreach (var o in outputs) { try { o.Dispose(); } catch (Exception e) { OnFailed(e); } }
+        }
+    }
+}
