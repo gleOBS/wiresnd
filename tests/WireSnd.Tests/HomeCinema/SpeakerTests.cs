@@ -91,6 +91,23 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void ImportRejectsInvalidChannelPositionsBeforeMeasurement()
+        {
+            var profile = Speakers.Build(Hardware(Device("pair", "FL", "FR")));
+            var d = profile.Hardware.Devices[0];
+            foreach (var roles in new[] { new[] { "-", "-", "FR" }, new[] { "FL" }, new[] { "FL", "bad" },
+                new[] { "-", "-" }, new[] { "FL", null, "FR" } })
+            {
+                d.Assignments = roles.ToList();
+                var result = ProfileJson.Read(ProfileJson.Write(profile));
+                Assert.Null(result.Profile);
+                Assert.NotEmpty(result.Errors);
+                Assert.Throws<ArgumentException>(() => new LatencyCalibration(profile.Hardware, 48000, 30));
+                Assert.Throws<ArgumentException>(() => new HomeCinemaEngine(profile, 48000, ChannelLayout.Stereo));
+            }
+        }
+
+        [Fact]
         public void RejectsFeedbackDuplicateAndEmptyAssignments()
         {
             Assert.Equal(SetupError.Feedback, Speakers.Validate(Hardware(Device("SOURCE", "FL"))));

@@ -128,6 +128,7 @@ namespace WireSnd.Core.HomeCinema
                     if (string.IsNullOrEmpty(dev.Key) || dev.Key.IndexOf(':') >= 0) errors.Add("device " + d + ": key must be non-empty and contain no ':'");
                     else if (!keys.Add(dev.Key)) errors.Add("device key " + dev.Key + " is used twice");
                     if (dev.Channels < 1 || dev.Channels > 32) errors.Add("device " + dev.Key + ": channel count must be within 1…32");
+                    if (!Speakers.ValidAssignments(dev)) errors.Add("device " + dev.Key + ": invalid speaker assignments");
                     if (double.IsNaN(dev.LatencyMs) || dev.LatencyMs < 0 || dev.LatencyMs > 2000) errors.Add("device " + dev.Key + ": latency must be within 0…2000 ms");
                 }
             }

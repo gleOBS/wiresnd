@@ -58,6 +58,8 @@ namespace WireSnd.Core.HomeCinema
             for (int d = 0; d < devChannels.Length; d++)
             {
                 var device = hardware.Devices[d];
+                if (device.Channels < 1 || !Speakers.ValidAssignments(device))
+                    throw new ArgumentException("invalid channel layout for calibration", nameof(hardware));
                 devChannels[d] = device.Channels;
                 int fullRange = device.Assignments.FindIndex(x => x != "-" && x != "LFE");
                 sweepChannels[d] = fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE"));

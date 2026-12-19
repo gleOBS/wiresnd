@@ -97,6 +97,15 @@ namespace WireSnd.Core.HomeCinema
             return names;
         }
 
+        // Empty assignments belong to v1 profiles where the route graph defines each channel.
+        internal static bool ValidAssignments(OutputDevice device, bool allowLegacy = true)
+        {
+            var roles = device.Assignments;
+            if (roles == null) return false;
+            if (roles.Count == 0) return allowLegacy;
+            return roles.Count == device.Channels && roles.All(Roles.Contains) && roles.Any(role => role != "-");
+        }
+
         public static SetupError Validate(HardwareProfile hardware)
         {
             if (string.IsNullOrEmpty(hardware.CaptureEndpointId) || hardware.Devices.Count == 0) return SetupError.Missing;
@@ -108,9 +117,7 @@ namespace WireSnd.Core.HomeCinema
                 if (string.Equals(d.EndpointId, hardware.CaptureEndpointId, StringComparison.OrdinalIgnoreCase)) return SetupError.Feedback;
                 if (!endpoints.Add(d.EndpointId) || !keys.Add(d.Key)) return SetupError.Duplicate;
                 if (string.IsNullOrEmpty(d.Key) || d.Key.Contains(":") ||
-                    d.Channels < 1 ||
-                    d.Assignments.Count != d.Channels || !d.Assignments.All(Roles.Contains) ||
-                    d.Assignments.All(x => x == "-")) return SetupError.Channels;
+                    d.Channels < 1 || !ValidAssignments(d, allowLegacy: false)) return SetupError.Channels;
                 if (d.Channels > 32) return SetupError.TooLarge;
             }
             return SetupError.None;

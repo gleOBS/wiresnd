@@ -372,6 +372,14 @@ namespace WireSnd.Core.HomeCinema
                 var target = def ?? Activator.CreateInstance(t);
                 foreach (var f in Fields(t))
                     f.SetValue(target, ReadValue(v[JsonName(f)], f.FieldType, f.GetValue(target), path + "." + JsonName(f), warnings));
+                if (target is OutputDevice device)
+                {
+                    // The generic list reader skips invalid entries. A skipped slot would move all subsequent speakers.
+                    var raw = v["assignments"];
+                    if (!Speakers.ValidAssignments(device) || raw != null &&
+                        (raw.Type != JsonType.Array || raw.Count != device.Assignments.Count))
+                        throw new FormatException(path + ": invalid speaker assignments");
+                }
                 return target;
             }
             throw new NotSupportedException("profile field type " + t.Name + " is not supported");
