@@ -247,12 +247,15 @@ namespace WireSnd.Core.Profiling
 
         public ProbeReceiver(IPEndPoint server, ProbeParams prm, IMonotonicClock clock = null)
         {
-            this.server = server;
             if (prm == null) throw new ArgumentNullException(nameof(prm));
             // One validated snapshot determines both the storage size and the request on the wire.
             prm = new ProbeParams { DurationMs = prm.DurationMs, Rate = prm.Rate, PacketSize = prm.PacketSize };
             if (!ProbeParams.Valid(prm.DurationMs, prm.Rate, prm.PacketSize))
                 throw new ArgumentOutOfRangeException(nameof(prm));
+            if (server == null) throw new ArgumentNullException(nameof(server));
+            if (server.AddressFamily != AddressFamily.InterNetwork || server.Port == 0)
+                throw new ArgumentException("An IPv4 endpoint with a nonzero port is required.", nameof(server));
+            this.server = new IPEndPoint(server.Address, server.Port);
             this.prm = prm;
             this.clock = clock ?? StopwatchClock.Instance;
             int cap = (int)((long)prm.Rate * prm.DurationMs / 1000 * 12 / 10) + 1000;

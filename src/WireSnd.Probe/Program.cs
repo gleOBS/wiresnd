@@ -92,20 +92,35 @@ namespace WireSnd.Probe
         {
             public ClockSyncServer Clock;
             public ProbeServer Probe;
-            public void Dispose() { Probe?.Dispose(); Clock?.Dispose(); }
+            public bool TimerActive;
+            public void Dispose()
+            {
+                try { Probe?.Dispose(); }
+                finally
+                {
+                    try { Clock?.Dispose(); }
+                    finally
+                    {
+                        if (TimerActive) timeEndPeriod(1);
+                        TimerActive = false;
+                    }
+                }
+            }
         }
 
         static ServerPair StartServer(Dictionary<string, string> opt)
         {
             opt.TryGetValue("key", out string key);
             bool unlimited = opt.ContainsKey("unlimited");
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                timeBeginPeriod(1);   // only the probe's packet pacing needs it; the audio path is event-driven
-
             var p = new ServerPair();
-            p.Clock = new ClockSyncServer(Ports.Clock, null, key);
-            try { p.Probe = new ProbeServer(Ports.Media, null, unlimited, key); }
-            catch { p.Clock.Dispose(); throw; }
+            try
+            {
+                p.Clock = new ClockSyncServer(Ports.Clock, null, key);
+                p.Probe = new ProbeServer(Ports.Media, null, unlimited, key);
+                // Only the probe's packet pacing needs it; the audio path is event-driven.
+                p.TimerActive = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && timeBeginPeriod(1) == 0;
+            }
+            catch { p.Dispose(); throw; }
             p.Probe.Log += m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ") + m);
             return p;
         }
@@ -231,5 +246,7 @@ namespace WireSnd.Probe
 
         [DllImport("winmm.dll")]
         static extern uint timeBeginPeriod(uint ms);
+        [DllImport("winmm.dll")]
+        static extern uint timeEndPeriod(uint ms);
     }
 }

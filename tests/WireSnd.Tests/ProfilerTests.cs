@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using WireSnd.Core;
 using WireSnd.Core.Clock;
 using WireSnd.Core.Profiling;
@@ -31,6 +32,15 @@ namespace WireSnd.Tests
             Assert.Equal(3_600_000, prm.DurationMs);
             prm.DurationMs = -1000;
             Assert.Throws<ArgumentOutOfRangeException>(() => new ProbeReceiver(null, prm));
+        }
+
+        [Fact]
+        public void ProbeReceiverRejectsMissingOrUnsupportedDestinationsBeforeStartingWorkers()
+        {
+            var prm = new ProbeParams();
+            Assert.Throws<ArgumentNullException>(() => new ProbeReceiver(null, prm));
+            Assert.Throws<ArgumentException>(() => new ProbeReceiver(new IPEndPoint(IPAddress.IPv6Loopback, 1), prm));
+            Assert.Throws<ArgumentException>(() => new ProbeReceiver(new IPEndPoint(IPAddress.Loopback, 0), prm));
         }
 
         sealed class Truth
