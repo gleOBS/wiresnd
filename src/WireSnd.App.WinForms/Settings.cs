@@ -240,11 +240,9 @@ namespace WireSnd.App.WinForms
                 lines.Add("InputAirPlay=" + (InputAirPlay ? "1" : "0"));
                 lines.Add("InputDlna=" + (InputDlna ? "1" : "0"));
                 lines.Add("InputBluetooth=" + (InputBluetooth ? "1" : "0"));
-                lines.Add("InputOnlyAllowed=" + (InputOnlyAllowed ? "1" : "0"));
                 lines.Add("InputName=" + InputName.Replace('\r', ' ').Replace('\n', ' '));
                 lines.Add("InputOutputId=" + InputOutputId);
-                for (int i = 0; i < InputRules.Count; i++)
-                    lines.Add("InputRule" + i.ToString(CultureInfo.InvariantCulture) + "=" + InputRules[i]);
+                InputGate.AppendAccessSettings(lines, InputOnlyAllowed, InputRules);
                 // whole file or nothing: a half-written file would lose the block rules
                 string tmp = FilePath + ".tmp";
                 try

@@ -35,6 +35,32 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void Truncating_new_settings_at_any_line_keeps_access_restricted()
+        {
+            var lines = new List<string>();
+            InputGate.AppendAccessSettings(lines, false, new[] { "A|known", "B|phone" });
+            for (int i = 0; i < lines.Count; i++)
+                Assert.True(InputGate.ReadAccessSettings(lines.Take(i)).OnlyAllowed);
+            var full = InputGate.ReadAccessSettings(lines);
+            Assert.False(full.OnlyAllowed);
+            Assert.Equal(new[] { "A|known", "B|phone" }, full.Rules);
+            Assert.True(InputGate.ReadAccessSettings(lines.Where(s => !s.StartsWith("InputRule1="))).OnlyAllowed);
+        }
+
+        [Fact]
+        public void A_missing_final_block_cannot_turn_a_saved_list_into_open_access()
+        {
+            var lines = new[] { "InputRuleCount=2", "InputOnlyAllowed=0", "InputRule0=A|known", "InputRule1=B|phone" };
+            Assert.False(InputGate.ReadAccessSettings(lines).OnlyAllowed);
+            var partial = InputGate.ReadAccessSettings(lines.Take(3));
+            Assert.True(partial.OnlyAllowed);
+            Assert.Equal("A|known", Assert.Single(partial.Rules));
+            Assert.True(InputGate.ReadAccessSettings(lines.Append("InputRuleCount=2")).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(new[] { "InputRuleCount=bad", "InputOnlyAllowed=0" }).OnlyAllowed);
+            Assert.False(InputGate.ReadAccessSettings(new[] { "InputRuleCount=0", "InputOnlyAllowed=0" }).OnlyAllowed);
+        }
+
+        [Fact]
         public void Missing_or_duplicate_rule_numbers_do_not_erase_a_block()
         {
             foreach (var index in new[] { "0", "2" })

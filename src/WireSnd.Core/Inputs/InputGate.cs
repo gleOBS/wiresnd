@@ -246,6 +246,16 @@ namespace WireSnd.Core.Inputs
             return lines;
         }
 
+        /// <summary>Keep the mode last so a truncated file cannot opt into open access.</summary>
+        public static void AppendAccessSettings(List<string> lines, bool onlyAllowed, IReadOnlyList<string> rules)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            lines.Add("InputRuleCount=" + rules.Count.ToString(culture));
+            for (int i = 0; i < rules.Count; i++)
+                lines.Add("InputRule" + i.ToString(culture) + "=" + rules[i]);
+            lines.Add("InputOnlyAllowed=" + (onlyAllowed ? "1" : "0"));
+        }
+
         /// <summary>Read access settings before the INI dictionary can discard duplicate rule numbers.</summary>
         public static (bool OnlyAllowed, List<string> Rules) ReadAccessSettings(IEnumerable<string> lines)
         {
@@ -254,6 +264,7 @@ namespace WireSnd.Core.Inputs
             var rules = new List<string>();
             var indices = new HashSet<int>();
             int highest = -1;
+            int? expected = null; // legacy settings have no count
             foreach (var line in lines)
             {
                 int eq = line.IndexOf('=');
@@ -264,6 +275,12 @@ namespace WireSnd.Core.Inputs
                     if (seenMode) invalid = true;
                     seenMode = true;
                     open = value == "0";
+                }
+                else if (key.Equals("InputRuleCount", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (expected.HasValue || !int.TryParse(value, System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int count)) invalid = true;
+                    else expected = count;
                 }
                 else if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
@@ -276,6 +293,7 @@ namespace WireSnd.Core.Inputs
                 }
             }
             // Missing positions may have held blocks. Keep all surviving rules, including duplicates.
+            if (expected.HasValue && expected.Value != rules.Count) invalid = true;
             return (!open || invalid || highest != indices.Count - 1, rules);
         }
 
