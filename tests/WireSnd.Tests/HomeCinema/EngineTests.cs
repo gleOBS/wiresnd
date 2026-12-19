@@ -450,6 +450,42 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(worst < -40, "residual " + worst + " dB");
         }
 
+        sealed class InterleavedClock : IMonotonicClock
+        {
+            public Action OnRead;
+            public long NowNs
+            {
+                get
+                {
+                    var action = OnRead;
+                    OnRead = null;
+                    action?.Invoke();
+                    return 0;
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ClockBridgeDoesNotPlayOverwrittenFramesDuringAnOverlap(bool readerFirst)
+        {
+            var clock = new InterleavedClock();
+            var bridge = new DeviceClockBridge(1, Fs, 960, 2048, clock);
+            var block = Enumerable.Repeat(0.125f, 480).ToArray();
+            for (int i = 0; i < 4; i++) bridge.Write(block, block.Length);
+            var burst = Enumerable.Repeat(0.5f, 3072).ToArray();
+            var output = new float[480];
+            void WriteBurst() => bridge.Write(burst, burst.Length);
+            void Render() => bridge.Read(output, output.Length);
+            // Force a wrap after the reader snapshots the end, or before the writer publishes it.
+            if (readerFirst) { clock.OnRead = WriteBurst; Render(); }
+            else { clock.OnRead = Render; WriteBurst(); }
+            Assert.True(output.All(sample => sample == 0f));
+            Render();
+            Assert.All(output, sample => Assert.Equal(0.5f, sample, 4));
+        }
+
         [Fact]
         public void ClockBridgeResumesFromTheRetainedTailAfterAnOversizedWrite()
         {

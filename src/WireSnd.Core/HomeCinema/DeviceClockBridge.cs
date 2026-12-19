@@ -45,7 +45,7 @@ namespace WireSnd.Core.HomeCinema
         readonly double kp, ki;
 
         // writer-owned
-        long wFrames;
+        long wFrames, reservedEnd;
         long overruns;
         // published by the writer (seqlock: odd = writing)
         int seq;
@@ -100,6 +100,9 @@ namespace WireSnd.Core.HomeCinema
             int ch = Channels;
             long w = wFrames;
             if (w + frames - Interlocked.Read(ref readFloor) > CapacityFrames) Interlocked.Increment(ref overruns);
+            // Publish the range at risk before touching the first sample. The timestamp and
+            // the readable end still describe the last fully committed packet until the copy ends.
+            Interlocked.Exchange(ref reservedEnd, w + frames);
             int skip = frames > CapacityFrames ? frames - CapacityFrames : 0;
             for (int i = skip; i < frames; i++)
                 Array.Copy(interleaved, i * ch, ring, ((w + i) & mask) * ch, ch);
@@ -170,6 +173,7 @@ namespace WireSnd.Core.HomeCinema
             double r = 1 + u;
             Volatile.Write(ref ratio, r);
 
+            long firstNeeded = rBase - (Half - 1);
             int o = 0;
             for (; o < frames; o++)
             {
@@ -196,6 +200,15 @@ namespace WireSnd.Core.HomeCinema
                 }
                 rFrac += r;
                 if (rFrac >= 1) { long step = (long)rFrac; rBase += step; rFrac -= step; }
+            }
+            // A wrap can race even a consistent timestamp snapshot. Do not play a mixture
+            // of generations or wait for the writer on the audio thread.
+            if (Interlocked.Read(ref reservedEnd) - firstNeeded > CapacityFrames)
+            {
+                Array.Clear(interleaved, 0, frames * ch);
+                priming = true;
+                rBase = firstNeeded + (Half - 1);
+                rFrac = 0;
             }
             Interlocked.Exchange(ref readFloor, rBase - (Half - 1));
         }
