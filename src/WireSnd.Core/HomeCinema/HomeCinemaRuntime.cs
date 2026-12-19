@@ -27,33 +27,6 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Delay of the clock bridge in front of every device but the master; the engine aligns for it.</summary>
         public double BridgeLatencyMs { get; }
 
-        /// <summary>
-        /// Every device but the master plays through a bridge that holds about <paramref name="bridgeMs"/>; the engine is
-        /// given a copy of the profile with that delay added to those devices, so the master is delayed to match.
-        /// The user's profile is not changed.
-        /// </summary>
-        static HomeCinemaProfile WithBridgeLatency(HomeCinemaProfile p, double bridgeMs)
-        {
-            var devices = new List<OutputDevice>();
-            for (int d = 0; d < p.Hardware.Devices.Count; d++)
-            {
-                var x = p.Hardware.Devices[d];
-                devices.Add(new OutputDevice
-                {
-                    Key = x.Key, Name = x.Name, EndpointId = x.EndpointId, Channels = x.Channels,
-                    Assignments = new List<string>(x.Assignments),
-                    ChannelNames = new List<string>(x.ChannelNames ?? new List<string>()),
-                    LatencyMs = x.LatencyMs + (d == 0 ? 0 : bridgeMs), Verified = x.Verified,
-                });
-            }
-            return new HomeCinemaProfile
-            {
-                Name = p.Name,
-                Hardware = new HardwareProfile { Name = p.Hardware.Name, Devices = devices, CaptureEndpointId = p.Hardware.CaptureEndpointId },
-                Sound = p.Sound, Routing = p.Routing, Bass = p.Bass, LimiterThresholdDbfs = p.LimiterThresholdDbfs,
-            };
-        }
-
         IRenderOverride test;
         /// <summary>
         /// While set and not done, the devices play this channel test or measurement instead of the source (the source keeps being
@@ -121,9 +94,10 @@ namespace WireSnd.Core.HomeCinema
             if (outputs.Count != profile.Hardware.Devices.Count || outputs.Count == 0)
                 throw new ArgumentException("one output per profile device is required");
             this.sampleRate = sampleRate;
-            BridgeLatencyMs = bufferMs;
-            Engine = new HomeCinemaEngine(WithBridgeLatency(profile, bufferMs), sampleRate, capture.Layout, maxBlock);
+            if (!(bufferMs >= 0 && bufferMs <= 2000)) throw new ArgumentOutOfRangeException(nameof(bufferMs));
             int target = Math.Max(64, (int)(bufferMs * sampleRate / 1000));
+            BridgeLatencyMs = target * 1000.0 / sampleRate;
+            Engine = new HomeCinemaEngine(profile, sampleRate, capture.Layout, maxBlock, BridgeLatencyMs);
             sourceBridge = new DeviceClockBridge(srcChannels, sampleRate, target);
             int n = outputs.Count;
             bridges = new DeviceClockBridge[n];

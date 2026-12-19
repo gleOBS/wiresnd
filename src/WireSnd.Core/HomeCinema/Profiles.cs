@@ -27,7 +27,7 @@ namespace WireSnd.Core.HomeCinema
         public OutputDevice Clone()
         {
             var copy = (OutputDevice)MemberwiseClone();
-            copy.ChannelNames = ChannelNames.ToList();
+            copy.ChannelNames = ChannelNames?.ToList() ?? new List<string>();
             copy.Assignments = Assignments.ToList();
             return copy;
         }

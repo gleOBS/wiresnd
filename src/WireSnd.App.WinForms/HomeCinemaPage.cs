@@ -276,8 +276,8 @@ namespace WireSnd.App.WinForms
                     Fill(cmb, devices, d.EndpointId);
                 };
                 // the device's own delay (TV processing, Bluetooth…): the engine delays the other devices to match it
-                var num = new NumericUpDown { Minimum = 0, Maximum = 1970, DecimalPlaces = 1, Width = ScaleWidth(80),
-                    Value = (decimal)Math.Max(0, Math.Min(1970, d.LatencyMs)) };
+                var num = new NumericUpDown { Minimum = 0, Maximum = 2000, DecimalPlaces = 1, Width = ScaleWidth(80),
+                    Value = (decimal)Math.Max(0, Math.Min(2000, d.LatencyMs)) };
                 var dev = d;
                 num.ValueChanged += (s, e) => ChangeLatency(dev, (double)num.Value);
                 var latLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
@@ -459,7 +459,7 @@ namespace WireSnd.App.WinForms
                     {
                         profile.Hardware.Devices[r.Device].LatencyMs = r.LatencyMs;
                         if (step == 4) draft.Devices[r.Device].LatencyMs = r.LatencyMs;
-                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(1970, r.LatencyMs));
+                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(2000, r.LatencyMs));
                     }
                 }
                 finally { settingLatency = false; }

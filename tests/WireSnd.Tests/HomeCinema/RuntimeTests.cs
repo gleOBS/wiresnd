@@ -244,6 +244,24 @@ namespace WireSnd.Tests.HomeCinema
             }
         }
     
+        [Theory]
+        [InlineData(0, 1970, 0)]
+        [InlineData(1, 0, 2030)]
+        public void ValidTwoSecondDeviceLatencySurvivesBridgeCompensation(int device, int secondaryDelay, int masterDelay)
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            foreach (var d in profile.Hardware.Devices) d.LatencyMs = 0;
+            profile.Hardware.Devices[device].LatencyMs = 2000;
+            var imported = ProfileJson.Read(ProfileJson.Write(profile)).Profile;
+            var outs = new IMultichannelOutput[] { new MockOutput("rl", 4), new MockOutput("tv", 2) };
+            using var runtime = new HomeCinemaRuntime(imported, new MockCapture(), outs, bufferMs: 30);
+            Assert.Equal(masterDelay, runtime.Engine.AlignmentDelayMs(0), 3);
+            Assert.Equal(secondaryDelay, runtime.Engine.AlignmentDelayMs(1), 3);
+            Assert.Equal(2000, imported.Hardware.Devices[device].LatencyMs);
+            imported.Hardware.Devices[device].LatencyMs = 2001;
+            Assert.Throws<ArgumentException>(() => new HomeCinemaRuntime(imported, new MockCapture(), outs, bufferMs: 30));
+        }
+
         [Fact]
         public void TheMasterIsDelayedByTheBridgeOfTheOtherDevicesAndTheProfileIsNotChanged()
         {

@@ -96,6 +96,9 @@ namespace WireSnd.Core.HomeCinema
 
         /// <exception cref="ArgumentException">with every error, when the graph or the settings are invalid</exception>
         public HomeCinemaEngine(HomeCinemaProfile profile, double sampleRate, ChannelLayout sourceLayout, int maxBlock = 1024)
+            : this(profile, sampleRate, sourceLayout, maxBlock, 0) { }
+
+        internal HomeCinemaEngine(HomeCinemaProfile profile, double sampleRate, ChannelLayout sourceLayout, int maxBlock, double bridgeMs)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var errors = new List<string>();
@@ -140,7 +143,7 @@ namespace WireSnd.Core.HomeCinema
                 bass = profile.Bass?.Clone();
                 stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
                 rearGainDb = sound.Upmix.SurroundLevelDb;
-                Devices = devices.ToArray();
+                Devices = devices.Select(device => device.Clone()).ToArray();
                 var roles = new HashSet<string>(devices.SelectMany(x => x.Assignments));
                 fillBackLeft = roles.Contains("SL") && roles.Contains("BL");
                 fillBackRight = roles.Contains("SR") && roles.Contains("BR");
@@ -242,13 +245,16 @@ namespace WireSnd.Core.HomeCinema
                     if (!devMapped[d][c]) notes.Add("device " + Devices[d].Key + " channel " + c + " has no output node and is silent");
 
             // ---- alignment: every device is delayed so that all of them sound at the moment of the slowest one
-            double maxLat = Devices.Max(x => x.LatencyMs);
+            // The bridge delays secondary outputs in addition to the validated physical latency.
+            double EffectiveLatency(int d) => Devices[d].LatencyMs + (d == 0 ? 0 : bridgeMs);
+            double maxLat = EffectiveLatency(0);
+            for (int d = 1; d < nd; d++) maxLat = Math.Max(maxLat, EffectiveLatency(d));
             alignMs = new double[nd];
             alignSamples = new int[nd];
             align = new DelayLine[nd][];
             for (int d = 0; d < nd; d++)
             {
-                alignMs[d] = maxLat - Devices[d].LatencyMs;
+                alignMs[d] = maxLat - EffectiveLatency(d);
                 alignSamples[d] = (int)Math.Round(alignMs[d] * sampleRate / 1000);
                 align[d] = new DelayLine[devChannels[d]];
                 if (alignSamples[d] > 0)
