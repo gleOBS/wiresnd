@@ -5,6 +5,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using WireSnd.Core.Localization;
+using WireSnd.Core.Inputs;
 using WireSnd.Core.Profiling;
 
 namespace WireSnd.App.WinForms
@@ -95,7 +96,11 @@ namespace WireSnd.App.WinForms
             {
                 if (!File.Exists(FilePath)) { s.EnsureRoomIds(); return s; }
                 var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                var lines = File.ReadAllLines(FilePath, Encoding.UTF8);
+                var access = InputGate.ReadAccessSettings(lines);
+                s.InputOnlyAllowed = access.OnlyAllowed;
+                s.InputRules = access.Rules;
+                foreach (var line in lines)
                 {
                     int eq = line.IndexOf('=');
                     if (eq > 0) d[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
@@ -105,10 +110,8 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("InputAirPlay", out v)) s.InputAirPlay = v == "1";
                 if (d.TryGetValue("InputDlna", out v)) s.InputDlna = v == "1";
                 if (d.TryGetValue("InputBluetooth", out v)) s.InputBluetooth = v == "1";
-                if (d.TryGetValue("InputOnlyAllowed", out v)) s.InputOnlyAllowed = v == "1";
                 if (d.TryGetValue("InputName", out v)) s.InputName = v;
                 if (d.TryGetValue("InputOutputId", out v)) s.InputOutputId = v;
-                for (int i = 0; d.TryGetValue("InputRule" + i.ToString(CultureInfo.InvariantCulture), out v); i++) s.InputRules.Add(v);
                 if (d.TryGetValue("Source", out v)) s.Source = v == "1";
                 if (d.TryGetValue("Sink", out v)) s.Sink = v == "1";
                 if (d.TryGetValue("CaptureId", out v)) s.CaptureId = v;

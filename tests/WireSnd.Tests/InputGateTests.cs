@@ -23,6 +23,33 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void Only_an_explicit_open_mode_with_intact_rules_allows_unknown_devices()
+        {
+            const string open = "InputOnlyAllowed=0";
+            Assert.False(InputGate.ReadAccessSettings(new[] { open }).OnlyAllowed);
+            Assert.False(InputGate.ReadAccessSettings(new[] { "inputrule1=B|blocked", open, "InputRule0=A|known" }).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(Array.Empty<string>()).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(new[] { "InputOnlyAllowed=bad" }).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(new[] { "InputOnlyAllowed=1", open }).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(new[] { open, "InputRule0=broken" }).OnlyAllowed);
+        }
+
+        [Fact]
+        public void Missing_or_duplicate_rule_numbers_do_not_erase_a_block()
+        {
+            foreach (var index in new[] { "0", "2" })
+            {
+                var saved = InputGate.ReadAccessSettings(new[] { "InputOnlyAllowed=0",
+                    "InputRule0=B|phone", "InputRule" + index + "=A|phone", "InputRule3=B|tablet" });
+                Assert.True(saved.OnlyAllowed);
+                var gate = Open();
+                gate.LoadRules(saved.Rules);
+                Assert.False(gate.IsAllowed(InputService.AirPlay, Dev("phone")));
+                Assert.False(gate.IsAllowed(InputService.AirPlay, Dev("tablet")));
+            }
+        }
+
+        [Fact]
         public void Default_refuses_everything()
         {
             var g = new InputGate();

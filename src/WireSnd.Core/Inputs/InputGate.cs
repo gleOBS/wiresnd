@@ -246,14 +246,53 @@ namespace WireSnd.Core.Inputs
             return lines;
         }
 
+        /// <summary>Read access settings before the INI dictionary can discard duplicate rule numbers.</summary>
+        public static (bool OnlyAllowed, List<string> Rules) ReadAccessSettings(IEnumerable<string> lines)
+        {
+            const string prefix = "InputRule";
+            bool open = false, seenMode = false, invalid = false;
+            var rules = new List<string>();
+            var indices = new HashSet<int>();
+            int highest = -1;
+            foreach (var line in lines)
+            {
+                int eq = line.IndexOf('=');
+                string key = (eq < 0 ? line : line.Substring(0, eq)).Trim();
+                string value = eq < 0 ? "" : line.Substring(eq + 1).Trim();
+                if (key.Equals("InputOnlyAllowed", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (seenMode) invalid = true;
+                    seenMode = true;
+                    open = value == "0";
+                }
+                else if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!int.TryParse(key.Substring(prefix.Length), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int index) || !indices.Add(index))
+                        invalid = true;
+                    highest = Math.Max(highest, index);
+                    if (SplitRule(value) == null) invalid = true;
+                    else rules.Add(value);
+                }
+            }
+            // Missing positions may have held blocks. Keep all surviving rules, including duplicates.
+            return (!open || invalid || highest != indices.Count - 1, rules);
+        }
+
+        static string[] SplitRule(string line)
+        {
+            var p = (line ?? "").Split(new[] { '|' }, 4);
+            return p.Length >= 2 && ValidId(p[1]) && (p[0] == "A" || p[0] == "B" || p[0] == "N") ? p : null;
+        }
+
         public void LoadRules(IEnumerable<string> lines)
         {
             lock (gate)
             {
                 foreach (var line in lines ?? new string[0])
                 {
-                    var p = (line ?? "").Split(new[] { '|' }, 4);
-                    if (p.Length < 2 || !ValidId(p[1]) || (p[0] != "A" && p[0] != "B" && p[0] != "N")) continue;
+                    var p = SplitRule(line);
+                    if (p == null) continue;
                     string name = p.Length > 2 ? p[2] : "";
                     string alias = p.Length > 3 ? DeviceNames.CleanAlias(p[3]) : "";
                     devices.TryGetValue(p[1], out var had);
