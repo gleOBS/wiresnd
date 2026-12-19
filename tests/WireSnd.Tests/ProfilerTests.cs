@@ -11,6 +11,28 @@ namespace WireSnd.Tests
 {
     public class ProfilerTests
     {
+        [Theory]
+        [InlineData(0, 50, 1200)]
+        [InlineData(4294968, 50, 1200)] // would wrap to 704 ms with a 32-bit multiplication
+        [InlineData(3601, 50, 1200)]
+        [InlineData(30, 0, 1200)]
+        [InlineData(30, 1001, 1200)]
+        [InlineData(30, 50, 63)]
+        [InlineData(30, 50, 1473)]
+        public void RejectInvalidProbeParametersBeforeConversion(int seconds, int rate, int size)
+        {
+            Assert.False(ProbeParams.TryFromSeconds(seconds, rate, size, out _));
+        }
+
+        [Fact]
+        public void ProbeReceiverRejectsBadDurationBeforeAllocatingOrOpeningASocket()
+        {
+            Assert.True(ProbeParams.TryFromSeconds(3600, 1000, 1472, out var prm));
+            Assert.Equal(3_600_000, prm.DurationMs);
+            prm.DurationMs = -1000;
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProbeReceiver(null, prm));
+        }
+
         sealed class Truth
         {
             public ProbeRecording Rec;

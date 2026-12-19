@@ -15,6 +15,18 @@ namespace WireSnd.Core.Profiling
         public int DurationMs = 30_000;
         public int Rate = 50;            // packets per second (20 ms frames)
         public int PacketSize = 1200;    // ~160 kbit/s Opus frame + two RED copies
+
+        internal static bool Valid(long durationMs, int rate, int size) =>
+            durationMs > 0 && durationMs <= 3_600_000 && rate >= 1 && rate <= 1000 && size >= 64 && size <= 1472;
+
+        public static bool TryFromSeconds(int seconds, int rate, int size, out ProbeParams parameters)
+        {
+            long duration = seconds * 1000L;
+            parameters = null;
+            if (!Valid(duration, rate, size)) return false;
+            parameters = new ProbeParams { DurationMs = (int)duration, Rate = rate, PacketSize = size };
+            return true;
+        }
     }
 
     /// <summary>Raw arrivals in arrival order.</summary>
@@ -111,7 +123,7 @@ namespace WireSnd.Core.Profiling
             if (h.Type == PacketType.ProbeStart)
             {
                 if (!ProbeStartPacket.TryRead(span, out var req)) return true;
-                if (req.Rate < 1 || req.Rate > 1000 || req.PacketSize < 64 || req.PacketSize > 1472 || req.DurationMs > 3_600_000) return true;
+                if (!ProbeParams.Valid(req.DurationMs, req.Rate, req.PacketSize)) return true;
                 if (limited && (req.Rate * req.PacketSize > 250_000 || req.DurationMs > 60_000)) return true;   // modest probes only
                 Session s;
                 lock (sessions)
@@ -236,6 +248,11 @@ namespace WireSnd.Core.Profiling
         public ProbeReceiver(IPEndPoint server, ProbeParams prm, IMonotonicClock clock = null)
         {
             this.server = server;
+            if (prm == null) throw new ArgumentNullException(nameof(prm));
+            // One validated snapshot determines both the storage size and the request on the wire.
+            prm = new ProbeParams { DurationMs = prm.DurationMs, Rate = prm.Rate, PacketSize = prm.PacketSize };
+            if (!ProbeParams.Valid(prm.DurationMs, prm.Rate, prm.PacketSize))
+                throw new ArgumentOutOfRangeException(nameof(prm));
             this.prm = prm;
             this.clock = clock ?? StopwatchClock.Instance;
             int cap = (int)((long)prm.Rate * prm.DurationMs / 1000 * 12 / 10) + 1000;
@@ -269,8 +286,9 @@ namespace WireSnd.Core.Profiling
             while (!disposed && !Finished)
             {
                 var au = Auth;
-                int n = count == 0 ? ProbeStartPacket.Size : PacketHeader.Size;
-                var pk = count == 0 ? start : keep;
+                bool starting = count == 0;
+                int n = starting ? ProbeStartPacket.Size : PacketHeader.Size;
+                var pk = starting ? start : keep;
                 if (au != null)
                 {
                     // a fresh stamp for every copy: the receiving source takes each packet once
