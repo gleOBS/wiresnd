@@ -108,6 +108,19 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void StereoUsesAssignmentsEvenWithCustomPhysicalLabels()
+        {
+            var d = Device("box", "FR", "FL", "FC", "LFE", "-");
+            var profile = Speakers.Build(Hardware(d));
+            d.ChannelNames = new[] { "A", "B", "C", "Sub", "Spare" }.ToList();
+            var g = RouteEditing.StereoEverywhere(profile.Routing, profile.Hardware.Devices);
+            Assert.Equal("FR", g.Links.Single(l => l.To == d.OutputId(0)).From);
+            Assert.Equal("FL", g.Links.Single(l => l.To == d.OutputId(1)).From);
+            Assert.Equal(new[] { "FL", "FR" }, g.Links.Where(l => l.To == d.OutputId(2)).Select(l => l.From));
+            Assert.DoesNotContain(g.Links, l => l.To == d.OutputId(3) && l.From != "BASS" || l.To == d.OutputId(4));
+        }
+
+        [Fact]
         public void RejectsFeedbackDuplicateAndEmptyAssignments()
         {
             Assert.Equal(SetupError.Feedback, Speakers.Validate(Hardware(Device("SOURCE", "FL"))));
