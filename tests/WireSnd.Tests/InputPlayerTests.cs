@@ -242,6 +242,23 @@ namespace WireSnd.Tests
         // ---- flush, volume ----
 
         [Fact]
+        public void Flush_discards_the_remainder_of_a_blocked_write_without_closing_the_session()
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(InputService.AirPlay, Dev());
+            var old = Const(Rate * 4, 0.5f);
+            bool accepted = false;
+            var writer = new Thread(() => accepted = session.Write(old, old.Length / 2, Rate)) { IsBackground = true };
+            writer.Start();
+            Assert.True(SpinWait.SpinUntil(() => (writer.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0, 3000));
+            session.Flush();
+            Assert.True(writer.Join(3000));
+            Assert.True(accepted);
+            Assert.True(session.Write(Const(Target, 0.25f), Target, Rate));
+            Assert.Equal(0.25f, Render(player, 480)[0], 3);
+        }
+
+        [Fact]
         public void Flush_drops_what_is_queued()
         {
             using (var p = new InputPlayer(OpenGate()))

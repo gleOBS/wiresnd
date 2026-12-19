@@ -162,7 +162,9 @@ namespace WireSnd.Core.Inputs
             float gain = 1, gainTarget = 1;
             SincResampler resampler;
             int resamplerRate;
-            volatile bool dropResampler;     // Flush: the resampler's tail belongs to the old position; the writer drops it
+            // Flush must invalidate both the resampler's history and a writer waiting for queue space.
+            volatile int flushGeneration;
+            int resamplerGeneration; // single writer
             float[] tmp = new float[0];
             float[] win = new float[0];      // audio thread
 
@@ -204,7 +206,7 @@ namespace WireSnd.Core.Inputs
                     frac = 0;
                     buffering = true;
                     levelErr = 0;
-                    dropResampler = true;
+                    flushGeneration++;
                     Monitor.PulseAll(q);
                 }
             }
@@ -215,15 +217,16 @@ namespace WireSnd.Core.Inputs
                 if (data == null || frames < 0 || (long)frames * 2 > data.Length) return false;
                 if (sampleRate < 8000 || sampleRate > 384000) return false;
                 if (frames == 0) return !Closed;
+                int generation = flushGeneration;
                 float[] src = data;
                 int n = frames, off = 0;
                 if (sampleRate != Rate)
                 {
-                    if (dropResampler) { dropResampler = false; resampler = null; }
-                    if (resampler == null || resamplerRate != sampleRate)
+                    if (resampler == null || resamplerRate != sampleRate || resamplerGeneration != generation)
                     {
                         resampler = new SincResampler(sampleRate, Rate);
                         resamplerRate = sampleRate;
+                        resamplerGeneration = generation;
                     }
                     int max = resampler.MaxOutput(frames);
                     if (tmp.Length < max * 2) tmp = new float[max * 2];
@@ -236,6 +239,7 @@ namespace WireSnd.Core.Inputs
                     while (n > 0)
                     {
                         if (closed) return false;
+                        if (generation != flushGeneration) return true; // discarded by seek, session remains usable
                         long free = Capacity - History - (w - r);
                         if (free <= 0)
                         {
