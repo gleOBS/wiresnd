@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 
 namespace WireSnd.Core.HomeCinema
@@ -35,16 +36,15 @@ namespace WireSnd.Core.HomeCinema
         readonly float[] sweep;
         readonly int lead, spacing, total;
         readonly double sampleRate, bridgeMs;
-        readonly object recLock = new object();
-        readonly List<float> recording = new List<float>();
-        long pos;
+        readonly float[] recording;
+        int recorded, pos;
         int recordedAtStart = -1;
 
         public int Devices => devChannels.Length;
-        public bool Done => pos >= total;
+        public bool Done => Volatile.Read(ref pos) >= total;
         /// <summary>Frames the playback lasts; keep recording a little longer (the slowest device's delay).</summary>
         public int TotalFrames => total;
-        public int RecordedFrames { get { lock (recLock) return recording.Count; } }
+        public int RecordedFrames => Volatile.Read(ref recorded);
 
         public LatencyCalibration(HardwareProfile hardware, double sampleRate, double bridgeMs, double levelDbfs = -12,
             double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5)
@@ -66,7 +66,9 @@ namespace WireSnd.Core.HomeCinema
             }
             lead = (int)Math.Round(leadSeconds * sampleRate);
             spacing = Math.Max(n + 1, (int)Math.Round(spacingSeconds * sampleRate));
-            total = lead + spacing * devChannels.Length;
+            total = checked(lead + spacing * devChannels.Length);
+            // One microphone writer. Allow startup and a trailing second, then stop growing.
+            recording = new float[checked(total + (int)(sampleRate * 5))];
         }
 
         /// <summary>Engine frame at which the sweep of device <paramref name="d"/> starts.</summary>
@@ -91,15 +93,17 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Microphone samples (any channel count; the first channel is used), from the capture thread.</summary>
         public void Record(float[] interleaved, int frames, int channels)
         {
-            lock (recLock)
-                for (int i = 0; i < frames; i++) recording.Add(interleaved[i * channels]);
+            int start = RecordedFrames;
+            int n = Math.Min(frames, recording.Length - start);
+            for (int i = 0; i < n; i++) recording[start + i] = interleaved[i * channels];
+            Volatile.Write(ref recorded, start + n);
         }
 
         /// <summary>Finds every sweep in the recording. Devices that were not heard get Heard = false and no latency.</summary>
         public List<DeviceLatencyResult> Analyze()
         {
-            float[] rec;
-            lock (recLock) rec = recording.ToArray();
+            var rec = new float[RecordedFrames];
+            Array.Copy(recording, rec, rec.Length);
             var corr = Correlate(rec, sweep);
             var raw = new double[devChannels.Length];
             var results = new List<DeviceLatencyResult>();
