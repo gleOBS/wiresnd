@@ -128,7 +128,6 @@ namespace WireSnd.Tests.HomeCinema
                 rt.Failed += errors.Add;
                 rt.Start();
                 Assert.True(cap.Started);
-                var x = Hc.Sine(1000, 48000, 480);   // centred speech-like tone, 10 ms blocks
                 var st = new float[960];
                 // real time is not simulated here, so feed the bridges ahead and pull the same amount
                 for (int b = 0; b < 300; b++)

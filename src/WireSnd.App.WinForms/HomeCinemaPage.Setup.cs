@@ -47,11 +47,12 @@ namespace WireSnd.App.WinForms
             if (step == 0) return;
             if (Active) StopRuntime(null);
             if (!commit) profile = original;
-            else if (changed) router?.Dispose();
+            else { router?.Dispose(); router = null; }
             original = null;
             draft = null;
             step = 0;
-            if (commit) { protectOriginal = false; Save(); }
+            if (commit) { protectOriginal = false; Status(L.T("hc.router.applied")); Save(); }
+            else Status(L.T("hc.stopped"));
             ClearControls(contents);
             BuildDeviceControls();
             ApplyTexts();
@@ -105,11 +106,7 @@ namespace WireSnd.App.WinForms
             }
             if (step == 2)
                 foreach (var d in draft.Devices) AddLayout(d);
-            if (step == 3 || step == 4)
-            {
-                BuildDeviceControls();
-                map.SetLayout(profile);
-            }
+            if (step == 3 || step == 4) BuildDeviceControls();
             if (step == 5)
                 foreach (var d in profile.Hardware.Devices)
                     contents.Controls.Add(Caption(d.Name + "   " + string.Join(" · ", Speakers.Describe(profile, d)) + "   " + d.LatencyMs + " ms"));
@@ -219,18 +216,21 @@ namespace WireSnd.App.WinForms
             setup.Text = L.T("hc.setup");
             refresh.Text = L.T("hc.refresh");
             bool normal = step == 0;
-            setup.Enabled = selected && !Active;
+            setup.Enabled = selected && !Active && normal;
+            setup.Visible = refresh.Visible = normal;
             refresh.Enabled = !Active;
             cmbCapture.Enabled = !Active;
             foreach (var combo in cmbOutputs) combo.Enabled = !Active;
             btnStart.Enabled = selected && normal;
-            btnRouter.Enabled = profile.Hardware.Devices.Count > 0;
+            btnStart.Parent.Visible = normal;
+            bool configured = profile.Hardware.Devices.Count > 0;
+            btnSave.Enabled = btnRouter.Enabled = configured;
             cmbPreset.Enabled = normal;
             wizard.Visible = !normal;
             input.Visible = hints.Visible = lblCapture.Visible = cmbCapture.Visible = outputsPanel.Visible = more.Visible = normal;
             advanced.Visible = normal && more.Checked;
-            tests.Visible = normal || step == 3;
-            delays.Visible = normal || step == 4;
+            tests.Visible = normal && configured || step == 3;
+            delays.Visible = normal && configured || step == 4;
             btnTest.Enabled = selected && calibration == null && !chkMute.Checked;
             btnMeasure.Enabled = selected && !(runtime?.Test is ChannelTest) && !chkMute.Checked;
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");

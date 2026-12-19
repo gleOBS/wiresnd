@@ -67,8 +67,9 @@ namespace WireSnd.App.WinForms
                 if (settings.CinemaMode)
                 {
                     if (homeCinema.NeedsSetup) { trayPanel.Hide(); ShowHomeCinema(); return; }
+                    bool starting = !homeCinema.Active;
                     homeCinema.Toggle();
-                    if (!homeCinema.Active && !string.IsNullOrEmpty(homeCinema.Failure)) ShowHomeCinema();
+                    if (starting && !homeCinema.Active) ShowHomeCinema();
                 }
                 else if (chkSource.Checked || chkSink.Checked) StopMultiroom();
                 else if (settings.ResumeSource || settings.ResumeSink) SetRoles(settings.ResumeSource, settings.ResumeSink);

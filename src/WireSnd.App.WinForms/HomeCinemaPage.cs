@@ -53,7 +53,6 @@ namespace WireSnd.App.WinForms
         readonly Timer retryTimer = new Timer { Interval = 2000 };
         bool waitingForDevice, opened;
 
-        public string Failure => txtStatus.Text == L.T("hc.stopped") ? null : txtStatus.Text;
         public bool NeedsSetup => step != 0 || profile.Hardware.Devices.Count == 0;
         public bool Running => runtime != null;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
@@ -185,6 +184,23 @@ namespace WireSnd.App.WinForms
 
         void ShowVolume() => lblVolume.Text = L.T("hc.volume") + " " + Volume + " dB";
 
+        public void TranslateSetup()
+        {
+            if (step == 1 && sourceChoice != null && choices != null)
+            {
+                sourceChoice.AccessibleName = L.T("hc.capture");
+                choices.AccessibleName = L.T("wiz.t.outputs");
+                contents.Controls[0].Text = L.T("hc.capture");
+                contents.Controls[2].Text = L.T("wiz.t.outputs");
+            }
+            if (step == 2)
+            {
+                ClearControls(contents);
+                foreach (var d in draft.Devices) AddLayout(d);
+                style(contents);
+            }
+        }
+
         public void ApplyTexts()
         {
             Text = L.T("hc.title");
@@ -208,6 +224,7 @@ namespace WireSnd.App.WinForms
             lblMic.Text = L.T("hc.mic");
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
             if (router != null && !router.IsDisposed) router.ApplyTexts();
+            cmbMic.AccessibleName = lblMic.Text;
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);

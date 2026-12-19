@@ -251,6 +251,7 @@ namespace WireSnd.App.WinForms
                 var tab = new TabPage(PageTitles[i]) { Name = PageNames[i], UseVisualStyleBackColor = true };
                 var host = BuildPage(i, false, PageNames[i] + "Body");
                 host.Dock = DockStyle.Fill;
+                host.Visible = true;
                 tab.Controls.Add(host);
                 pageHosts.Add(host);
                 tabs.TabPages.Add(tab);

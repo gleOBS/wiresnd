@@ -55,7 +55,11 @@ namespace WireSnd.App.WinForms
             colAction = new DataGridViewComboBoxColumn { ValueMember = "Key", DisplayMember = "Value" };
             var targets = RouteEditing.Targets(profile.Routing);
             targets.Insert(0, "");
-            colTo = new DataGridViewComboBoxColumn { DataSource = targets };
+            colTo = new DataGridViewComboBoxColumn
+            {
+                Width = 230, DropDownWidth = 440, ValueMember = "Key", DisplayMember = "Value",
+                DataSource = targets.Select(id => new KeyValuePair<string, string>(id, profile.Routing.Node(id)?.Name ?? id)).ToArray()
+            };
             colLow = new DataGridViewTextBoxColumn();
             colHigh = new DataGridViewTextBoxColumn();
             colGain = new DataGridViewTextBoxColumn();
@@ -171,7 +175,7 @@ namespace WireSnd.App.WinForms
             var built = Build(out var errors, out _);
             if (response == null)
             {
-                response = new ResponsePage();
+                response = new ResponsePage { BackColor = BackColor, ForeColor = ForeColor };
                 responseHost.Controls.Add(response);
             }
             response.SetGraph(built?.Graph ?? profile.Routing, built == null);
@@ -180,6 +184,7 @@ namespace WireSnd.App.WinForms
             for (Control p = Parent; p != null; p = p.Parent)
                 if (p is ScrollableControl scroll && scroll.AutoScroll) scroll.ScrollControlIntoView(response);
             if (errors.Count > 0) txtResult.Text = string.Join(Environment.NewLine, errors);
+            else if (built == null) txtResult.Text = L.T("hc.router.invalid");
         }
 
         static string Num(double v) => v == 0 ? "" : v.ToString("0.##", CultureInfo.CurrentCulture);
@@ -284,6 +289,12 @@ namespace WireSnd.App.WinForms
             Controls.Add(root);
             cmbIn.SelectedIndexChanged += (s, e) => Recalc();
             cmbOut.SelectedIndexChanged += (s, e) => Recalc();
+            cmbOut.Width = 310;
+            cmbOut.FormattingEnabled = true;
+            cmbOut.Format += (s, e) =>
+            {
+                if (e.ListItem is string id) e.Value = graph?.Node(id)?.Name ?? id;
+            };
             plot.Paint += Draw;
             ApplyTexts();
         }
@@ -327,6 +338,7 @@ namespace WireSnd.App.WinForms
         void Draw(object sender, PaintEventArgs e)
         {
             var gr = e.Graphics;
+            gr.Clear(Ui.Theme.Content);
             gr.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var r = plot.ClientRectangle;
             int left = 40 * DeviceDpi / 96, bottom = 20 * DeviceDpi / 96;

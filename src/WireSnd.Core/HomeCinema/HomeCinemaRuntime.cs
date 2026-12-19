@@ -57,7 +57,7 @@ namespace WireSnd.Core.HomeCinema
         IRenderOverride test;
         /// <summary>
         /// While set and not done, the devices play this channel test or measurement instead of the source (the source keeps being
-        /// drained). Set null to go back to the source. Volume and mute of the engine do not apply to the test.
+        /// drained). Set null to go back to the source. Tests set their own level. Engine mute also silences the test.
         /// </summary>
         public IRenderOverride Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
 
