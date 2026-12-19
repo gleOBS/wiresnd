@@ -137,9 +137,11 @@ namespace WireSnd.Tests.HomeCinema
         [Fact]
         public void StereoUsesAssignmentsEvenWithCustomPhysicalLabels()
         {
-            var d = Device("box", "FR", "FL", "FC", "LFE", "-");
-            var profile = Speakers.Build(Hardware(d));
-            d.ChannelNames = new[] { "A", "B", "C", "Sub", "Spare" }.ToList();
+            var profile = Speakers.Build(Hardware(Device("box", "FR", "FL", "FC", "LFE", "-")));
+            profile.Hardware.Devices.Single().ChannelNames = new[] { "A", "B", "C", "Sub", "Spare" }.ToList();
+            profile = ProfileJson.Read(ProfileJson.Write(profile)).Profile;
+            var d = profile.Hardware.Devices.Single();
+            Assert.Equal("Sub", d.ChannelNames[3]);
             var g = RouteEditing.StereoEverywhere(profile.Routing, profile.Hardware.Devices);
             Assert.Equal("FR", g.Links.Single(l => l.To == d.OutputId(0)).From);
             Assert.Equal("FL", g.Links.Single(l => l.To == d.OutputId(1)).From);
