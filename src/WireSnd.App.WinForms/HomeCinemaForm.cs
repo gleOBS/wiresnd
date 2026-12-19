@@ -443,6 +443,7 @@ namespace WireSnd.App.WinForms
             btnNext.Enabled = t != null;
             if (t == null) { lblTest.Text = ""; return; }
             var (d, c) = t.Current;
+            if (d < 0) return; // the last burst may have ended since the timer checked Done
             var dev = profile.Hardware.Devices[d];
             string chName = c < dev.ChannelNames.Count ? dev.ChannelNames[c] : (c + 1).ToString();
             lblTest.Text = L.T("hc.testNow", dev.Name, chName);
