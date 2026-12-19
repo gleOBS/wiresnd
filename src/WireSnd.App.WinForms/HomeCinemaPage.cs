@@ -53,6 +53,8 @@ namespace WireSnd.App.WinForms
         readonly Timer retryTimer = new Timer { Interval = 2000 };
         bool waitingForDevice, opened;
 
+        public string Failure => txtStatus.Text == L.T("hc.stopped") ? null : txtStatus.Text;
+        public bool NeedsSetup => step != 0 || profile.Hardware.Devices.Count == 0;
         public bool Running => runtime != null;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
         public bool Active => Running || waitingForDevice;

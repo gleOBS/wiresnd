@@ -57,6 +57,29 @@ namespace WireSnd.App.WinForms
             roomsTrayList = new RoomsList(roomsAdapter, c => StylePage(c, modernView), "lblNoRoomsTray", true) { Name = "roomListTray" };
             trayPanel = new TrayPanel(roomsTrayList);
             trayPanel.OpenMain += ShowFromTray;
+            trayPanel.SwitchMode.Click += (s, e) =>
+            {
+                trayPanel.Hide();
+                SwitchMode(!settings.CinemaMode);
+            };
+            trayPanel.Play.Click += (s, e) =>
+            {
+                if (settings.CinemaMode)
+                {
+                    if (homeCinema.NeedsSetup) { trayPanel.Hide(); ShowHomeCinema(); return; }
+                    homeCinema.Toggle();
+                    if (!homeCinema.Active && !string.IsNullOrEmpty(homeCinema.Failure)) ShowHomeCinema();
+                }
+                else if (chkSource.Checked || chkSink.Checked) StopMultiroom();
+                else if (settings.ResumeSource || settings.ResumeSink) SetRoles(settings.ResumeSource, settings.ResumeSink);
+                else { trayPanel.Hide(); ShowFromTray(); ShowPage(1); }
+                UpdateTrayPanelTexts();
+            };
+            trayPanel.Volume.Scroll += (s, e) =>
+            {
+                if (settings.CinemaMode) homeCinema.Volume = trayPanel.Volume.Value;
+                else trkVolume.Value = trayPanel.Volume.Value;
+            };
             trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(0); };
             trayClickTimer.Tick += (s, e) => { trayClickTimer.Stop(); ShowTrayPanel(); };
 
@@ -103,7 +126,8 @@ namespace WireSnd.App.WinForms
         void UpdateTrayText()
         {
             if (tray == null) return;
-            string text = trayTipText.Length > 63 ? trayTipText.Substring(0, 63) : trayTipText;
+            string text = settings.CinemaMode && homeCinema != null ? homeCinema.Summary : trayTipText;
+            if (text.Length > 63) text = text.Substring(0, 63);
             if (text != trayText) { trayText = text; tray.Text = text; }
             var icon = trayIcons.Get(trayState);
             if (icon != trayShownIcon) { trayShownIcon = icon; tray.Icon = icon; }
@@ -115,8 +139,18 @@ namespace WireSnd.App.WinForms
             }
         }
 
-        void UpdateTrayPanelTexts() =>
-            trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "", panelStateText);
+        void UpdateTrayPanelTexts()
+        {
+            bool cinema = settings.CinemaMode;
+            trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "",
+                cinema ? homeCinema.Summary : L.T("mode.multi") + " · " + panelStateText);
+            bool playing = cinema ? homeCinema.Active : chkSource.Checked || chkSink.Checked;
+            trayPanel.SwitchMode.Text = "→ " + L.T(cinema ? "mode.multi" : "nav.cinema");
+            trayPanel.Play.Text = cinema && homeCinema.NeedsSetup ? L.T("hc.setup") :
+                !cinema && !playing && !settings.ResumeSource && !settings.ResumeSink ? L.T("tray.openApp") :
+                L.T(playing ? "hc.stop" : "hc.start");
+            trayPanel.SetVolume(cinema, cinema ? homeCinema.Volume : trkVolume.Value);
+        }
 
         /// <summary>The mini-panel over the tray (one click on the icon, the item "Комнаты…"); the same call closes it.</summary>
         void ShowTrayPanel()

@@ -67,8 +67,11 @@ namespace WireSnd.App.WinForms
 
         void StopMultiroom()
         {
-            settings.ResumeSource = chkSource.Checked;
-            settings.ResumeSink = chkSink.Checked;
+            if (chkSource.Checked || chkSink.Checked)
+            {
+                settings.ResumeSource = chkSource.Checked;
+                settings.ResumeSink = chkSink.Checked;
+            }
             SetRoles(false, false);
         }
 
