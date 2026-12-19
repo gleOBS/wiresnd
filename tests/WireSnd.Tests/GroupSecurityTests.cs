@@ -12,7 +12,12 @@ using Xunit;
 
 namespace WireSnd.Tests
 {
+    // Keep the packet timing assertion independent of concurrent DSP, network and stress tests.
+    [CollectionDefinition(nameof(PacketTimingCollection), DisableParallelization = true)]
+    public sealed class PacketTimingCollection { }
+
     /// <summary>Group key: the primitives and the packet formats (no network).</summary>
+    [Collection(nameof(PacketTimingCollection))]
     public class GroupSecurityTests
     {
         static byte[] Bytes(int n, int seed)
