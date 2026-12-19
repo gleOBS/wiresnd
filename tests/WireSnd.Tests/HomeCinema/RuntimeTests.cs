@@ -34,6 +34,27 @@ namespace WireSnd.Tests.HomeCinema
             Assert.All(secondary.Played, sample => Assert.Equal(0, sample));
         }
 
+        [Fact]
+        public void ConcurrentChannelAdvanceAndRestartNeverPublishAnInvalidChannel()
+        {
+            var test = new ChannelTest(DefaultProfiles.OwnerSetup().Hardware, 48000, -30, 0.001, 0);
+            var buffers = new[] { new float[960], new float[480] };
+            System.Threading.Tasks.Parallel.Invoke(
+                () => { for (int i = 0; i < 3000; i++) test.Fill(buffers, 240); },
+                () =>
+                {
+                    for (int i = 0; i < 3000; i++)
+                    {
+                        var (d, c) = test.Current;
+                        Assert.True(d == -1 && c == -1 || d == 0 && c >= 0 && c < 4 || d == 1 && c >= 0 && c < 2);
+                        if (!test.Next()) test.Restart();
+                    }
+                });
+            test.Restart();
+            test.Fill(buffers, 1);
+            Assert.Equal((0, 0), test.Current);
+        }
+
         sealed class MockCapture : IAudioCapture
         {
             public string DeviceId => "mock-capture";
