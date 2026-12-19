@@ -88,7 +88,6 @@ namespace WireSnd.Platform.Windows
         public static string Probe()
         {
             if (!supported) return L.T("wasapi.needWin", MinBuild);
-            if (Interlocked.CompareExchange(ref slot, 1, 0) != 0) return L.T("wasapi.prevCapture");
             string result = null;
             var t = new Thread(() =>
             {
@@ -101,8 +100,7 @@ namespace WireSnd.Platform.Windows
                 catch (Exception ex) { result = WasapiError.Describe(ex, "capture", L.T("wasapi.st.check")).Message; }
                 finally { ProcessLoopbackInterop.Free(c); Volatile.Write(ref slot, 0); }
             }) { IsBackground = true };
-            t.SetApartmentState(ApartmentState.MTA);
-            t.Start();
+            if (!TryStartWorker(t)) return L.T("wasapi.prevCapture");
             if (!t.Join(ActivationTimeoutMs + 2000)) return L.T("wasapi.checkTimeout");
             return result;
         }
@@ -120,15 +118,29 @@ namespace WireSnd.Platform.Windows
             finally { Marshal.FreeHGlobal(fmt); }
         }
 
+        static bool TryStartWorker(Thread worker)
+        {
+            if (Interlocked.CompareExchange(ref slot, 1, 0) != 0) return false;
+            try
+            {
+                worker.SetApartmentState(ApartmentState.MTA);
+                worker.Start();
+                return true; // the worker now owns the slot
+            }
+            catch
+            {
+                Volatile.Write(ref slot, 0);
+                throw;
+            }
+        }
+
         /// <exception cref="InvalidOperationException">the previous capture of this process has not stopped yet</exception>
         public void Start()
         {
             if (thread != null) throw new InvalidOperationException(L.T("wasapi.alreadyCapturing"));
-            if (Interlocked.CompareExchange(ref slot, 1, 0) != 0)
-                throw new InvalidOperationException(L.T("wasapi.prevCapture"));
-            thread = new Thread(Run) { IsBackground = true, Name = "WASAPI process loopback", Priority = ThreadPriority.Highest };
-            thread.SetApartmentState(ApartmentState.MTA);
-            thread.Start();
+            var worker = new Thread(Run) { IsBackground = true, Name = "WASAPI process loopback", Priority = ThreadPriority.Highest };
+            if (!TryStartWorker(worker)) throw new InvalidOperationException(L.T("wasapi.prevCapture"));
+            thread = worker;
         }
 
         void Run()
@@ -151,7 +163,13 @@ namespace WireSnd.Platform.Windows
                 FormatDescription = L.T("wasapi.procFormat", Rate);
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
-                var stereo = new float[0];
+                // Reserve a full requested buffer before entering MMCSS. Some virtual process
+                // clients do not report a buffer size; keep the larger-packet fallback for them.
+                int capacity = (int)(Rate * BufferHns / 10_000_000);
+                try { capacity = Math.Max(capacity, checked((int)client.GetBufferSize())); }
+                catch (NotImplementedException) { }
+                catch (COMException e) when (!WasapiError.DeviceGone(e.HResult)) { }
+                var stereo = new float[checked(capacity * 2)];
 
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
@@ -166,8 +184,8 @@ namespace WireSnd.Platform.Windows
                         if (hr == AudclntSBufferEmpty) break;
                         if (hr < 0) Marshal.ThrowExceptionForHR(hr);
 
-                        int n = (int)frames;
-                        if (stereo.Length < n * 2) stereo = new float[n * 2];
+                        int n = checked((int)frames);
+                        if (stereo.Length / 2 < n) stereo = new float[checked(n * 2)];
                         bool silent = (flags & CoreAudio.BufferFlagsSilent) != 0;
                         if (silent) Array.Clear(stereo, 0, n * 2);
                         else if (n > 0) Marshal.Copy(data, stereo, 0, n * 2);
