@@ -168,6 +168,7 @@ namespace WireSnd.Platform.Windows
 
                 var buf48 = new float[(bufferFrames + Chunk48) * 2 * 2];
                 var resampler = direct ? null : new SincResampler(Rate48, streamRate);
+                var scratch = direct ? null : new float[resampler.MaxOutput(Chunk48) * 2];
                 var fifo = new float[(bufferFrames + Chunk48 * 4) * 2 * 2];   // device-rate stereo waiting to be written
                 int fifoFrames = 0;
                 var outDev = new float[bufferFrames * devCh];
@@ -204,7 +205,7 @@ namespace WireSnd.Platform.Windows
                             // what is rendered now leaves the resampler half a kernel later
                             long chunkNs = playNs + (long)(fifoFrames * 1e9 / streamRate) + resampler.DelayInputFrames * 1_000_000_000L / Rate48;
                             source.Render(buf48, Chunk48, chunkNs);
-                            int m = resampler.Process(buf48, Chunk48, scratch ??= new float[resampler.MaxOutput(Chunk48) * 2]);
+                            int m = resampler.Process(buf48, Chunk48, scratch);
                             Array.Copy(scratch, 0, fifo, fifoFrames * 2, m * 2);
                             fifoFrames += m;
                         }
@@ -239,7 +240,6 @@ namespace WireSnd.Platform.Windows
             }
         }
 
-        float[] scratch;
 
         static IAudioClient Activate(IMMDevice dev) =>
             (IAudioClient)dev.Activate(ref CoreAudio.IID_IAudioClient, CoreAudio.ClsctxAll, IntPtr.Zero);

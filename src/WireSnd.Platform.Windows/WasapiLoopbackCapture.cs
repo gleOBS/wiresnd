@@ -84,9 +84,10 @@ namespace WireSnd.Platform.Windows
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
                 var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate) : null;
-                var raw = new byte[0];
-                var stereo = new float[0];
-                var out48 = new float[0];
+                int capacity = checked((int)client.GetBufferSize());
+                var raw = new byte[checked(capacity * fmt.BlockAlign)];
+                var stereo = new float[checked(capacity * 2)];
+                var out48 = resampler == null ? null : new float[checked(resampler.MaxOutput(capacity) * 2)];
 
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
@@ -102,13 +103,11 @@ namespace WireSnd.Platform.Windows
                         if (hr < 0) Marshal.ThrowExceptionForHR(hr);
 
                         int n = (int)frames;
-                        if (stereo.Length < n * 2) stereo = new float[n * 2];
                         bool silent = (flags & CoreAudio.BufferFlagsSilent) != 0;
                         if (silent) Array.Clear(stereo, 0, n * 2);
                         else
                         {
                             int bytes = n * fmt.BlockAlign;
-                            if (raw.Length < bytes) raw = new byte[bytes];
                             Marshal.Copy(data, raw, 0, bytes);
                         }
                         cap.ReleaseBuffer(frames);
@@ -125,8 +124,6 @@ namespace WireSnd.Platform.Windows
                         if (resampler == null) Data?.Invoke(stereo, n, hostNs, cf);
                         else
                         {
-                            int max = resampler.MaxOutput(n);
-                            if (out48.Length < max * 2) out48 = new float[max * 2];
                             int m = resampler.Process(stereo, n, out48);
                             // the resampler's output trails its input by half a kernel
                             Data?.Invoke(out48, m, hostNs - resampler.DelayInputFrames * 1_000_000_000L / fmt.SampleRate, cf);
