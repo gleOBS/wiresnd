@@ -286,7 +286,7 @@ namespace WireSnd.Core.Session
             trimMs = trim;
             Playout.VolumePermille = permille;
             Playout.Muted = mute;
-            ApplyTrim(trim, false);
+            ApplyTrim(trim, Playout.DelayMs);
             return true;
         }
 
@@ -298,32 +298,19 @@ namespace WireSnd.Core.Session
         /// it has arrived, which takes about the shared delay. So it is limited to what the delay leaves, minus a
         /// 30 ms headroom, and goes up again when the delay does. The room keeps (and reports) the value that was asked for.
         /// </summary>
-        void ApplyTrim(int requested, bool logNow, int? delayMs = null)
+        // Caller holds roomGate. FlushNotes runs after releasing it.
+        void ApplyTrim(int requested, int delayMs)
         {
-            int d = delayMs ?? Playout.DelayMs;
-            int min = -(d - MinHeadroomMs);
-            int eff = Math.Max(requested, min);
-            Playout.TrimMs = eff;
-            string note = null;
-            lock (clampGate)
+            int eff = Math.Max(requested, MinHeadroomMs - delayMs);
+            Playout.SetTiming(delayMs, eff);
+            if (eff == requested) clampLogged = int.MinValue;
+            else if (clampLogged != eff)
             {
-                if (eff != requested)
-                {
-                    if (clampLogged != eff)
-                    {
-                        clampLogged = eff;
-                        note = L.T("sink.trimLimited", requested, eff, d);
-                    }
-                }
-                else clampLogged = int.MinValue;
+                clampLogged = eff;
+                lock (pendingNotes) pendingNotes.Add(L.T("sink.trimLimited", requested, eff, delayMs));
             }
-            if (note == null) return;
-            // the caller may hold roomGate: the line goes out after it is released
-            if (logNow) Log?.Invoke(note);
-            else lock (pendingNotes) pendingNotes.Add(note);
         }
 
-        readonly object clampGate = new object();
         readonly List<string> pendingNotes = new List<string>();
 
         void FlushNotes()
@@ -607,14 +594,11 @@ namespace WireSnd.Core.Session
         bool ApplyDelayNow(int delayMs)
         {
             if (sourceDelayMs == delayMs) return false;
-            int t;
-            lock (roomGate) t = trimMs;
-            // a shorter delay: the trim is limited first and the delay changed after, so that the playout never has the new
-            // delay with a trim that only the old one allowed (a longer delay: the other way round is just as safe)
-            if (delayMs < Playout.DelayMs) ApplyTrim(t, false, delayMs);
-            sourceDelayMs = delayMs;
-            Playout.DelayMs = delayMs;
-            ApplyTrim(t, false);
+            lock (roomGate)
+            {
+                ApplyTrim(trimMs, delayMs);
+                sourceDelayMs = delayMs;
+            }
             return true;
         }
 
