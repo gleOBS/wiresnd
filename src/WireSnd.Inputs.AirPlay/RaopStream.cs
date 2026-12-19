@@ -65,7 +65,7 @@ namespace WireSnd.Inputs.AirPlay
         int disposed;
 
         // timeline (under gate)
-        bool haveBase, playedAny, anchorValid;
+        bool haveBase, explicitStart, playedAny, anchorValid;
         ushort nextSeq, highSeq;
         uint nextTs;
         uint refTs;                  // an RTP timestamp …
@@ -225,7 +225,7 @@ namespace WireSnd.Inputs.AirPlay
                     firstPacketLocal = Now; firstPacketTs = ts;
                 }
                 ushort d = (ushort)(seq - nextSeq);
-                if (d >= 0xFC00 && !playedAny)
+                if (d >= 0xFC00 && !playedAny && !explicitStart)
                 {
                     // slightly before the first packet we saw: start from here
                     for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
@@ -369,6 +369,10 @@ namespace WireSnd.Inputs.AirPlay
             lock (gate)
             {
                 for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
+                // Only a start inferred from the first arriving packet may move backwards.
+                // A late pre-FLUSH packet must not erase the new timeline, even at sequence wrap.
+                explicitStart = seq >= 0;
+                farAheadCount = 0;
                 playedAny = false;
                 anchorValid = false; haveRef = false; refWindow.Clear();
                 fallbackTried = false;
