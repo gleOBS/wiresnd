@@ -61,6 +61,7 @@ namespace WireSnd.App.WinForms
         readonly FlowLayoutPanel root = Column(), advanced = Column();
         readonly CheckBox more = new CheckBox { AutoSize = true, Tag = "bold" };
         readonly Action<Control> style;
+        readonly Action<string> journal;
         bool initialized, selected, protectOriginal;
         DateTime measurementDeadline;
         public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Running ? "in.running" : "hc.stopped");
@@ -104,9 +105,10 @@ namespace WireSnd.App.WinForms
             style(this);
         }
 
-        public HomeCinemaPage(Func<bool> multiroomBusy, Settings settings, Action<Control> style)
+        public HomeCinemaPage(Func<bool> multiroomBusy, Settings settings, Action<Control> style, Action<string> journal)
         {
             this.style = style;
+            this.journal = journal;
             this.multiroomBusy = multiroomBusy;
             AutoScroll = true;
             AutoScaleMode = AutoScaleMode.Inherit;
@@ -351,14 +353,14 @@ namespace WireSnd.App.WinForms
             string text = string.Join(Environment.NewLine + Environment.NewLine, lines);
             try { Clipboard.SetText(text); Status(L.T("hc.probed")); }
             catch (Exception e) { Status(DeviceError(e)); }
-            AppLog.Write("Home Cinema format probe:" + Environment.NewLine + text);
+            journal(L.T("hc.probe") + Environment.NewLine + text);
         }
 
         void ShowRouter()
         {
             if (router == null || router.IsDisposed)
             {
-                router = new RouterPage(profile, ApplyRouting);
+                router = new RouterPage(profile, ApplyRouting, journal, style);
                 advanced.Controls.Add(router);
                 style(router);
             }
@@ -370,7 +372,7 @@ namespace WireSnd.App.WinForms
         string ApplyRouting(RouteGraph g, BassManagementSettings bass)
         {
             try { runtime?.Engine.UpdateRouting(g, bass); }
-            catch (Exception e) { AppLog.Write(e.Message); return L.T("hc.router.invalid"); }
+            catch (Exception e) { journal(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
             Save();
@@ -442,7 +444,13 @@ namespace WireSnd.App.WinForms
                 lines.Insert(0, L.T("hc.measureApplied"));
             }
             EndMeasurement(string.Join(Environment.NewLine, lines));
-            if (step == 0 && results.All(r => r.Heard) && Running) { var keep = txtStatus.Text; StopRuntime(null); StartRuntime(); Status(keep); }
+            if (step == 0 && results.All(r => r.Heard) && Running)
+            {
+                var keep = txtStatus.Text;
+                StopRuntime(null);
+                StartRuntime();
+                if (Running && opened) Status(keep);
+            }
         }
 
         void EndMeasurement(string message)
@@ -513,10 +521,10 @@ namespace WireSnd.App.WinForms
             for (int d = 0; d < made.Count; d++)
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
                     lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
-            AppLog.Write(string.Join(Environment.NewLine, lines));
+            journal(string.Join(Environment.NewLine, lines));
             Status(lines[1]);
-            if (runtime.Engine.Warnings.Count > 0) AppLog.Write("Home Cinema notes: " + string.Join("; ", runtime.Engine.Warnings));
-            AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));
+            if (runtime.Engine.Warnings.Count > 0) journal(L.T("nav.cinema") + " · " + string.Join("; ", runtime.Engine.Warnings));
+            journal(string.Join(", ", made.Select((m, d) => outs[d].Name + " · " + m.Channels + " ch · " + m.SampleRate + " Hz")));
             ApplyTexts();
         }
 
@@ -588,7 +596,7 @@ namespace WireSnd.App.WinForms
             if (r != null)
             {
                 try { r.Dispose(); } catch (Exception e) { AppLog.Write("Home Cinema stop: " + e.Message); }
-                if (log) AppLog.Write("Home Cinema stopped" + (message != null ? ": " + message : ""));
+                if (log) journal(L.T("nav.cinema") + " · " + (message ?? L.T("hc.stopped")));
             }
             if (message != null) Status(message);
             ShowTest();
@@ -614,33 +622,33 @@ namespace WireSnd.App.WinForms
             try { BeginInvoke(a); } catch (InvalidOperationException) { }
         }
 
-        static string DeviceError(Exception e)
+        string DeviceError(Exception e)
         {
-            AppLog.Write(L.T("hc.failed", e.Message));
+            journal(L.T("hc.failed", e.Message));
             return L.T("hc.problem");
         }
 
         void Status(string text) => txtStatus.Text = text;
 
-        static HomeCinemaProfile LoadSaved(out string note)
+        HomeCinemaProfile LoadSaved(out string note)
         {
             note = null;
             try
             {
                 if (!File.Exists(ProfilePath)) return null;
                 var r = ProfileJson.Read(File.ReadAllText(ProfilePath));
-                if (r.Profile == null) { AppLog.Write(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); note = L.T("hc.invalid"); return null; }
-                if (r.Warnings.Count > 0) AppLog.Write(string.Join(Environment.NewLine, r.Warnings));
+                if (r.Profile == null) { journal(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); note = L.T("hc.invalid"); return null; }
+                if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
                 if (!ValidProfile(r.Profile)) { note = L.T("hc.invalid"); return null; }
                 return r.Profile;
             }
             catch (Exception e) { note = DeviceError(e); return null; }
         }
 
-        static bool ValidProfile(HomeCinemaProfile candidate)
+        bool ValidProfile(HomeCinemaProfile candidate)
         {
             try { _ = new HomeCinemaEngine(candidate, 48000, ChannelLayout.Stereo); return true; }
-            catch (Exception e) { AppLog.Write(e.Message); return false; }
+            catch (Exception e) { journal(e.Message); return false; }
         }
 
         void Save()
@@ -655,7 +663,7 @@ namespace WireSnd.App.WinForms
                     File.Replace(temp, ProfilePath, File.Exists(ProfilePath + ".bak") ? null : ProfilePath + ".bak");
                 else File.Move(temp, ProfilePath);
             }
-            catch (Exception e) { AppLog.Write(e.Message); Status(L.T("hc.saveError")); }
+            catch (Exception e) { journal(e.Message); Status(L.T("hc.saveError")); }
         }
 
         void LoadFromFile()
@@ -668,7 +676,7 @@ namespace WireSnd.App.WinForms
                 catch (Exception e) { Status(DeviceError(e)); return; }
                 if (r.Profile == null || !ValidProfile(r.Profile))
                 {
-                    AppLog.Write(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)));
+                    journal(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)));
                     Status(L.T("hc.invalid"));
                     return;
                 }
@@ -680,7 +688,7 @@ namespace WireSnd.App.WinForms
                 SelectPreset();
                 ApplyTexts();
                 Save();
-                if (r.Warnings.Count > 0) AppLog.Write(string.Join(Environment.NewLine, r.Warnings));
+                if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
                 style(this);
             }
         }

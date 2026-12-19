@@ -18,6 +18,8 @@ namespace WireSnd.App.WinForms
     /// </summary>
     sealed class RouterPage : UserControl
     {
+        readonly Action<string> journal;
+        readonly Action<Control> style;
         readonly HomeCinemaProfile profile;
         readonly Func<RouteGraph, BassManagementSettings, string> apply;
         readonly RouteHistory history = new RouteHistory();
@@ -42,8 +44,10 @@ namespace WireSnd.App.WinForms
         DataGridViewCheckBoxColumn colInvert, colMute;
 
         /// <param name="apply">takes the checked graph and bass settings, returns a message for the user (or null)</param>
-        public RouterPage(HomeCinemaProfile profile, Func<RouteGraph, BassManagementSettings, string> apply)
+        public RouterPage(HomeCinemaProfile profile, Func<RouteGraph, BassManagementSettings, string> apply, Action<string> journal, Action<Control> style)
         {
+            this.journal = journal;
+            this.style = style;
             this.profile = profile;
             this.apply = apply;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -175,8 +179,9 @@ namespace WireSnd.App.WinForms
             var built = Build(out var errors, out _);
             if (response == null)
             {
-                response = new ResponsePage { BackColor = BackColor, ForeColor = ForeColor };
+                response = new ResponsePage(journal) { BackColor = BackColor, ForeColor = ForeColor };
                 responseHost.Controls.Add(response);
+                style(response);
             }
             response.SetGraph(built?.Graph ?? profile.Routing, built == null);
             response.Visible = true;
@@ -227,7 +232,7 @@ namespace WireSnd.App.WinForms
                 l.Filters = FilterText.Parse(row.Cells[colFilters.Index].Value as string, ferr);
                 if (ferr.Count > 0)
                 {
-                    AppLog.Write(string.Join(", ", ferr));
+                    journal(string.Join(", ", ferr));
                     errors.Add(L.T("hc.router.badFilter", row.Index + 1, L.T("hc.router.invalid")));
                 }
                 if (l.Action != LinkAction.Suppress && l.To == null) errors.Add(L.T("hc.router.noTarget", row.Index + 1));
@@ -249,11 +254,12 @@ namespace WireSnd.App.WinForms
             var built = Build(out var errors, out var v);
             if (errors.Count > 0) { txtResult.Text = string.Join(Environment.NewLine, errors); return; }
             var lines = new List<string>();
-            if (!v.Ok || v.Warnings.Count > 0) AppLog.Write(v.ToString());
+            if (!v.Ok || v.Warnings.Count > 0) journal(v.ToString());
             if (!v.Ok) lines.Add(L.T("hc.router.invalid"));
             if (built != null)
             {
                 string msg = apply(built.Value.Graph, built.Value.Bass);
+                if (msg != null) { txtResult.Text = msg; return; }
                 history.Push(built.Value.Graph, built.Value.Bass);
                 lines.Insert(0, msg ?? L.T("hc.router.applied"));
                 LoadRows();
@@ -276,8 +282,11 @@ namespace WireSnd.App.WinForms
 
         sealed class DoubleBufferedPanel : Panel { public DoubleBufferedPanel() { DoubleBuffered = true; ResizeRedraw = true; } }
 
-        public ResponsePage()
+        readonly Action<string> journal;
+
+        public ResponsePage(Action<string> journal)
         {
+            this.journal = journal;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -330,7 +339,7 @@ namespace WireSnd.App.WinForms
             if (graph != null && cmbIn.SelectedItem is string i && cmbOut.SelectedItem is string o)
             {
                 try { (hz, db) = RouteEditing.ResponseCurve(graph, i, o, 48000); }
-                catch (Exception e) { AppLog.Write(e.Message); lblNote.Text = L.T("hc.router.invalid"); }
+                catch (Exception e) { journal(e.Message); lblNote.Text = L.T("hc.router.invalid"); }
             }
             plot.Invalidate();
         }
