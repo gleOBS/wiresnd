@@ -219,8 +219,9 @@ namespace WireSnd.Core.HomeCinema
                 int n = Math.Min(MaxCallbackFrames, frames - done);
                 if (conv == null)
                 {
-                    bridges[d].Read(dev[d], n);
-                    CopyChannels(dev[d], devChannels[d], buf, done, channels, n);
+                    // dev belongs to the master until Write completes. Only the bridge is shared.
+                    bridges[d].Read(outTmp[d], n);
+                    CopyChannels(outTmp[d], devChannels[d], buf, done, channels, n);
                 }
                 else
                 {

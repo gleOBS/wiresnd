@@ -9,6 +9,31 @@ namespace WireSnd.Tests.HomeCinema
 {
     public class RuntimeTests
     {
+        sealed class InterleavedTest : IRenderOverride
+        {
+            public Action DuringFill;
+            public bool Done => false;
+            public void Fill(float[][] buffers, int frames)
+            {
+                buffers[1][0] = 0.25f;
+                DuringFill(); // simulate the secondary callback before the master publishes this block
+                Assert.Equal(0.25f, buffers[1][0]);
+            }
+        }
+
+        [Fact]
+        public void SecondaryCannotOverwriteUnpublishedMasterSamples()
+        {
+            var master = new MockOutput("master", 4);
+            var secondary = new MockOutput("secondary", 2);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), new MockCapture(),
+                new IMultichannelOutput[] { master, secondary });
+            runtime.Start();
+            runtime.Test = new InterleavedTest { DuringFill = () => secondary.Pull(480) };
+            master.Pull(480);
+            Assert.All(secondary.Played, sample => Assert.Equal(0, sample));
+        }
+
         sealed class MockCapture : IAudioCapture
         {
             public string DeviceId => "mock-capture";
