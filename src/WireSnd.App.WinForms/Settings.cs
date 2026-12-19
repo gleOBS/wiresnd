@@ -192,7 +192,7 @@ namespace WireSnd.App.WinForms
             storedKey.TryChange(value, confirmReset, plain =>
                 Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)), TrySave);
 
-        public void Save() => TrySave(storedKey.Encoded);
+        public bool Save() => TrySave(storedKey.Encoded);
 
         bool TrySave(string encodedKey)
         {

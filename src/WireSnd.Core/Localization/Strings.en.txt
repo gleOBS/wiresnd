@@ -435,6 +435,7 @@ pl.resetRule=Reset rule
 pl.rule.allowed=allowed
 pl.rule.blocked=blocked
 pl.rule.none=no rule
+pl.saveError=Receiver settings could not be saved. Changes are in effect now, but the previous access rules may return after a restart.
 pl.show=Show this PC as a speaker for phones and players
 pl.speakerName=Speaker name
 pl.tipId=Identifier: {0}

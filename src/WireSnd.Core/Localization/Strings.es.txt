@@ -435,6 +435,7 @@ pl.resetRule=Restablecer regla
 pl.rule.allowed=permitido
 pl.rule.blocked=bloqueado
 pl.rule.none=sin regla
+pl.saveError=No se pudo guardar la configuración de recepción. Los cambios están activos, pero al reiniciar podrían volver las reglas de acceso anteriores.
 pl.show=Mostrar este PC como altavoz para teléfonos y reproductores
 pl.speakerName=Nombre del altavoz
 pl.tipId=Identificador: {0}

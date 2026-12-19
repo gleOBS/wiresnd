@@ -435,6 +435,7 @@ pl.resetRule=Regel zurücksetzen
 pl.rule.allowed=erlaubt
 pl.rule.blocked=gesperrt
 pl.rule.none=keine Regel
+pl.saveError=Die Empfangseinstellungen konnten nicht gespeichert werden. Die Änderungen gelten jetzt, nach einem Neustart können die bisherigen Zugriffsregeln wieder gelten.
 pl.show=Diesen PC als Lautsprecher für Telefone und Player anzeigen
 pl.speakerName=Name des Lautsprechers
 pl.tipId=Kennung: {0}

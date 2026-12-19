@@ -171,12 +171,19 @@ namespace WireSnd.App.WinForms
             FitPlayersLayout();
         }
 
+        void SavePlayers()
+        {
+            // Never undo a live block just because the settings file could not be replaced.
+            if (!inputs.Save())
+                MessageBox.Show(this, L.T("pl.saveError"), L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         /// <summary>A user action: runs it, saves, and re-reads everything.</summary>
         void PlayersGateChanged(Action apply)
         {
             if (loading || playersSyncing || inputs == null) return;
             apply();
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
@@ -192,7 +199,7 @@ namespace WireSnd.App.WinForms
                 return;
             }
             inputs.SpeakerName = t;
-            inputs.Save();
+            SavePlayers();
         }
 
         string SelectedDeviceId => lvDevices.SelectedItems.Count > 0 ? lvDevices.SelectedItems[0].Tag as string : null;
@@ -203,7 +210,7 @@ namespace WireSnd.App.WinForms
             string id = SelectedDeviceId;
             if (id == null) return;
             inputs.Gate.SetRule(id, rule);
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
@@ -219,7 +226,7 @@ namespace WireSnd.App.WinForms
             string title = PromptText(L.T("pl.renameTitle"), L.T("pl.renamePrompt", dev.Name.Length > 0 ? dev.Name : dev.Id), dev.Alias);
             if (title == null) return;
             inputs.Gate.SetAlias(id, title);
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
