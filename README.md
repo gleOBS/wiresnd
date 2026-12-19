@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 675](https://img.shields.io/badge/tests-675-brightgreen)
+![Tests: 694](https://img.shields.io/badge/tests-694-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -37,7 +37,8 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
 - Off by default; per-device allow/block rules. A disabled service opens no ports and announces nothing.
 
 **Security**
-- Optional group key: control traffic is authenticated, audio is encrypted. Without the key a PC cannot join or control the group.
+- With a group key, WireSnd authenticates control traffic and encrypts audio. Only PCs with that key can join or control the group.
+- If Windows cannot read the saved key, Multiroom stays off. Re-enter the key and enable the desired roles again. To use an open group instead, press Enter in the empty key field and confirm the reset.
 
 **Usability**
 - Single exe, no installer. First-run wizard, tray panel with room volumes, autostart.

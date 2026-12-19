@@ -5,7 +5,7 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 675](https://img.shields.io/badge/tests-675-brightgreen)
+![Тесты: 694](https://img.shields.io/badge/tests-694-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)
@@ -39,8 +39,8 @@ WireSnd берёт звук одного ПК с Windows и воспроизво
   портов и не объявляется в сети.
 
 **Безопасность**
-- Необязательный ключ связки: управляющий трафик подписывается, звук шифруется. Без ключа ПК не может подключиться к связке
-  и управлять ей.
+- Когда задан ключ связки, WireSnd подписывает команды и шифрует звук. Подключиться к связке и управлять ею могут только ПК с этим ключом.
+- Если Windows не может прочитать сохранённый ключ, Multiroom остаётся выключенным. Введите ключ заново и включите нужные роли. Чтобы открыть связку для всех ПК в сети, нажмите Enter в пустом поле ключа и подтвердите сброс.
 
 **Удобство**
 - Один exe без установки. Мастер первого запуска, панель с громкостью комнат у значка в трее, автозапуск.
