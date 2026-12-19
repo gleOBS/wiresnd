@@ -76,7 +76,7 @@ namespace WireSnd.Inputs.AirPlay
         uint firstPacketTs;
         bool fallbackTried;
         int farAheadCount;
-        long flushes;
+        InputSegment segment;
 
         /// <summary>UDP port for audio packets (sent to the sender in the SETUP reply).</summary>
         public int AudioPort { get; private set; }
@@ -92,6 +92,7 @@ namespace WireSnd.Inputs.AirPlay
         public RaopStream(RaopStreamParams parameters)
         {
             p = parameters;
+            segment = new InputSegment(p.Session);
             // defence in depth: the sender's numbers are validated at ANNOUNCE, but the buffers are sized here
             if (p.FramesPerPacket < 1 || p.FramesPerPacket > MaxFramesPerPacket)
                 throw new ArgumentOutOfRangeException(nameof(parameters), "frames per packet");
@@ -366,6 +367,10 @@ namespace WireSnd.Inputs.AirPlay
         /// <param name="rtpTime">Its RTP timestamp.</param>
         public void Flush(int seq, uint rtpTime)
         {
+            // Invalidate packets already decoding as well as PCM queued at the sink.
+            // Until the timeline changes under gate, Step still holds the previous segment.
+            try { p.Session.Flush(); } catch (Exception) { }
+            var nextSegment = new InputSegment(p.Session);
             lock (gate)
             {
                 for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
@@ -376,7 +381,7 @@ namespace WireSnd.Inputs.AirPlay
                 playedAny = false;
                 anchorValid = false; haveRef = false; refWindow.Clear();
                 fallbackTried = false;
-                flushes++;
+                segment = nextSegment;
                 if (seq >= 0) { haveBase = true; nextSeq = (ushort)(seq & 0xFFFF); highSeq = (ushort)(nextSeq - 1); nextTs = rtpTime; firstPacketLocal = Now; firstPacketTs = rtpTime; }
                 else haveBase = false;
             }
@@ -405,6 +410,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>Plays at most one packet. Returns seconds to wait, or -1 when it did something and should run again.</summary>
         double Step()
         {
+            InputSegment destination;
             byte[] payload = null;
             bool has = false, play = false;
             double due = 0;
@@ -414,6 +420,7 @@ namespace WireSnd.Inputs.AirPlay
             lock (gate)
             {
                 if (!haveBase) return 0.02;
+                destination = segment;
                 if (!anchorValid)
                 {
                     // no sync packet yet: a sender that never syncs gets the default two seconds
@@ -474,7 +481,7 @@ namespace WireSnd.Inputs.AirPlay
             {
                 for (int i = 0; i < frames * 2; i++) fbuf[i] = pcm[i] / 32768f;
             }
-            if (!p.Session.Write(fbuf, frames, 44100)) { Finish(L.T("raop.sinkClosed")); return 1; }
+            if (!destination.Write(fbuf, frames, 44100)) { Finish(L.T("raop.sinkClosed")); return 1; }
             return -1;
         }
 

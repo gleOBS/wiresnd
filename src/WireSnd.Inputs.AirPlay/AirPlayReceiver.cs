@@ -578,8 +578,8 @@ namespace WireSnd.Inputs.AirPlay
                 IInputSession ses; RaopStream st;
                 lock (stateLock) { ses = session; st = stream; }
                 ParseRtpInfo(req.Header("RTP-Info"), out int seq, out uint rt, out bool haveRt);
-                try { ses?.Flush(); } catch (Exception) { }
-                st?.Flush(haveRt ? seq : -1, rt);
+                if (st != null) st.Flush(haveRt ? seq : -1, rt);
+                else { try { ses?.Flush(); } catch (Exception) { } }
                 if (haveRt) resp.Add("RTP-Info", "rtptime=" + rt.ToString(CultureInfo.InvariantCulture));
             }
 

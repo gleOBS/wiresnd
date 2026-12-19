@@ -731,6 +731,7 @@ namespace WireSnd.Inputs.Dlna
             readonly Uri url;
             readonly string mime;
             readonly IInputSession sess;
+            readonly InputSegment segment;
             readonly Thread thread;
             readonly object decLock = new object();
             readonly long startMs;
@@ -748,6 +749,7 @@ namespace WireSnd.Inputs.Dlna
                 this.mime = mime;
                 this.startMs = startMs;
                 this.sess = sess;
+                segment = new InputSegment(sess);
                 Clock = new PlayClock(startMs);
                 thread = new Thread(Run) { IsBackground = true, Name = "DLNA playback" };
             }
@@ -813,7 +815,7 @@ namespace WireSnd.Inputs.Dlna
                             return;
                         }
                         if (cancel) return;   // stopped while the decoder was reading: not a sample more goes to the sink
-                        if (!sess.Write(buf, n, rate))
+                        if (!segment.Write(buf, n, rate))
                         {
                             if (!cancel) r.JobEnded(this, End.SessionClosed, L.T("dlna.sessClosed"));
                             return;

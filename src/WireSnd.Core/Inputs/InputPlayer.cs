@@ -154,7 +154,7 @@ namespace WireSnd.Core.Inputs
             s?.Close();
         }
 
-        sealed class Session : IInputSession
+        sealed class Session : IInputSession, IFlushAwareWriter
         {
             readonly InputPlayer owner;
             readonly object q = new object();
@@ -214,13 +214,16 @@ namespace WireSnd.Core.Inputs
                 }
             }
 
-            public bool Write(float[] data, int frames, int sampleRate)
+            public int Generation => flushGeneration;
+            public bool Write(float[] data, int frames, int sampleRate) => Write(data, frames, sampleRate, flushGeneration);
+
+            public bool Write(float[] data, int frames, int sampleRate, int generation)
             {
                 // bad arguments are a failure, not a success: the receiver is told to stop (an empty write is a harmless no-op)
                 if (data == null || frames < 0 || (long)frames * 2 > data.Length) return false;
                 if (sampleRate < 8000 || sampleRate > 384000) return false;
                 if (frames == 0) return !Closed;
-                int generation = flushGeneration;
+                if (generation != flushGeneration) return !Closed;
                 float[] src = data;
                 int n = frames, off = 0;
                 if (sampleRate == Rate) resampler = null; // a later conversion starts a new segment

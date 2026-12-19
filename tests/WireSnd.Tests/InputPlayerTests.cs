@@ -276,6 +276,24 @@ namespace WireSnd.Tests
 
         // ---- flush, volume ----
 
+        [Theory]
+        [InlineData(InputService.AirPlay, 44100)]
+        [InlineData(InputService.Dlna, 48000)]
+        public void A_packet_still_decoding_at_flush_cannot_enter_the_next_segment(InputService service, int rate)
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(service, Dev());
+            var stale = new InputSegment(session);
+            session.Flush();
+            var current = new InputSegment(session);
+            Assert.True(stale.Write(Const(Target, 0.5f), Target, rate));
+            Assert.True(current.Write(Const(Target, 0.25f), Target, Rate));
+            var output = Render(player, 480);
+            Assert.Equal(0.25f, output[200], 4);
+            session.Dispose();
+            Assert.False(stale.Write(Const(1, 1), 1, rate));
+        }
+
         [Fact]
         public void Flush_discards_the_remainder_of_a_blocked_write_without_closing_the_session()
         {

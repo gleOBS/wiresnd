@@ -94,6 +94,29 @@ namespace WireSnd.Core.Inputs
         bool Closed { get; }
     }
 
+    internal interface IFlushAwareWriter
+    {
+        int Generation { get; }
+        bool Write(float[] data, int frames, int sampleRate, int generation);
+    }
+
+    /// <summary>Capture before decoding so that a seek can invalidate even a write that has not started.</summary>
+    public readonly struct InputSegment
+    {
+        readonly IInputSession session;
+        readonly int generation;
+
+        public InputSegment(IInputSession session)
+        {
+            this.session = session;
+            generation = (session as IFlushAwareWriter)?.Generation ?? 0;
+        }
+
+        public bool Write(float[] data, int frames, int sampleRate) =>
+            session is IFlushAwareWriter writer ? writer.Write(data, frames, sampleRate, generation)
+                : session.Write(data, frames, sampleRate);
+    }
+
     /// <summary>A protocol front end (AirPlay, DLNA…). Created stopped; Dispose stops it and frees every socket.</summary>
     public interface IInputReceiver : IDisposable
     {
