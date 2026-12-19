@@ -451,6 +451,22 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void ClockBridgeResumesFromTheRetainedTailAfterAnOversizedWrite()
+        {
+            var clock = new SimClock();
+            var bridge = new DeviceClockBridge(1, Fs, 960, 2048, clock);
+            // A long capture packet arrives in one callback. Its beginning no longer exists in the ring.
+            var packet = new float[3072];
+            for (int i = 0; i < packet.Length; i++) packet[i] = i < packet.Length - 960 ? -0.25f : 0.25f;
+            bridge.Write(packet, packet.Length);
+            var output = new float[480];
+            bridge.Read(output, output.Length);
+            Assert.True(bridge.Overruns > 0);
+            Assert.Equal(0, bridge.Underruns);
+            Assert.All(output.Skip(24), sample => Assert.Equal(0.25f, sample, 4));
+        }
+
+        [Fact]
         public void ClockBridgeCountsUnderrunsAndOverruns()
         {
             var clk = new SimClock();

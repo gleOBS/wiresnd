@@ -106,8 +106,9 @@ namespace WireSnd.Core.HomeCinema
             w += frames;
             wFrames = w;
 
+            long timestamp = clock.NowNs;
             Volatile.Write(ref seq, seq + 1);
-            Volatile.Write(ref pubTimeNs, clock.NowNs);
+            Volatile.Write(ref pubTimeNs, timestamp);
             Volatile.Write(ref pubBlock, frames);
             Volatile.Write(ref pubFrames, w);
             Volatile.Write(ref seq, seq + 1);
@@ -146,6 +147,9 @@ namespace WireSnd.Core.HomeCinema
                     Volatile.Write(ref fill, est - pos);
                     return;
                 }
+                // A burst may have overwritten even the estimated target and the sinc look-behind.
+                // In that case re-prime against the published end, never a wrapped, unrelated position.
+                if (est - TargetFillFrames - (Half - 1) < w - CapacityFrames) est = w;
                 pos = est - TargetFillFrames;
                 rBase = (long)Math.Floor(pos);
                 rFrac = pos - rBase;
