@@ -33,6 +33,10 @@ namespace WireSnd.Core.Inputs
         // The one player of this version. To give each service or device its own output, replace `cur` by a map
         // "service/device -> player with its own IAudioOutput" and route Open() by its arguments; receivers only see
         // IInputAudioSink, so none of them changes (see InputsRuntime, where the output is opened).
+        // One render consumer. Even the largest read, including its filter history, fits in the ring.
+        // Allocate the scratch space once per player, not on the audio thread or on each track change.
+        readonly float[] readWindow = new float[Capacity * 2];
+        readonly SincKernel playbackKernel = SincKernel.Playout;
         readonly IInputGate gate;
         readonly object sync = new object();
         volatile Session cur;
@@ -166,7 +170,6 @@ namespace WireSnd.Core.Inputs
             volatile int flushGeneration;
             int resamplerGeneration; // single writer
             float[] tmp = new float[0];
-            float[] win = new float[0];      // audio thread
 
             public readonly InputService Service;
             public readonly InputDevice Device;
@@ -266,7 +269,8 @@ namespace WireSnd.Core.Inputs
             /// <summary>Audio thread.</summary>
             public void Read(float[] dst, int frames)
             {
-                var kernel = SincKernel.Playout;
+                var kernel = owner.playbackKernel;
+                var win = owner.readWindow;
                 int half = kernel.Half, produced = 0, winBase = 0;
                 double ratio = 1, startFrac = 0;
                 bool interpolate = false;
@@ -305,7 +309,6 @@ namespace WireSnd.Core.Inputs
                             {
                                 double end = frac + produced * ratio;
                                 int span = (half - 1) + (int)end + half + 2;
-                                if (win.Length < span * 2) win = new float[span * 2 + 256];
                                 CopyFromRing(r - (half - 1), win, 0, (int)Math.Min(span, w - (r - (half - 1))));
                                 winBase = half - 1;
                                 startFrac = frac;

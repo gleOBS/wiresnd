@@ -120,6 +120,21 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void Rate_correction_does_not_allocate_when_the_render_block_grows()
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(InputService.AirPlay, Dev());
+            Assert.True(session.Write(Const(Rate, 0.25f), Rate, Rate));
+            var buffer = new float[8192 * 2];
+            player.Render(buffer, 480, 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            player.Render(buffer, 8192, 0);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(0, allocated);
+            Assert.Equal(0.25f, buffer[buffer.Length - 1], 4);
+        }
+
+        [Fact]
         public void Native_rate_audio_breaks_the_previous_resampler_history()
         {
             using var player = new InputPlayer(OpenGate());
