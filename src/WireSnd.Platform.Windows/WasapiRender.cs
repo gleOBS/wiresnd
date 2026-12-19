@@ -167,11 +167,12 @@ namespace WireSnd.Platform.Windows
                 int devCh = devFmt.Channels;
 
                 var buf48 = new float[(bufferFrames + Chunk48) * 2 * 2];
-                var resampler = direct ? null : new SincResampler(Rate48, streamRate);
+                var resampler = direct ? null : new SincResampler(Rate48, streamRate, Chunk48);
                 var scratch = direct ? null : new float[resampler.MaxOutput(Chunk48) * 2];
-                var fifo = new float[(bufferFrames + Chunk48 * 4) * 2 * 2];   // device-rate stereo waiting to be written
+                // Before the final conversion there are fewer than bufferFrames waiting, then at most one chunk more.
+                var fifo = direct ? null : new float[checked(bufferFrames * 2 + scratch.Length)];
                 int fifoFrames = 0;
-                var outDev = new float[bufferFrames * devCh];
+                var outDev = direct ? null : new float[checked(bufferFrames * devCh)];
 
                 // pre-roll silence so the first callback has something to replace
                 render.GetBuffer((uint)bufferFrames);

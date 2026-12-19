@@ -83,8 +83,8 @@ namespace WireSnd.Platform.Windows
                     throw new NotSupportedException(L.T("wasapi.fmtUnsupported", fmt));
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
-                var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate) : null;
                 int capacity = checked((int)client.GetBufferSize());
+                var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate, capacity) : null;
                 var raw = new byte[checked(capacity * fmt.BlockAlign)];
                 var stereo = new float[checked(capacity * 2)];
                 var out48 = resampler == null ? null : new float[checked(resampler.MaxOutput(capacity) * 2)];

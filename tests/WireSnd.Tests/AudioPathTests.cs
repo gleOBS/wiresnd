@@ -179,6 +179,22 @@ namespace WireSnd.Tests
             Assert.Equal(0, p.Resyncs);
         }
 
+        [Fact]
+        public void PreparedCaptureResamplerDoesNotGrowOnFullPackets()
+        {
+            const int packet = 9600;
+            var r = new SincResampler(96000, 48000, packet);
+            var input = new float[packet * 2];
+            var output = new float[r.MaxOutput(packet) * 2];
+            r.Process(input, 480, output);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int first = r.Process(input, packet, output);
+            int second = r.Process(input, packet, output);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(packet, first + second);
+            Assert.Equal(0, allocated);
+        }
+
         [Theory]
         [InlineData(44100, 48000)]
         [InlineData(48000, 44100)]

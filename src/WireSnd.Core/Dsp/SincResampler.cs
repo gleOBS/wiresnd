@@ -89,11 +89,17 @@ namespace WireSnd.Core.Dsp
         int count;              // frames in buf
         double pos;             // read position in buf, frames
 
-        public SincResampler(int inRate, int outRate)
+        public SincResampler(int inRate, int outRate) : this(inRate, outRate, 0) { }
+
+        /// <summary>Reserve the largest expected input packet plus the filter's retained history.</summary>
+        public SincResampler(int inRate, int outRate, int maxInputFrames)
         {
+            if (inRate <= 0) throw new ArgumentOutOfRangeException(nameof(inRate));
+            if (outRate <= 0) throw new ArgumentOutOfRangeException(nameof(outRate));
+            if (maxInputFrames < 0) throw new ArgumentOutOfRangeException(nameof(maxInputFrames));
             step = (double)inRate / outRate;
             kernel = new SincKernel(Taps, 512, Math.Min(1.0, (double)outRate / inRate) * 0.96, 9.0);
-            buf = new float[4096];
+            buf = new float[Math.Max(4096, checked((maxInputFrames + Taps) * 2))];
             count = kernel.Half - 1;   // leading zeros: the first output sits on the first input frame
             pos = kernel.Half - 1;
         }
