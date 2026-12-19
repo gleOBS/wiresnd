@@ -1,7 +1,7 @@
 # Progress
 
 Branch: `feature/home-cinema` (from `main` 0155ef2). Pushed after every block so that Codex or Claude Code can continue.
-Last update: 2026-12-14.
+Last update: 2026-12-19 (hardware session on the owner's PC, see below).
 
 ## Stage 0 — audit (done)
 - Whole solution (including net48 WinForms) builds on Linux with .NET 10.0.116 (apt package `dotnet-sdk-10.0`).
@@ -36,7 +36,19 @@ Last update: 2026-12-14.
 | Router editor extras | Core/HomeCinema/FilterText.cs (+ RouteHistory), RouteEditing.ResponseCurve; RouterForm | filters column in a short text form, bass row (crossover, LFE gain, Small channels), undo/redo of applied versions, response plot window |
 | Window | App.WinForms/HomeCinemaForm.cs | tray menu item, source/outputs/preset/volume/mute/start/stop, channel test with "now playing", per-device delay, device format report, profile in AppData + JSON load/save, refuses to start while Multiroom is on or when the source is also an output |
 
-## Done but NOT verified on a device (Windows, compiled only)
+## Hardware session on the owner's PC (2026-12-14…16, Claude Code)
+- Ran on Windows 10 22H2: Realtek 4 ch (mask 0x33) → Logitech Z-540, Samsung TV over NVIDIA HDMI 2 ch, source Steam
+  Streaming Speakers. Results: HARDWARE-TESTS.md (format probe, start/stop, channel order, lost device, stereo on all
+  speakers passed; TV delay measured 70–75 ms).
+- Fixed: Home Cinema now starts again by itself after a lost device or a format change (confirmed live); a late failure
+  of an old runtime no longer stops the new one; the channel test follows the volume (≤ −20 dBFS); stereo content in a
+  5.1 source is upmixed (the TV and the rears were silent); three presets in the list — 5.1 (default), Stereo on all
+  speakers (left/right on every pair, the TV included), Night — the others behind "Show all presets"; duplicates
+  removed and old profiles moved over; engine notes go to the log.
+- Found, not fixed: the window is reached only from the tray menu; the volume slider is not saved; with only the Home
+  Cinema window visible an external close hides it instead of closing WireSnd (KNOWN-ISSUES).
+
+## Done, first run on the PC (see HARDWARE-TESTS.md for what is still open)
 - `src/WireSnd.Platform.Windows/WasapiMultichannelRender.cs`: shared event mode (IAudioClient3 minimum period with fallback), optional exclusive mode with fallback, float/PCM16 (TPDF)/24/32 output, MMCSS.
 - `src/WireSnd.Platform.Windows/WasapiFormatProbe.cs`: report of endpoint mix format, mask, periods and supported 2/4/6/8-channel formats.
 
@@ -48,5 +60,6 @@ HARDWARE-TESTS (12 checks for the owner), VIRTUAL-INPUT (stage 6 research, no dr
 (prompt for the owner's local Claude Code session). No screenshots: the window has never been run.
 
 ## Test totals
+- Windows (owner's PC), 2026-12-14, 428b590: 651 tests, all passed.
 - Linux, 2026-12-14: 645 tests, all 645 passed in the last run (the old timing test `SilenceFillTests.StalledCaptureThreadLosesNoAudio` sometimes fails on Linux). Home Cinema tests: 143.
 - Allocation tests take the smallest of a few runs (`Hc.AllocatedBytes`): tiered JIT once allocated on the test thread.

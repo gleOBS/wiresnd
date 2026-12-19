@@ -1,7 +1,6 @@
 # Hardware tests
 
-Nothing here has been run on a real device yet: the work so far was done in a Linux cloud sandbox without audio
-hardware. Every Windows class is compiled only. Fill this file in on the owner's PC.
+Run on the owner's PC (Windows 10 22H2) on 2026-12-14…16 with Claude Code. Items marked "not run" are still open.
 
 ## Setup to test
 - Realtek, 4 channels → Logitech Z-540 (expected order FL FR RL RR, unverified).
@@ -12,16 +11,19 @@ hardware. Every Windows class is compiled only. Fill this file in on the owner's
 | # | Test | How | Result |
 |---|---|---|---|
 | 1 | Format probe | "Device formats" button; record channels, rate, mask, period (no device IDs) | **passed** 2026-12-14, see below |
-| 2 | Start/stop | Tray → Home Cinema… → pick source and outputs → Start, at low volume | not run |
+| 2 | Start/stop | Tray → Home Cinema… → pick source and outputs → Start, at low volume | **passed** 2026-12-14: started and stopped many times, presets switched while playing |
 | 3 | Channel order | Channel test: each burst must come from the named speaker | **passed** 2026-12-14: FL FR RL RR on the Z-540, L R on the TV, each from its own speaker |
 | 4 | Dropouts | 30 min of music; watch the log and listen | not run |
 | 5 | TV drift | 1 h film; centre must stay in sync (DeviceClockBridge ratio within ±0.5 %) | not run |
-| 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | not run |
+| 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | **partly**: measured with a C170 webcam microphone, TV 75.1 ms (12-14) and 69.6 ms (12-16), Realtek 0; clap test not done |
 | 7 | Night / limiter | loud film scene with Night preset; no clipping | not run |
 | 8 | Multiroom untouched | Multiroom source/speakers still work when Home Cinema is stopped | not run |
 | 9 | Router live | Frequency Router: add `FC → Send → rl:0 −9 dB`, Apply while playing; no click, centre also from the left front; Undo removes it | not run |
 | 10 | Other sample rates | Set Realtek or the source to 44.1 kHz in Windows; status line shows the conversion; no pitch change or crackle | not run |
 | 11 | Native 5.1 source | Source device set to 5.1 in Windows; Windows speaker test of that device: each speaker in its place, centre on the TV | not run |
+| 13 | Lost device | Change an output's format in Windows or switch the TV off while playing | **passed** 2026-12-16: 0x88890004, "waiting for the device", started again by itself after 2 s |
+| 14 | Stereo on all speakers | Preset "Stereo on all speakers", music | **passed** 2026-12-16: fronts, rears and TV all play, left and right in place (owner) |
+| 15 | Stereo inside a 5.1 source | Source device set to 5.1, music from a browser, preset 5.1 | fix in 964f119; not confirmed by ear yet |
 | 12 | Response plot | Frequency response… for FC → tv:0 with FC in Small channels: falls off below 80 Hz | not run |
 
 ## Device formats (2026-12-14, Windows 10 22H2)

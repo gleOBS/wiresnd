@@ -7,5 +7,8 @@
 | 2026-12-14 | 205f7b6 | Linux container, .NET 10.0.116 | 619 | 618 | 1 | SilenceFill timing test, pre-existing; 118 Home Cinema tests |
 | 2026-12-14 | b56ef36 + docs | Linux container, .NET 10.0.116 | 645 | 645 | 0 | 143 Home Cinema tests; the SilenceFill timing test passed this time |
 
-No hardware test has been run yet: see HARDWARE-TESTS.md. Windows-only classes (WASAPI render, multichannel loopback,
-format probe, microphone capture, the two windows) are compiled on Linux but never executed.
+Hardware results: HARDWARE-TESTS.md. On the PC the WASAPI render, multichannel loopback, format probe, microphone
+capture and both windows ran.
+| 2026-12-14 | 01a30dc | Windows 10 22H2, owner's PC, .NET 10 SDK | 645 | 645 | 0 | first run on Windows |
+| 2026-12-14 | 964f119 | Windows 10 22H2, owner's PC | 646 | 646 | 0 | |
+| 2026-12-14 | 428b590 | Windows 10 22H2, owner's PC | 651 | 651 | 0 | three presets, stereo on all speakers |

@@ -1,8 +1,15 @@
 # Latency report
 
-**No latency has been measured yet.** The work so far ran in a Linux sandbox with no audio devices. This file gives the
-method and an estimate from the code; the numbers have to be replaced by measurements on the owner's PC
-(HARDWARE-TESTS.md, items 6 and 9).
+**Measured on the owner's PC (2026-12-14…16):**
+| What | Value | How |
+|---|---|---|
+| Samsung TV over NVIDIA HDMI, relative to the Realtek | 75.1 ms, later 69.6 ms | "Measure delays", Logitech C170 webcam microphone |
+| Realtek → Z-540 | 0 ms (reference) | same |
+| Added delay shown by the window, 5.1 source, with the TV | about 135 ms | status line: master period + 30 ms bridge + alignment to the TV |
+| Both outputs' shared-mode period | 10 ms (480 frames), no smaller period offered | format probe |
+
+Not measured: the Realtek path alone (Phantom Center), a clap/lip-sync check by ear, end-to-end delay from the app to the
+speakers. The rest of this file is the method and the estimate from the code.
 
 ## Chain (default settings)
 | Stage | Where | Estimate |
