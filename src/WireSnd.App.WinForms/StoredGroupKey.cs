@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 
 namespace WireSnd.App.WinForms
@@ -9,6 +10,21 @@ namespace WireSnd.App.WinForms
         public string Encoded { get; private set; } = "";
         public string Value { get; private set; } = "";
         public bool Unreadable { get; private set; }
+
+        public void LoadSettings(IEnumerable<string> lines, Func<string, string> unprotect)
+        {
+            // An empty duplicate must not silently remove an existing key. Old files
+            // without any protected value still represent an explicitly open group.
+            string encoded = "";
+            foreach (string line in lines)
+            {
+                int eq = line.IndexOf('=');
+                if (eq < 0 || !line.Substring(0, eq).Trim().Equals("GroupKeyDpapi", StringComparison.OrdinalIgnoreCase)) continue;
+                string value = line.Substring(eq + 1).Trim();
+                if (value.Length != 0) encoded = value;
+            }
+            Load(encoded, unprotect);
+        }
 
         public void Load(string encoded, Func<string, string> unprotect)
         {

@@ -134,7 +134,7 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
                 if (d.TryGetValue("Language", out v)) s.Language = L.Normalize(v);
-                if (d.TryGetValue("GroupKeyDpapi", out v) && v.Length > 0) s.storedKey.Load(v, encoded =>
+                s.storedKey.LoadSettings(lines, encoded =>
                     Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(encoded), Entropy, DataProtectionScope.CurrentUser)));
 
                 // the outputs: OutputN lines, or (an older file) the single output made of the old fields
@@ -203,6 +203,8 @@ namespace WireSnd.App.WinForms
                 var first = Outputs[0];
                 var lines = new List<string>
                 {
+                    // A truncated file must not enable a role before the protected key is present.
+                    "GroupKeyDpapi=" + encodedKey,
                     "Source=" + (Source ? "1" : "0"),
                     "Sink=" + (Sink ? "1" : "0"),
                     "CaptureId=" + CaptureId,
@@ -225,7 +227,6 @@ namespace WireSnd.App.WinForms
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
                     "Language=" + Language,
-                    "GroupKeyDpapi=" + encodedKey,
                 };
                 for (int i = 0; i < Outputs.Count; i++)
                     lines.Add("Output" + i.ToString(CultureInfo.InvariantCulture) + "=" + Outputs[i].Serialize());

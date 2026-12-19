@@ -7,6 +7,28 @@ namespace WireSnd.Tests
 {
     public class StoredGroupKeyTests
     {
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void BlankDuplicateCannotOpenAProtectedGroup(bool readable)
+        {
+            var key = new StoredGroupKey();
+            key.LoadSettings(new[] { "GroupKeyDpapi=opaque==", "groupkeydpapi =  " },
+                _ => readable ? "phrase" : throw new CryptographicException());
+            Assert.Equal("opaque==", key.Encoded);
+            Assert.Equal(!readable, key.Unreadable);
+            Assert.Equal(readable ? "phrase" : "", key.Value);
+        }
+
+        [Fact]
+        public void LegacyUnkeyedSettingsRemainOpen()
+        {
+            var key = new StoredGroupKey();
+            key.LoadSettings(new[] { "Source=1", "GroupKeyDpapi=" }, _ => throw new InvalidOperationException());
+            Assert.Empty(key.Encoded);
+            Assert.False(key.Unreadable);
+        }
+
         [Fact]
         public void UnreadableKeySurvivesUntilConfirmedReset()
         {
