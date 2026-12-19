@@ -57,7 +57,8 @@ namespace WireSnd.Core.HomeCinema
         IRenderOverride test;
         /// <summary>
         /// While set and not done, the devices play this channel test or measurement instead of the source (the source keeps being
-        /// drained). Set null to go back to the source. Tests set their own level. Engine mute also silences the test.
+        /// drained). Calibration stays silent before the microphone starts and after the last sweep until released.
+        /// Set null to go back to the source. Tests set their own level. Engine mute also silences the test.
         /// </summary>
         public IRenderOverride Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
 
@@ -206,8 +207,11 @@ namespace WireSnd.Core.HomeCinema
         {
             sourceBridge.Read(src, n);
             var t = Volatile.Read(ref test);
-            if (t != null && !t.Done && !Engine.Muted) t.Fill(dev, n);
-            else if (AuditionOnly || t != null && Engine.Muted)
+            var measurement = t as LatencyCalibration;
+            bool muted = Engine.Muted;
+            if (t != null && !muted && !t.Done && (measurement == null || measurement.RecordedFrames > 0))
+                t.Fill(dev, n);
+            else if (AuditionOnly || measurement != null || t != null && muted)
             {
                 for (int d = 0; d < dev.Length; d++) Array.Clear(dev[d], 0, n * devChannels[d]);
             }

@@ -400,6 +400,7 @@ namespace WireSnd.App.WinForms
                 cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal) EndMeasurement(DeviceError(e)); });
                 calibration = cal;
                 micCapture = cap;
+                runtime.Test = cal;
                 cap.Start();
                 measureDoneAt = DateTime.MinValue;
                 measureTimer.Start();
@@ -415,12 +416,9 @@ namespace WireSnd.App.WinForms
             var cal = calibration;
             if (cal == null || !Running) { EndMeasurement(null); return; }
             if (DateTime.UtcNow > measurementDeadline) { EndMeasurement(L.T("hc.timeout")); return; }
-            // the microphone runs a moment before the sweeps start, so that the first one is recorded whole
-            if (runtime.Test == null && cal.RecordedFrames > 0 && measureDoneAt == DateTime.MinValue && !cal.Done) { runtime.Test = cal; return; }
             if (!cal.Done) return;
             if (measureDoneAt == DateTime.MinValue) { measureDoneAt = DateTime.UtcNow; return; }
             if (DateTime.UtcNow - measureDoneAt < TimeSpan.FromSeconds(1)) return;   // the slowest device's tail
-            runtime.Test = null;
             List<DeviceLatencyResult> results;
             try { results = cal.Analyze(); }
             catch (Exception e) { EndMeasurement(DeviceError(e)); return; }

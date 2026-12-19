@@ -188,6 +188,39 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void CalibrationKeepsMusicSilentUntilRecordingIsReleased()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var master = new MockOutput("a", 4);
+            using var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { master, new MockOutput("b", 2) });
+            rt.Start();
+            var signal = Enumerable.Repeat(0.5f, 960).ToArray();
+            void Feed()
+            {
+                master.Played.Clear();
+                for (int i = 0; i < 30; i++) { cap.Push(signal, 480); master.Pull(480); }
+            }
+
+            Feed();
+            Assert.True(Hc.Peak(master.Channel(0)) > 0.01);
+            var cal = new LatencyCalibration(profile.Hardware, 48000, 30, -24, 0.02, 0.05, 0);
+            rt.Test = cal;
+            Feed(); // still waiting for the first microphone frame
+            Assert.False(cal.Done);
+            Assert.Equal(0, Hc.Peak(master.Channel(0)));
+            cal.Record(signal, 480, 2);
+            Feed();
+            Assert.True(cal.Done);
+            Assert.InRange(Hc.Peak(master.Channel(0)), 0.01, 0.064);
+            Feed(); // microphone is still recording the room response
+            Assert.Equal(0, Hc.Peak(master.Channel(0)));
+            rt.Test = null;
+            Feed();
+            Assert.True(Hc.Peak(master.Channel(0)) > 0.01);
+        }
+
+        [Fact]
         public void ChannelTestPlaysOneChannelAtATimeThenTheSourceComesBack()
         {
             var profile = DefaultProfiles.OwnerSetup();
