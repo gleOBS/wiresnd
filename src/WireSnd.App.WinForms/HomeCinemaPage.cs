@@ -304,7 +304,8 @@ namespace WireSnd.App.WinForms
             cmbPreset.BeginUpdate();
             cmbPreset.Items.Clear();
             foreach (var p in FactoryPresets.All())
-                if (chkAllPresets.Checked || FactoryPresets.Basic.Contains(p.Id)) cmbPreset.Items.Add(new PresetItem(p));
+                if (chkAllPresets.Checked || FactoryPresets.Basic.Contains(p.Id) || p.Id == profile.Sound?.Id)
+                    cmbPreset.Items.Add(new PresetItem(p));
             if (profile.Sound != null && FactoryPresets.Get(profile.Sound.Id) == null)
                 cmbPreset.Items.Add(new PresetItem(profile.Sound));
             cmbPreset.EndUpdate();
@@ -325,6 +326,7 @@ namespace WireSnd.App.WinForms
         {
             if (!(cmbPreset.SelectedItem is PresetItem item)) return;
             profile.Sound = item.Preset.Clone();
+            if (!chkAllPresets.Checked) FillPresets();
             Save();
             if (Running) { StopRuntime(null); StartRuntime(); }   // the engine takes the preset when it is made
         }
@@ -333,7 +335,7 @@ namespace WireSnd.App.WinForms
         void ChangeLatency(OutputDevice d, double ms)
         {
             if (settingLatency) return;
-            if (Math.Abs(d.LatencyMs - ms) < 0.5) return;
+            if (d.LatencyMs == ms) return;
             d.LatencyMs = ms;
             Save();
             if (Running) { StopRuntime(null); StartRuntime(); }
@@ -380,7 +382,7 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>
-        /// Plays a sweep on the first channel of each device in turn while the chosen microphone records, then sets every
+        /// Plays a sweep on one assigned channel of each device in turn while the chosen microphone records, then sets every
         /// device delay from where the sweeps were heard (LatencyCalibration). Nothing changes unless every device was heard.
         /// </summary>
         void StartMeasurement()
@@ -547,7 +549,7 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>Pink-noise bursts, one channel at a time, to check which speaker is which (§19): at the volume of the
-        /// window, but never above −20 dBFS.</summary>
+        /// window, but never above −30 dBFS.</summary>
         void ToggleTest()
         {
             if (step == 3 && !Active) StartRuntime();

@@ -203,9 +203,10 @@ namespace WireSnd.App.WinForms
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
             try
             {
-                profile = changed ? Speakers.Build(draft, original) : ProfileJson.Read(ProfileJson.Write(original)).Profile;
-                profile.Hardware.CaptureEndpointId = draft.CaptureEndpointId;
-                _ = new HomeCinemaEngine(profile, 48000, ChannelLayout.Stereo);
+                var candidate = changed ? Speakers.Build(draft, original) : ProfileJson.Read(ProfileJson.Write(original)).Profile;
+                candidate.Hardware.CaptureEndpointId = draft.CaptureEndpointId;
+                _ = new HomeCinemaEngine(candidate, 48000, ChannelLayout.Stereo);
+                profile = candidate;
                 return true;
             }
             catch (Exception e) { Status(DeviceError(e)); return false; }
