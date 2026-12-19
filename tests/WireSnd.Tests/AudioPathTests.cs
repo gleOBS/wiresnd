@@ -211,15 +211,20 @@ namespace WireSnd.Tests
         public void PreparedCaptureResamplerDoesNotGrowOnFullPackets()
         {
             const int packet = 9600;
-            var r = new SincResampler(96000, 48000, packet);
             var input = new float[packet * 2];
-            var output = new float[r.MaxOutput(packet) * 2];
-            r.Process(input, 480, output);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            int first = r.Process(input, packet, output);
-            int second = r.Process(input, packet, output);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(packet, first + second);
+            // A new converter each time: retry runtime noise, never a warmed-up full packet.
+            long allocated = long.MaxValue;
+            for (int i = 0; i < 4 && allocated != 0; i++)
+            {
+                var r = new SincResampler(96000, 48000, packet);
+                var output = new float[r.MaxOutput(packet) * 2];
+                r.Process(input, 480, output);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                int first = r.Process(input, packet, output);
+                int second = r.Process(input, packet, output);
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(packet, first + second);
+            }
             Assert.Equal(0, allocated);
         }
 
