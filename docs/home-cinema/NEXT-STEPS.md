@@ -36,7 +36,7 @@ Nothing is applied unless every device was heard. Not verified on a device.
 Also done: rate converters at the edges (devices and sources not at 48 kHz), router editor extras (filters column,
 bass row, undo/redo, response plot), all §28 documents that can be written without the PC.
 
-1. **On the owner's PC** (CLAUDE-CODE-HANDOFF.md has the ready prompt): build, install, run HARDWARE-TESTS.md 1–12,
+1. **Codex**: docs/codex/TASK.md (quality audit, then one window and any speaker set). Prompt: docs/codex/PROMPT.md.
    fix what fails, fill LATENCY-REPORT.md and screenshots.
 2. **Latency knob**: put the bridge target (`bufferMs`, 30 ms) in the window if measurements show it matters.
 3. **Calibration per channel** if the Z-540 front and rear differ.

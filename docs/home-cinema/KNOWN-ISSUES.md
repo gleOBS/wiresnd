@@ -18,12 +18,14 @@
   real time from the moment the sweeps start (it looks for each sweep within −0.2…+1.3 s of its scheduled place).
 - Found on the PC 2026-12-14: changing the format of an output in Windows (or losing the device) stopped Home Cinema with
   0x88890004 and it stayed stopped. Now the window waits and starts again by itself every 2 s until it works or Stop is
-  pressed. To be confirmed on the PC.
+  pressed. Confirmed on the PC on 2026-12-16 (restarted by itself 2 s after 0x88890004).
 - Found on the PC 2026-12-14: the channel test ignored the volume slider. Now it follows it, never above −20 dBFS.
 - Found on the PC 2026-12-14: with the source device set to 5.1 in Windows, stereo content (music, browser) played from
   FL/FR only; the TV and the rears were silent, because any 5.1 source was taken as real 5.1. Now FL/FR-only sound for
   1 s is upmixed like a stereo source, and the native channels come back (50 ms fade) when another channel has sound.
   To be confirmed on the PC.
+- The Home Cinema window is reached only from the tray menu, and the Frequency Router and the response plot are
+  separate windows (docs/codex/TASK.md, phase 2).
 - The volume slider is not saved: it is −20 dB after every start of WireSnd.
 - If only the Home Cinema window is visible (main window in the tray), an external close request (taskkill, installer)
   hides it instead of closing WireSnd.
