@@ -61,6 +61,29 @@ namespace WireSnd.Core.HomeCinema
         /// </summary>
         public IRenderOverride Test { get => Volatile.Read(ref test); set => Volatile.Write(ref test, value); }
 
+        // One producer per meter. The UI consumes peaks independently of callback frequency.
+        readonly float[] peaks;
+        public bool AuditionOnly { get; set; }
+        public int TakeSourceDb() => TakeDb(0);
+        public int TakeOutputDb(int device) => TakeDb(device + 1);
+
+        int TakeDb(int slot)
+        {
+            float peak = Interlocked.Exchange(ref peaks[slot], 0);
+            return peak > 0 ? (int)Math.Round(20 * Math.Log10(peak)) : -90;
+        }
+
+        void Observe(int slot, float[] samples, int count)
+        {
+            float peak = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float v = Math.Abs(samples[i]);
+                if (v > peak && !float.IsInfinity(v)) peak = v;
+            }
+            if (peak > Volatile.Read(ref peaks[slot])) Volatile.Write(ref peaks[slot], peak);
+        }
+
         readonly IMultichannelCapture capture;
         readonly int srcChannels;
         readonly IReadOnlyList<IMultichannelOutput> outputs;
@@ -103,6 +126,7 @@ namespace WireSnd.Core.HomeCinema
             sourceBridge = new DeviceClockBridge(srcChannels, sampleRate, target);
             int n = outputs.Count;
             bridges = new DeviceClockBridge[n];
+            peaks = new float[n + 1];
             devChannels = new int[n];
             dev = new float[n][];
             for (int d = 0; d < n; d++)
@@ -158,6 +182,7 @@ namespace WireSnd.Core.HomeCinema
         void OnCapture(float[] interleaved, int frames, int channels, long hostTimeNs, CaptureFlags flags)
         {
             if (frames <= 0 || channels != srcChannels) return;
+            Observe(0, interleaved, frames * channels);
             if (capConv == null) { sourceBridge.Write(interleaved, frames); return; }
             for (int done = 0; done < frames;)
             {
@@ -181,7 +206,11 @@ namespace WireSnd.Core.HomeCinema
         {
             sourceBridge.Read(src, n);
             var t = Volatile.Read(ref test);
-            if (t != null && !t.Done) t.Fill(dev, n);
+            if (t != null && !t.Done && !Engine.Muted) t.Fill(dev, n);
+            else if (AuditionOnly || t != null && Engine.Muted)
+            {
+                for (int d = 0; d < dev.Length; d++) Array.Clear(dev[d], 0, n * devChannels[d]);
+            }
             else Engine.Process(src, n, dev);
             for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
         }
@@ -247,7 +276,11 @@ namespace WireSnd.Core.HomeCinema
             readonly HomeCinemaRuntime r;
             public void Prepare(int rate) => r.PrepareOutput(0, rate);
             public MasterSource(HomeCinemaRuntime r) { this.r = r; }
-            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderMaster(interleaved, frames, channels);
+            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
+            {
+                r.RenderMaster(interleaved, frames, channels);
+                r.Observe(1, interleaved, frames * channels);
+            }
         }
 
         sealed class BridgeSource : IMultichannelRenderSource
@@ -256,7 +289,11 @@ namespace WireSnd.Core.HomeCinema
             readonly int d;
             public void Prepare(int rate) => r.PrepareOutput(d, rate);
             public BridgeSource(HomeCinemaRuntime r, int d) { this.r = r; this.d = d; }
-            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderSecondary(d, interleaved, frames, channels);
+            public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
+            {
+                r.RenderSecondary(d, interleaved, frames, channels);
+                r.Observe(d + 1, interleaved, frames * channels);
+            }
         }
 
         public void Dispose()

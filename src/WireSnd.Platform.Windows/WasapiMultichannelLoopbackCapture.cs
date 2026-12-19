@@ -46,6 +46,13 @@ namespace WireSnd.Platform.Windows
 
         public static int MixSampleRate(string renderDeviceId) => ReadMixFormat(renderDeviceId).SampleRate;
 
+        public static int OutputFormat(string id, out uint mask)
+        {
+            var format = ReadMixFormat(id);
+            mask = format.ChannelMask;
+            return format.Channels;
+        }
+
         static WaveFormatInfo ReadMixFormat(string id)
         {
             IMMDeviceEnumerator en = null;

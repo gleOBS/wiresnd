@@ -23,7 +23,7 @@ namespace WireSnd.Core.HomeCinema
     }
 
     /// <summary>
-    /// Measures how late each device sounds compared with the others (§19, stage 7): a log sweep is played on the first
+    /// Measures how late each device sounds compared with the others (§19, stage 7): a log sweep is played on the first assigned full-range
     /// channel of every device in turn at known frames of the engine timeline while one microphone records; the
     /// difference between where each sweep is found in the recording and where it was scheduled is that device's delay.
     /// Only differences matter, so the microphone needs no timestamps. The bridge delay that the runtime adds in front of
@@ -32,7 +32,7 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
-        readonly int[] devChannels;
+        readonly int[] devChannels, sweepChannels;
         readonly float[] sweep;
         readonly int lead, spacing, total;
         readonly double sampleRate, bridgeMs;
@@ -54,7 +54,14 @@ namespace WireSnd.Core.HomeCinema
             this.sampleRate = sampleRate;
             this.bridgeMs = bridgeMs;
             devChannels = new int[hardware.Devices.Count];
-            for (int d = 0; d < devChannels.Length; d++) devChannels[d] = hardware.Devices[d].Channels;
+            sweepChannels = new int[devChannels.Length];
+            for (int d = 0; d < devChannels.Length; d++)
+            {
+                var device = hardware.Devices[d];
+                devChannels[d] = device.Channels;
+                int fullRange = device.Assignments.FindIndex(x => x != "-" && x != "LFE");
+                sweepChannels[d] = fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE"));
+            }
             int n = (int)Math.Round(sweepSeconds * sampleRate);
             sweep = TestSignals.LogSweep(300, Math.Min(8000, sampleRate * 0.4), sampleRate, n, Math.Pow(10, levelDbfs / 20));
             int fade = Math.Min(n / 4, (int)(0.01 * sampleRate));
@@ -86,7 +93,7 @@ namespace WireSnd.Core.HomeCinema
                 long rel = pos - lead;
                 int d = (int)(rel / spacing);
                 int k = (int)(rel % spacing);
-                if (k < sweep.Length) deviceInterleaved[d][i * devChannels[d]] = sweep[k];
+                if (k < sweep.Length) deviceInterleaved[d][i * devChannels[d] + sweepChannels[d]] = sweep[k];
             }
         }
 

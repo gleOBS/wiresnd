@@ -131,7 +131,9 @@ namespace WireSnd.Core.HomeCinema
             for (int d = 0; d < hardware.Devices.Count; d++)
             {
                 devChannels[d] = hardware.Devices[d].Channels;
-                for (int c = 0; c < devChannels[d]; c++) list.Add((d, c));
+                var roles = hardware.Devices[d].Assignments;
+                for (int c = 0; c < devChannels[d]; c++)
+                    if (c >= roles.Count || roles[c] != "-") list.Add((d, c));
             }
             order = list.ToArray();
 

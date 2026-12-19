@@ -55,6 +55,30 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal((0, 0), test.Current);
         }
 
+        [Fact]
+        public void MetersReportActualOutputAndAnAuditionNeverFallsThroughToMusic()
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var master = new MockOutput("master", 4);
+            using var rt = new HomeCinemaRuntime(p, cap, new IMultichannelOutput[] { master, new MockOutput("b", 2) })
+                { AuditionOnly = true };
+            rt.Start();
+            var signal = Enumerable.Repeat(0.5f, 960).ToArray();
+            for (int i = 0; i < 20; i++) { cap.Push(signal, 480); master.Pull(480); }
+            Assert.Equal(-6, rt.TakeSourceDb());
+            Assert.Equal(-90, rt.TakeSourceDb());
+            Assert.Equal(-90, rt.TakeOutputDb(0));
+            rt.Test = new ChannelTest(p.Hardware, 48000, -30);
+            rt.Engine.SetMute(true);
+            master.Pull(480);
+            Assert.Equal(-90, rt.TakeOutputDb(0));
+            rt.Engine.SetMute(false);
+            master.Pull(480);
+            Assert.InRange(rt.TakeOutputDb(0), -80, -30);
+            Assert.Equal(-90, rt.TakeOutputDb(1));
+        }
+
         sealed class MockCapture : IAudioCapture
         {
             public string DeviceId => "mock-capture";
