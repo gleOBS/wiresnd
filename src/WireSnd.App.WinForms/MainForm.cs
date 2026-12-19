@@ -82,6 +82,16 @@ namespace WireSnd.App.WinForms
             chkSink = NewToggle("", "chkSink");
             chkAutostart = NewToggle("", "chkAutostart");
             chkCloseToTray = NewToggle("", "chkCloseToTray");
+            Theme.Dark = settings.DarkTheme && !settings.LegacyUi;
+            chkDark = NewToggle("", "chkDark");
+            chkDark.Checked = settings.DarkTheme;
+            chkDark.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                settings.DarkTheme = chkDark.Checked;
+                settings.Save();
+                BeginInvoke(new Action(() => { ApplyView(); chkDark.Focus(); }));
+            };
             chkLegacyUi = NewToggle("", "chkLegacyUi");
             InitNames();
 

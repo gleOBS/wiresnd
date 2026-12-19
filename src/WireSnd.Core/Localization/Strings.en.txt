@@ -209,7 +209,7 @@ hc.router.filtersHelp=Separated by “;”, dot for decimals: peq 1000 -3 1.4 (H
 hc.router.from=From
 hc.router.gain=Gain, dB
 hc.router.high=To Hz
-hc.router.hint=Each row sends a source (or a band of it) to a bus or speaker. Send copies, Redirect moves the band, Suppress removes it. Empty Hz = no band limit. Bass management links are not listed: they come from the bass settings.
+hc.router.hint=Each row sends a signal to a speaker or bus. Copy keeps the original signal, Redirect moves a band, Suppress removes it. Blank limits use the full range. Bass is configured below.
 hc.router.invert=Invert
 hc.router.lfeGain=LFE gain, dB
 hc.router.low=From Hz
@@ -691,3 +691,7 @@ hc.noRoute=Input detected. Check the channel assignments and routes.
 hc.muted=Uncheck Mute to hear audio.
 hc.probed=Formats copied. Details are in the log.
 hc.startSetup=Choose your speakers to get started.
+app.dark=Dark theme
+hc.router.send=Copy
+hc.router.redirect=Redirect
+hc.router.suppress=Suppress

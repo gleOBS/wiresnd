@@ -24,7 +24,7 @@ namespace WireSnd.App.WinForms
         readonly Label lblVersion = new Label { AutoSize = true };
         readonly Label lblPageTitle = new Label { AutoSize = true, Tag = "title" };
 
-        CheckBox chkLegacyUi;
+        CheckBox chkLegacyUi, chkDark;
         Control viewRoot, playersRoot;
         NavList nav;
         TabControl tabs;
@@ -113,7 +113,7 @@ namespace WireSnd.App.WinForms
             yield return txtSource; yield return btnCalibrate; yield return lblSinkDelay;
             yield return lblSourceInfo; yield return lblKeyState;
             yield return txtGroupKey; yield return chkShowGroupKey; yield return lblGroupKeyHint;
-            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return lblVersion;
+            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return chkDark; yield return lblVersion;
             yield return btnWizard; yield return lblGroupKeyWeak; yield return cmbLanguage;
             yield return lblStatus; yield return log; yield return lblStatusBar; yield return lblPageTitle;
             yield return playersRoot;
@@ -128,6 +128,9 @@ namespace WireSnd.App.WinForms
         void ApplyView()
         {
             bool modern = !settings.LegacyUi;
+            Theme.Dark = modern && settings.DarkTheme;
+            chkDark.Enabled = modern;
+            chkDark.Text = L.T("app.dark");
             bool wasLoading = loading;
             loading = true;
             SuspendLayout();
@@ -358,6 +361,7 @@ namespace WireSnd.App.WinForms
                 case 5: // Программа
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
+                    p.Toggle(chkDark);
                     p.Toggle(chkLegacyUi);
                     cmbLanguage.Width = S(240);
                     p.Field(L.T("f.language"), cmbLanguage);
@@ -481,16 +485,41 @@ namespace WireSnd.App.WinForms
                 Color fc = c.ForeColor;
                 if (modern)
                 {
-                    if (fc == SystemColors.ControlText) c.ForeColor = Theme.Text;
-                    else if (fc == SystemColors.GrayText) c.ForeColor = Theme.TextSub;
-                    else if (fc == Color.Firebrick) c.ForeColor = Theme.Warn;
+                    if (c.Tag as string == "warning" || fc == Color.Firebrick || fc == Theme.Warn)
+                    {
+                        c.Tag = "warning";
+                        c.ForeColor = Theme.Warn;
+                    }
+                    else if (c.Parent?.Tag as string != "keepback") c.ForeColor = Theme.Text;
                 }
-                else
-                {
-                    if (fc == Theme.Text) c.ForeColor = SystemColors.ControlText;
-                    else if (fc == Theme.TextSub) c.ForeColor = SystemColors.GrayText;
-                    else if (fc == Theme.Warn) c.ForeColor = Color.Firebrick;
-                }
+                else c.ForeColor = tag == "warning" ? Color.Firebrick : SystemColors.ControlText;
+            }
+            if (c is UserControl || c is TextBoxBase || c is ComboBox || c is ListControl || c is ListView || c is NumericUpDown)
+            {
+                c.BackColor = modern ? (c is UserControl ? Theme.Content : Theme.ButtonBack)
+                    : c is UserControl ? SystemColors.Control : SystemColors.Window;
+                c.ForeColor = modern ? Theme.Text : SystemColors.ControlText;
+            }
+            if (c is DataGridView grid)
+            {
+                grid.EnableHeadersVisualStyles = !modern;
+                grid.BackgroundColor = modern ? Theme.Nav : SystemColors.Control;
+                grid.GridColor = modern ? Theme.Divider : SystemColors.ControlDark;
+                grid.DefaultCellStyle.BackColor = modern ? Theme.ButtonBack : SystemColors.Window;
+                grid.DefaultCellStyle.ForeColor = modern ? Theme.Text : SystemColors.WindowText;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = grid.BackgroundColor;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = grid.DefaultCellStyle.ForeColor;
+                grid.RowHeadersDefaultCellStyle = grid.ColumnHeadersDefaultCellStyle.Clone();
+            }
+            if (c is LinkLabel link && c.Parent?.Tag as string != "keepback")
+            {
+                link.LinkColor = modern ? Theme.Accent : Color.Blue;
+                link.ActiveLinkColor = modern ? Theme.AccentHover : Color.Red;
+            }
+            if (c is LevelMeter meter)
+            {
+                meter.Modern = modern;
+                meter.RefreshPalette();
             }
             if (c is Panel || c is TableLayoutPanel || c is FlowLayoutPanel || c is GroupBox)
             {
@@ -516,11 +545,19 @@ namespace WireSnd.App.WinForms
                     b.UseVisualStyleBackColor = false;
                     b.BackColor = Theme.ButtonBack;
                     b.ForeColor = Theme.Text;
-                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.BorderColor = Theme.Divider;
                     b.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
                     b.FlatAppearance.MouseDownBackColor = Theme.ButtonDown;
                     b.Padding = new Padding(S(12), S(3), S(12), S(3));
                     b.MinimumSize = new Size(0, S(32));
+                    if (tag == "primary")
+                    {
+                        b.BackColor = b.FlatAppearance.BorderColor = Theme.Action;
+                        b.FlatAppearance.MouseOverBackColor = Theme.Blend(Theme.Action, Color.White, 0.1f);
+                        b.FlatAppearance.MouseDownBackColor = Theme.Blend(Theme.Action, Color.Black, 0.15f);
+                        b.ForeColor = Color.White;
+                    }
                     b.Cursor = Cursors.Default;
                 }
                 else

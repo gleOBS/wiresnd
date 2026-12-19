@@ -28,7 +28,7 @@ namespace WireSnd.App.WinForms
         RouterPage router;
         readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly CheckBox chkAllPresets = new CheckBox { AutoSize = true };
-        readonly Button btnStart = new Button { AutoSize = true };
+        readonly Button btnStart = new Button { AutoSize = true, Tag = "primary" };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
         readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
@@ -44,7 +44,7 @@ namespace WireSnd.App.WinForms
         readonly Timer testTimer = new Timer { Interval = 200 };
         readonly Button btnLoad = new Button { AutoSize = true }, btnSave = new Button { AutoSize = true };
         readonly Label lblCapture = new Label { AutoSize = true }, lblPreset = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
-        readonly Label lblNote = new Label { AutoSize = true, ForeColor = Ui.Theme.Warn, MaximumSize = new Size(560, 0) };
+        readonly Label lblNote = new Label { AutoSize = true, Tag = "warning", ForeColor = Ui.Theme.Warn, MaximumSize = new Size(560, 0) };
         readonly TextBox txtStatus = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 560, Height = 120 };
         readonly FlowLayoutPanel outputsPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
 

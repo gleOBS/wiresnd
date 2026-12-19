@@ -52,7 +52,7 @@ namespace WireSnd.App.WinForms
             Padding = new Padding(12);
 
             colFrom = new DataGridViewComboBoxColumn { DataSource = RouteEditing.Sources(profile.Routing) };
-            colAction = new DataGridViewComboBoxColumn { DataSource = Enum.GetNames(typeof(LinkAction)) };
+            colAction = new DataGridViewComboBoxColumn { ValueMember = "Key", DisplayMember = "Value" };
             var targets = RouteEditing.Targets(profile.Routing);
             targets.Insert(0, "");
             colTo = new DataGridViewComboBoxColumn { DataSource = targets };
@@ -101,6 +101,12 @@ namespace WireSnd.App.WinForms
             Text = L.T("hc.router.title");
             lblHint.Text = L.T("hc.router.hint");
             colFrom.HeaderText = L.T("hc.router.from");
+            colAction.DataSource = new[]
+            {
+                new KeyValuePair<string, string>("Send", L.T("hc.router.send")),
+                new KeyValuePair<string, string>("Redirect", L.T("hc.router.redirect")),
+                new KeyValuePair<string, string>("Suppress", L.T("hc.router.suppress"))
+            };
             colAction.HeaderText = L.T("hc.router.action");
             colTo.HeaderText = L.T("hc.router.to");
             colLow.HeaderText = L.T("hc.router.low");
@@ -313,7 +319,7 @@ namespace WireSnd.App.WinForms
             if (graph != null && cmbIn.SelectedItem is string i && cmbOut.SelectedItem is string o)
             {
                 try { (hz, db) = RouteEditing.ResponseCurve(graph, i, o, 48000); }
-                catch (Exception e) { lblNote.Text = e.Message; }
+                catch (Exception e) { AppLog.Write(e.Message); lblNote.Text = L.T("hc.router.invalid"); }
             }
             plot.Invalidate();
         }
@@ -323,13 +329,13 @@ namespace WireSnd.App.WinForms
             var gr = e.Graphics;
             gr.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var r = plot.ClientRectangle;
-            int left = 40, bottom = 20;
+            int left = 40 * DeviceDpi / 96, bottom = 20 * DeviceDpi / 96;
             var area = new Rectangle(left, 6, r.Width - left - 8, r.Height - bottom - 12);
             const double top = 12, floor = -36;
             float X(double f) => area.Left + (float)(Math.Log(f / 20) / Math.Log(1000) * area.Width);
             float Y(double d) => area.Top + (float)((top - Math.Max(floor, Math.Min(top, d))) / (top - floor) * area.Height);
-            using (var grid = new Pen(SystemColors.ControlLight))
-            using (var text = new SolidBrush(SystemColors.GrayText))
+            using (var grid = new Pen(Ui.Theme.Divider))
+            using (var text = new SolidBrush(Ui.Theme.TextSub))
             {
                 foreach (double f in new double[] { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
                 {
@@ -345,7 +351,7 @@ namespace WireSnd.App.WinForms
             if (hz == null) return;
             var pts = new PointF[hz.Length];
             for (int k = 0; k < hz.Length; k++) pts[k] = new PointF(X(hz[k]), Y(db[k]));
-            using (var pen = new Pen(SystemColors.Highlight, 2)) gr.DrawLines(pen, pts);
+            using (var pen = new Pen(Ui.Theme.Accent, 2)) gr.DrawLines(pen, pts);
         }
     }
 }

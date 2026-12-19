@@ -43,7 +43,7 @@ namespace WireSnd.App.WinForms.Ui
             g.SmoothingMode = SmoothingMode.AntiAlias;
             int w = Width, h = Height, r = Math.Min(w / 15, h / 9);
             using (var outline = new Pen(Theme.Divider, 2))
-            using (var accent = new SolidBrush(Theme.Accent))
+            using (var accent = new SolidBrush(Theme.Action))
             using (var idle = new SolidBrush(Theme.NavSelected))
             {
                 g.DrawEllipse(outline, w / 4, h / 4, w / 2, h / 2);

@@ -13,7 +13,7 @@ namespace WireSnd.App.WinForms
     {
         readonly Button setup = new Button { AutoSize = true }, refresh = new Button { AutoSize = true };
         readonly FlowLayoutPanel wizard = Column(), contents = Column(), tests = Column(), delays = Column();
-        readonly Button back = new Button { AutoSize = true }, next = new Button { AutoSize = true }, cancel = new Button { AutoSize = true };
+        readonly Button back = new Button { AutoSize = true }, next = new Button { AutoSize = true, Tag = "primary" }, cancel = new Button { AutoSize = true };
         readonly Label heading = new Label { AutoSize = true, Tag = "bold" };
         readonly Ui.SpeakerMap map = new Ui.SpeakerMap();
         CheckedListBox choices;

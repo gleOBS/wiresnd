@@ -58,7 +58,7 @@ namespace WireSnd.App.WinForms.Ui
 
         float Factor => DeviceDpi / 96f;
         int Px(float v) => (int)Math.Round(v * Factor);
-        int ItemHeight => Px(44);
+        int ItemHeight => Math.Max(1, Math.Min(Px(44), Height / Math.Max(1, texts.Length)));
 
         Rectangle ItemRect(int i) => new Rectangle(0, i * ItemHeight, Width, ItemHeight);
 

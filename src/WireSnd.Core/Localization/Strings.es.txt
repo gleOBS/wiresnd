@@ -209,7 +209,7 @@ hc.router.filtersHelp=Separados por «;», decimales con punto: peq 1000 -3 1.4 
 hc.router.from=Desde
 hc.router.gain=Ganancia, dB
 hc.router.high=Hasta Hz
-hc.router.hint=Cada fila envía una fuente (o una banda de ella) a un bus o altavoz. Send copia, Redirect mueve la banda, Suppress la quita. Hz vacíos = sin límite de banda. Los enlaces de gestión de graves no aparecen: salen de los ajustes de graves.
+hc.router.hint=Cada fila envía la señal a un altavoz o bus. Copiar conserva la señal, Redirigir mueve una banda y Suprimir la elimina. Sin límites se usa todo el rango. Ajusta los graves abajo.
 hc.router.invert=Invertir
 hc.router.lfeGain=Nivel LFE, dB
 hc.router.low=Desde Hz
@@ -691,3 +691,7 @@ hc.noRoute=Hay señal de entrada. Revisa los canales y las rutas.
 hc.muted=Desactiva el silencio para escuchar.
 hc.probed=Formatos copiados. Consulta el registro.
 hc.startSetup=Configura tus altavoces para empezar.
+app.dark=Tema oscuro
+hc.router.send=Copiar
+hc.router.redirect=Redirigir
+hc.router.suppress=Suprimir

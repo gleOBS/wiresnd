@@ -209,7 +209,7 @@ hc.router.filtersHelp=Mit „;“ getrennt, Dezimalpunkt: peq 1000 -3 1.4 (Hz dB
 hc.router.from=Von
 hc.router.gain=Verstärkung, dB
 hc.router.high=Bis Hz
-hc.router.hint=Jede Zeile leitet eine Quelle (oder ein Frequenzband davon) auf einen Bus oder Lautsprecher. Send kopiert, Redirect verschiebt das Band, Suppress entfernt es. Leere Hz = keine Bandgrenze. Bassmanagement-Verbindungen fehlen hier: sie kommen aus den Bass-Einstellungen.
+hc.router.hint=Jede Zeile führt ein Signal zu einem Lautsprecher oder Bus. Kopieren behält das Original, Umleiten verschiebt ein Band, Entfernen löscht es. Leere Grenzen verwenden den ganzen Bereich. Bass unten einstellen.
 hc.router.invert=Invertieren
 hc.router.lfeGain=LFE-Pegel, dB
 hc.router.low=Ab Hz
@@ -691,3 +691,7 @@ hc.noRoute=Eingangssignal vorhanden. Kanäle und Routen prüfen.
 hc.muted=Stummschaltung aufheben.
 hc.probed=Formate kopiert. Details im Protokoll.
 hc.startSetup=Zuerst die Lautsprecher einrichten.
+app.dark=Dunkles Design
+hc.router.send=Kopieren
+hc.router.redirect=Umleiten
+hc.router.suppress=Entfernen
