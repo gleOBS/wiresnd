@@ -66,12 +66,18 @@ namespace WireSnd.Core.HomeCinema
         public DeviceClockBridge(int channels, double sampleRate, int targetFillFrames, int capacityFrames = 0, IMonotonicClock clock = null)
         {
             if (channels < 1 || channels > 64) throw new ArgumentException("channels must be within 1…64", nameof(channels));
-            if (!(sampleRate > 0)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
+            if (!(sampleRate > 0) || double.IsInfinity(sampleRate)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
             if (targetFillFrames <= Taps) throw new ArgumentException("target fill must exceed " + Taps + " frames", nameof(targetFillFrames));
+            // Rounding up to a power of two must not wrap the signed shift back to zero.
+            const int largestPower = 1 << 30;
+            if (targetFillFrames > largestPower / 2 || (capacityFrames <= 0 && targetFillFrames > largestPower / 4))
+                throw new ArgumentOutOfRangeException(nameof(targetFillFrames));
+            if (capacityFrames > largestPower) throw new ArgumentOutOfRangeException(nameof(capacityFrames));
             if (capacityFrames <= 0) capacityFrames = 4 * targetFillFrames;
             if (capacityFrames < 2 * targetFillFrames) throw new ArgumentException("capacity must be at least twice the target fill", nameof(capacityFrames));
             int cap = 1;
             while (cap < capacityFrames) cap <<= 1;
+            if ((long)cap * channels > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(capacityFrames));
 
             Channels = channels;
             SampleRate = sampleRate;
@@ -96,7 +102,7 @@ namespace WireSnd.Core.HomeCinema
         public void Write(float[] interleaved, int frames)
         {
             if (frames <= 0) return;
-            if (interleaved == null || interleaved.Length < frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
+            if (interleaved == null || interleaved.Length < (long)frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
             int ch = Channels;
             long w = wFrames;
             if (w + frames - Interlocked.Read(ref readFloor) > CapacityFrames) Interlocked.Increment(ref overruns);
@@ -121,7 +127,7 @@ namespace WireSnd.Core.HomeCinema
         public void Read(float[] interleaved, int frames)
         {
             if (frames <= 0) return;
-            if (interleaved == null || interleaved.Length < frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
+            if (interleaved == null || interleaved.Length < (long)frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
             int ch = Channels;
 
             long w, tW;

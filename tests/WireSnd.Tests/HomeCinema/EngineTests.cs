@@ -487,6 +487,29 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void ClockBridgeRejectsUnrepresentableRingSizes()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(1, Fs, 960, int.MaxValue));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(2, Fs, int.MaxValue));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(8, Fs, 960, 1 << 29));
+        }
+
+        [Fact]
+        public void ClockBridgeRejectsOverflowBeforeReservingAnyRingSpace()
+        {
+            var clock = new SimClock();
+            var bridge = new DeviceClockBridge(2, Fs, 960, 2048, clock);
+            var block = Enumerable.Repeat(0.25f, 960).ToArray();
+            for (int i = 0; i < 4; i++) bridge.Write(block, 480);
+            Assert.ThrowsAny<ArgumentException>(() => bridge.Write(block, int.MaxValue));
+            Assert.Equal(0, bridge.Overruns);
+            var output = new float[960];
+            bridge.Read(output, 480);
+            Assert.Equal(0.25f, output[120], 4);
+            Assert.ThrowsAny<ArgumentException>(() => bridge.Read(output, int.MaxValue));
+        }
+
+        [Fact]
         public void ClockBridgeResumesFromTheRetainedTailAfterAnOversizedWrite()
         {
             var clock = new SimClock();
