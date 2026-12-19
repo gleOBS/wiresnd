@@ -49,15 +49,26 @@ namespace WireSnd.Core.HomeCinema
         public StereoCaptureAdapter(WireSnd.Core.Audio.IAudioCapture inner)
         {
             this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
-            inner.Data += (b, f, t, fl) => Data?.Invoke(b, f, 2, t, fl);
-            inner.Failed += e => Failed?.Invoke(e);
         }
         public string DeviceId => inner.DeviceId;
         public ChannelLayout Layout => ChannelLayout.Stereo;
         public int SampleRate => 48000;
         public event MultichannelCaptureCallback Data;
         public event Action<Exception> Failed;
-        public void Start() => inner.Start();
-        public void Dispose() => inner.Dispose();
+        void OnData(float[] data, int frames, long time, WireSnd.Core.Audio.CaptureFlags flags) =>
+            Data?.Invoke(data, frames, 2, time, flags);
+        void OnFailed(Exception error) => Failed?.Invoke(error);
+        public void Start()
+        {
+            inner.Data += OnData;
+            inner.Failed += OnFailed;
+            inner.Start();
+        }
+        public void Dispose()
+        {
+            inner.Data -= OnData;
+            inner.Failed -= OnFailed;
+            inner.Dispose();
+        }
     }
 }

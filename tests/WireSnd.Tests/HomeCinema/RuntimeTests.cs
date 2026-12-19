@@ -85,6 +85,7 @@ namespace WireSnd.Tests.HomeCinema
             public event CaptureCallback Data;
             public event Action<Exception> Failed;
             public bool Started, Disposed;
+            public bool HasListeners => Failed != null || Data != null;
             public void Start() => Started = true;
             public void Push(float[] stereo, int frames) => Data?.Invoke(stereo, frames, 0, CaptureFlags.None);
             public void Fail(Exception e) => Failed?.Invoke(e);
@@ -103,7 +104,13 @@ namespace WireSnd.Tests.HomeCinema
             public IMultichannelRenderSource Source;
             public readonly List<float> Played = new List<float>();
             public bool Disposed;
-            public void Start(IMultichannelRenderSource source) { source.Prepare(SampleRate); Source = source; }
+            public bool RejectStart;
+            public void Start(IMultichannelRenderSource source)
+            {
+                source.Prepare(SampleRate);
+                if (RejectStart) throw new InvalidOperationException("start failed after format negotiation");
+                Source = source;
+            }
             public void Pull(int frames)
             {
                 var b = new float[frames * Channels];
@@ -113,6 +120,39 @@ namespace WireSnd.Tests.HomeCinema
             public void Dispose() => Disposed = true;
             public float[] Channel(int c) => Played.Where((v, i) => i % Channels == c).ToArray();
             public void Fail() => Failed?.Invoke(new Exception("x"));
+        }
+
+        [Fact]
+        public void StartFailureAfterFormatNegotiationReleasesAllDevices()
+        {
+            var cap = new MockCapture();
+            var master = new MockOutput("master", 4) { RejectStart = true };
+            var secondary = new MockOutput("secondary", 2);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), cap, new[] { master, secondary });
+            var error = Assert.Throws<InvalidOperationException>(() => runtime.Start());
+            Assert.Contains("after format negotiation", error.Message);
+            Assert.NotNull(secondary.Source);
+            Assert.False(cap.Started);
+            Assert.True(cap.Disposed && master.Disposed && secondary.Disposed);
+            Assert.False(cap.HasListeners);
+        }
+
+        [Fact]
+        public void StoppedRuntimeIgnoresLateDeviceFailuresAndCannotRestart()
+        {
+            var cap = new MockCapture();
+            var master = new MockOutput("master", 4);
+            var secondary = new MockOutput("secondary", 2);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), cap, new[] { master, secondary });
+            var errors = new List<Exception>();
+            runtime.Failed += errors.Add;
+            runtime.Start();
+            runtime.Dispose();
+            cap.Fail(new Exception("late capture"));
+            secondary.Fail();
+            Assert.Empty(errors);
+            Assert.False(cap.HasListeners);
+            Assert.Throws<ObjectDisposedException>(() => runtime.Start());
         }
 
         [Fact]

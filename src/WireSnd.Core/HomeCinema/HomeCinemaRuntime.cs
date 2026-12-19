@@ -141,15 +141,24 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Starts devices (master last, so the bridges have readers) and then the capture.</summary>
         public void Start()
         {
+            if (Volatile.Read(ref disposed) != 0) throw new ObjectDisposedException(nameof(HomeCinemaRuntime));
             if (Interlocked.Exchange(ref started, 1) != 0) throw new InvalidOperationException("already started");
-            capture.Failed += OnFailed;
-            capture.Data += OnCapture;
-            for (int d = outputs.Count - 1; d >= 0; d--)
+            try
             {
-                outputs[d].Failed += OnFailed;
-                outputs[d].Start(d == 0 ? (IMultichannelRenderSource)new MasterSource(this) : new BridgeSource(this, d));
+                capture.Failed += OnFailed;
+                capture.Data += OnCapture;
+                for (int d = outputs.Count - 1; d >= 0; d--)
+                {
+                    outputs[d].Failed += OnFailed;
+                    outputs[d].Start(d == 0 ? (IMultichannelRenderSource)new MasterSource(this) : new BridgeSource(this, d));
+                }
+                capture.Start();
             }
-            capture.Start();
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         void OnFailed(Exception e) => Failed?.Invoke(e);
@@ -278,6 +287,8 @@ namespace WireSnd.Core.HomeCinema
         {
             if (Interlocked.Exchange(ref disposed, 1) != 0) return;
             capture.Data -= OnCapture;
+            capture.Failed -= OnFailed;
+            foreach (var o in outputs) o.Failed -= OnFailed;
             try { capture.Dispose(); } catch (Exception e) { OnFailed(e); }
             foreach (var o in outputs) { try { o.Dispose(); } catch (Exception e) { OnFailed(e); } }
         }

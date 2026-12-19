@@ -540,7 +540,6 @@ namespace WireSnd.App.WinForms
                 ApplyTexts();
                 return;
             }
-            if (made.Any(m => m.SampleRate == 0)) { ApplyTexts(); return; }   // not opened: the reason comes through Failed
             profile.Hardware.CaptureEndpointId = capture.Id;
             for (int i = 0; i < outs.Count; i++) profile.Hardware.Devices[i].EndpointId = outs[i].Id;
             if (!waitingForDevice) Save();

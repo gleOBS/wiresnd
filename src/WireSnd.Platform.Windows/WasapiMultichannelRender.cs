@@ -70,6 +70,7 @@ namespace WireSnd.Platform.Windows
         readonly AutoResetEvent bufferEvent = new AutoResetEvent(false);
         readonly ManualResetEventSlim ready = new ManualResetEventSlim(false);
         Thread thread;
+        Exception startupFailure;
         volatile bool stop;
         bool disposed;
         IMultichannelRenderSource source;
@@ -94,8 +95,8 @@ namespace WireSnd.Platform.Windows
             tryExclusive = exclusive;
         }
 
-        /// <summary>Opens the device on its own MTA thread and returns once the format is known (or opening failed:
-        /// then <see cref="Failed"/> has been raised).</summary>
+        /// <summary>Waits for the client to start on its MTA thread. Startup failures are thrown
+        /// to the caller. Later failures are reported through <see cref="Failed"/>.</summary>
         public void Start(IMultichannelRenderSource source)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
@@ -106,6 +107,7 @@ namespace WireSnd.Platform.Windows
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
             if (!ready.Wait(StartTimeoutMs)) throw new TimeoutException("WASAPI output startup timed out");
+            if (startupFailure != null) throw startupFailure;
         }
 
         sealed class Opened
@@ -145,7 +147,6 @@ namespace WireSnd.Platform.Windows
                 int ch = fmt.Channels, rate = fmt.SampleRate;
                 Channels = ch;
                 source.Prepare(rate);
-                SampleRate = rate;
                 ChannelMask = fmt.ChannelMask;
                 ReportedLatencyMs = latencyHns / 10_000.0;
                 BufferFrames = bufferFrames;
@@ -166,6 +167,7 @@ namespace WireSnd.Platform.Windows
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
                 client.Start();
+                SampleRate = rate;
                 stage = L.T("wasapi.st.play");
                 ready.Set();
 
@@ -224,8 +226,12 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                ready.Set();
-                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "output", stage));
+                if (!stop)
+                {
+                    var failure = WasapiError.Describe(ex, "output", stage);
+                    if (!ready.IsSet) startupFailure = failure;
+                    else WasapiError.Raise(Failed, failure);
+                }
             }
             finally
             {
