@@ -64,11 +64,14 @@ namespace WireSnd.Tests
                 src.Start();
                 sink.Start();
                 Assert.True(Kit.WaitFor(() => sink.Source != null, 3000), "the hint did not find the source");
-                Assert.Equal(SourceOrigin.Hint, sink.SourceFoundBy);   // before the scan would even have begun
                 Assert.True((DateTime.UtcNow - t0).TotalMilliseconds < 1400);
+                // The reply can arrive before SendTo returns on the query thread. Source is also published before its log.
+                Assert.True(Kit.WaitFor(() => { lock (asked) return asked.Count != 0; }, 1000));
+                Assert.True(Kit.WaitFor(() => Kit.Count(log, "найден по подсказке") != 0, 1000));
+                Assert.Equal(SourceOrigin.Hint, sink.SourceFoundBy);   // before the scan would even have begun
                 Assert.Equal(1, Kit.Count(log, "найден по подсказке"));
                 Assert.Equal(0, Kit.Count(log, "опросом"));
-                lock (asked) Assert.Single(asked.Select(x => x.Item1).Distinct());
+                lock (asked) Assert.Equal(IPAddress.Loopback, Assert.Single(asked.Select(x => x.Item1).Distinct()));
             }
         }
 
