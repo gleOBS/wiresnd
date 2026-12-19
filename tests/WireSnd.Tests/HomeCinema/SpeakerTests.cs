@@ -73,6 +73,33 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void RepeatingSetupKeepsLiveRoutingAndMeasuredDelaysSeparateFromSavedProfile()
+        {
+            var original = DefaultProfiles.OwnerSetup();
+            original.Hardware.CaptureEndpointId = "old";
+            foreach (var d in original.Hardware.Devices) d.EndpointId = d.Key;
+            original.Routing.Links[0].GainDb = 7; // manual edit, not an import
+            original.Bass.ChannelCrossoverHz["SL"] = 93;
+            original.Routing.Node("tv:0").Filters.Add(FilterSpec.Peak(1500, -2, 1));
+            string before = ProfileJson.Write(original);
+            var draft = Hardware(original.Hardware.Devices.Select(d => Device(d.Key, Speakers.Describe(original, d).ToArray())).ToArray());
+            draft.Devices[1].LatencyMs = 73.2;
+            var preview = Speakers.Build(draft, original);
+            Assert.Equal("source", preview.Hardware.CaptureEndpointId);
+            Assert.Equal(73.2, preview.Hardware.Devices[1].LatencyMs);
+            Assert.Equal(7, preview.Routing.Links[0].GainDb);
+            Assert.Equal(93, preview.Bass.ChannelCrossoverHz["SL"]);
+            Assert.Equal("L", preview.Hardware.Devices[1].ChannelNames[0]);
+            Assert.Empty(preview.Hardware.Devices[1].Assignments);
+            preview.Hardware.Devices[1].LatencyMs = 61;
+            preview.Routing.Node("tv:0").Filters.Clear();
+            preview.Bass.ChannelCrossoverHz.Clear();
+            preview.Sound.Upmix.DialogFocus = 0;
+            Assert.Equal(before, ProfileJson.Write(original));
+            Assert.Equal(73.2, draft.Devices[1].LatencyMs);
+        }
+
+        [Fact]
         public void RoutesOwnerAndCustomChannelsWithoutHardcodedKeys()
         {
             var p = Speakers.Build(Hardware(Device("card", "FL", "FR", "BL", "BR"), Device("screen", "FC", "FC")));

@@ -438,6 +438,7 @@ namespace WireSnd.App.WinForms
                     foreach (var r in results)
                     {
                         profile.Hardware.Devices[r.Device].LatencyMs = r.LatencyMs;
+                        if (step == 4) draft.Devices[r.Device].LatencyMs = r.LatencyMs;
                         if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(1970, r.LatencyMs));
                     }
                 }

@@ -24,6 +24,14 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
         public bool Verified;
 
+        public OutputDevice Clone()
+        {
+            var copy = (OutputDevice)MemberwiseClone();
+            copy.ChannelNames = ChannelNames.ToList();
+            copy.Assignments = Assignments.ToList();
+            return copy;
+        }
+
         public string OutputId(int channel) => Key + ":" + channel.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -33,6 +41,13 @@ namespace WireSnd.Core.HomeCinema
         public List<OutputDevice> Devices = new List<OutputDevice>();
         /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
         public string CaptureEndpointId;
+
+        public HardwareProfile Clone()
+        {
+            var copy = (HardwareProfile)MemberwiseClone();
+            copy.Devices = Devices.Select(d => d.Clone()).ToList();
+            return copy;
+        }
     }
 
     public sealed class SoundPreset

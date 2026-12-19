@@ -127,6 +127,22 @@ namespace WireSnd.Core.HomeCinema
         {
             var error = Validate(hardware);
             if (error != SetupError.None) throw new ArgumentException(error.ToString());
+            if (previous != null && SameAssignments(previous, hardware))
+            {
+                // This is a live edit, not an external file. Keep the exact graph, custom gains
+                // and legacy labels, but isolate preview changes until the wizard finishes.
+                var copy = previous.Hardware.Clone();
+                copy.CaptureEndpointId = hardware.CaptureEndpointId;
+                for (int i = 0; i < copy.Devices.Count; i++)
+                    copy.Devices[i].LatencyMs = hardware.Devices[i].LatencyMs;
+                return new HomeCinemaProfile
+                {
+                    Name = previous.Name, Hardware = copy, Sound = previous.Sound.Clone(),
+                    Routing = previous.Routing.Clone(), Bass = previous.Bass.Clone(),
+                    LimiterThresholdDbfs = previous.LimiterThresholdDbfs
+                };
+            }
+            hardware = hardware.Clone();
             var g = new RouteGraph();
             foreach (var role in Roles.Take(8).Concat(new[] { "MID", "SIDE" })) g.AddNode(role, NodeKind.Input);
             var active = new HashSet<string>(hardware.Devices.SelectMany(d => d.Assignments));

@@ -21,7 +21,6 @@ namespace WireSnd.App.WinForms
         HardwareProfile draft;
         HomeCinemaProfile original;
         int step;
-        bool changed;
 
         void InitSetup()
         {
@@ -37,8 +36,7 @@ namespace WireSnd.App.WinForms
         {
             if (Active || !selected || step != 0) return;
             original = profile;
-            draft = new HardwareProfile { Name = original.Hardware.Name, CaptureEndpointId = original.Hardware.CaptureEndpointId };
-            draft.Devices.AddRange(original.Hardware.Devices);
+            draft = original.Hardware.Clone();
             ShowStep(1);
         }
 
@@ -197,14 +195,13 @@ namespace WireSnd.App.WinForms
                 Status(L.T(error == SetupError.TooLarge ? "hc.setup.limit" : error == SetupError.Duplicate ? "hc.sameOutput" : "hc.setup.bad"));
                 return false;
             }
-            changed = !Speakers.SameAssignments(original, draft);
+            bool changed = !Speakers.SameAssignments(original, draft);
             if (changed && original.Hardware.Devices.Count != 0 &&
                 MessageBox.Show(this, L.T("hc.setup.replace"), L.T("hc.setup"), MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
             try
             {
-                var candidate = changed ? Speakers.Build(draft, original) : ProfileJson.Read(ProfileJson.Write(original)).Profile;
-                candidate.Hardware.CaptureEndpointId = draft.CaptureEndpointId;
+                var candidate = Speakers.Build(draft, original);
                 _ = new HomeCinemaEngine(candidate, 48000, ChannelLayout.Stereo);
                 profile = candidate;
                 return true;
