@@ -54,7 +54,7 @@ namespace WireSnd.App.WinForms
             {
                 bool was = loading;
                 loading = true;
-                try { ApplyTexts(); }
+                try { ApplyTexts(); homeCinema.TranslateSetup(); }
                 finally { loading = was; }
                 ApplyView();
                 cmbLanguage.Focus();

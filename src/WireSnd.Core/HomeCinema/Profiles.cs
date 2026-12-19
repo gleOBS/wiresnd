@@ -18,9 +18,19 @@ namespace WireSnd.Core.HomeCinema
         public string EndpointId;
         public int Channels = 2;
         public List<string> ChannelNames = new List<string>();
+        // Optional v1 extension. Empty means the saved route graph is authoritative.
+        public List<string> Assignments = new List<string>();
         public double LatencyMs;
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
         public bool Verified;
+
+        public OutputDevice Clone()
+        {
+            var copy = (OutputDevice)MemberwiseClone();
+            copy.ChannelNames = ChannelNames.ToList();
+            copy.Assignments = Assignments.ToList();
+            return copy;
+        }
 
         public string OutputId(int channel) => Key + ":" + channel.ToString(CultureInfo.InvariantCulture);
     }
@@ -31,6 +41,13 @@ namespace WireSnd.Core.HomeCinema
         public List<OutputDevice> Devices = new List<OutputDevice>();
         /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
         public string CaptureEndpointId;
+
+        public HardwareProfile Clone()
+        {
+            var copy = (HardwareProfile)MemberwiseClone();
+            copy.Devices = Devices.Select(d => d.Clone()).ToList();
+            return copy;
+        }
     }
 
     public sealed class SoundPreset
@@ -370,6 +387,14 @@ namespace WireSnd.Core.HomeCinema
                 var target = def ?? Activator.CreateInstance(t);
                 foreach (var f in Fields(t))
                     f.SetValue(target, ReadValue(v[JsonName(f)], f.FieldType, f.GetValue(target), path + "." + JsonName(f), warnings));
+                if (target is OutputDevice device)
+                {
+                    // The generic list reader skips invalid entries. A skipped slot would move all subsequent speakers.
+                    var raw = v["assignments"];
+                    if (!Speakers.ValidAssignments(device) || raw != null &&
+                        (raw.Type != JsonType.Array || raw.Count != device.Assignments.Count))
+                        throw new FormatException(path + ": invalid speaker assignments");
+                }
                 return target;
             }
             throw new NotSupportedException("profile field type " + t.Name + " is not supported");

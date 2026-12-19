@@ -567,21 +567,22 @@ namespace WireSnd.Tests
                 local.ApplySourceDelay(400, false);
                 Assert.Equal(-250, local.Playout.TrimMs);
 
-                // while the delay goes down and up, a reader that looks at the delay first never sees it with a trim that only a longer one allows
+                // Read the same delay as RenderCore. The only valid totals are 400 - 300 and 100 - 70.
                 local.TrimMs = -300;
                 var stop = false;
                 int violations = 0;
+                using var ready = new ManualResetEventSlim();
                 var reader = new Thread(() =>
                 {
+                    ready.Set();
                     while (!Volatile.Read(ref stop))
                     {
-                        int d = local.Playout.DelayMs;
-                        int t = local.Playout.TrimMs;
-                        int d2 = local.Playout.DelayMs;
-                        if (d == d2 && t < -(d - 30)) Interlocked.Increment(ref violations);   // a delay that moved meanwhile proves nothing
+                        int total = local.Playout.EffectiveDelayMs;
+                        if (total != 30 && total != 100) Interlocked.Increment(ref violations);
                     }
                 }) { IsBackground = true };
                 reader.Start();
+                ready.Wait();
                 for (int i = 0; i < 20000; i++) local.ApplySourceDelay(i % 2 == 0 ? 100 : 400, false);
                 Volatile.Write(ref stop, true);
                 reader.Join();

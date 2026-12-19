@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 
 namespace WireSnd.Core.HomeCinema
@@ -22,7 +23,7 @@ namespace WireSnd.Core.HomeCinema
     }
 
     /// <summary>
-    /// Measures how late each device sounds compared with the others (§19, stage 7): a log sweep is played on the first
+    /// Measures how late each device sounds compared with the others (§19, stage 7): a log sweep is played on the first assigned full-range
     /// channel of every device in turn at known frames of the engine timeline while one microphone records; the
     /// difference between where each sweep is found in the recording and where it was scheduled is that device's delay.
     /// Only differences matter, so the microphone needs no timestamps. The bridge delay that the runtime adds in front of
@@ -31,20 +32,19 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
-        readonly int[] devChannels;
+        readonly int[] devChannels, sweepChannels;
         readonly float[] sweep;
         readonly int lead, spacing, total;
         readonly double sampleRate, bridgeMs;
-        readonly object recLock = new object();
-        readonly List<float> recording = new List<float>();
-        long pos;
+        readonly float[] recording;
+        int recorded, pos;
         int recordedAtStart = -1;
 
         public int Devices => devChannels.Length;
-        public bool Done => pos >= total;
+        public bool Done => Volatile.Read(ref pos) >= total;
         /// <summary>Frames the playback lasts; keep recording a little longer (the slowest device's delay).</summary>
         public int TotalFrames => total;
-        public int RecordedFrames { get { lock (recLock) return recording.Count; } }
+        public int RecordedFrames => Volatile.Read(ref recorded);
 
         public LatencyCalibration(HardwareProfile hardware, double sampleRate, double bridgeMs, double levelDbfs = -12,
             double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5)
@@ -54,7 +54,16 @@ namespace WireSnd.Core.HomeCinema
             this.sampleRate = sampleRate;
             this.bridgeMs = bridgeMs;
             devChannels = new int[hardware.Devices.Count];
-            for (int d = 0; d < devChannels.Length; d++) devChannels[d] = hardware.Devices[d].Channels;
+            sweepChannels = new int[devChannels.Length];
+            for (int d = 0; d < devChannels.Length; d++)
+            {
+                var device = hardware.Devices[d];
+                if (device.Channels < 1 || !Speakers.ValidAssignments(device))
+                    throw new ArgumentException("invalid channel layout for calibration", nameof(hardware));
+                devChannels[d] = device.Channels;
+                int fullRange = device.Assignments.FindIndex(x => x != "-" && x != "LFE");
+                sweepChannels[d] = fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE"));
+            }
             int n = (int)Math.Round(sweepSeconds * sampleRate);
             sweep = TestSignals.LogSweep(300, Math.Min(8000, sampleRate * 0.4), sampleRate, n, Math.Pow(10, levelDbfs / 20));
             int fade = Math.Min(n / 4, (int)(0.01 * sampleRate));
@@ -66,7 +75,9 @@ namespace WireSnd.Core.HomeCinema
             }
             lead = (int)Math.Round(leadSeconds * sampleRate);
             spacing = Math.Max(n + 1, (int)Math.Round(spacingSeconds * sampleRate));
-            total = lead + spacing * devChannels.Length;
+            total = checked(lead + spacing * devChannels.Length);
+            // One microphone writer. Allow startup and a trailing second, then stop growing.
+            recording = new float[checked(total + (int)(sampleRate * 5))];
         }
 
         /// <summary>Engine frame at which the sweep of device <paramref name="d"/> starts.</summary>
@@ -84,23 +95,26 @@ namespace WireSnd.Core.HomeCinema
                 long rel = pos - lead;
                 int d = (int)(rel / spacing);
                 int k = (int)(rel % spacing);
-                if (k < sweep.Length) deviceInterleaved[d][i * devChannels[d]] = sweep[k];
+                if (k < sweep.Length) deviceInterleaved[d][i * devChannels[d] + sweepChannels[d]] = sweep[k];
             }
         }
 
         /// <summary>Microphone samples (any channel count; the first channel is used), from the capture thread.</summary>
         public void Record(float[] interleaved, int frames, int channels)
         {
-            lock (recLock)
-                for (int i = 0; i < frames; i++) recording.Add(interleaved[i * channels]);
+            int start = RecordedFrames;
+            int n = Math.Min(frames, recording.Length - start);
+            for (int i = 0; i < n; i++) recording[start + i] = interleaved[i * channels];
+            Volatile.Write(ref recorded, start + n);
         }
 
         /// <summary>Finds every sweep in the recording. Devices that were not heard get Heard = false and no latency.</summary>
-        public List<DeviceLatencyResult> Analyze()
+        public List<DeviceLatencyResult> Analyze(CancellationToken cancellation = default)
         {
-            float[] rec;
-            lock (recLock) rec = recording.ToArray();
-            var corr = Correlate(rec, sweep);
+            cancellation.ThrowIfCancellationRequested();
+            var rec = new float[RecordedFrames];
+            Array.Copy(recording, rec, rec.Length);
+            var corr = Correlate(rec, sweep, cancellation);
             var raw = new double[devChannels.Length];
             var results = new List<DeviceLatencyResult>();
             // sweep d is searched from a little before where it would be with no delay at all (the microphone's own
@@ -109,6 +123,7 @@ namespace WireSnd.Core.HomeCinema
             int after = spacing - before;
             for (int d = 0; d < devChannels.Length; d++)
             {
+                cancellation.ThrowIfCancellationRequested();
                 int expected = Math.Max(0, recordedAtStart) + ScheduledFrame(d);
                 var (peak, conf) = Peak(corr, expected - before, expected + after);
                 var r = new DeviceLatencyResult { Device = d, Confidence = conf, Heard = conf >= MinConfidence };
@@ -140,16 +155,17 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>corr[k] = Σ x[k+i]·r[i] for every lag k ≥ 0 at which r starts inside x.</summary>
-        public static double[] Correlate(float[] x, float[] r)
+        public static double[] Correlate(float[] x, float[] r, CancellationToken cancellation = default)
         {
+            cancellation.ThrowIfCancellationRequested();
             int n = 1;
             while (n < x.Length + r.Length) n <<= 1;
             var xr = new double[n]; var xi = new double[n];
             var rr = new double[n]; var ri = new double[n];
             for (int i = 0; i < x.Length; i++) xr[i] = x[i];
             for (int i = 0; i < r.Length; i++) rr[i] = r[i];
-            Fft(xr, xi, false);
-            Fft(rr, ri, false);
+            Fft(xr, xi, false, cancellation);
+            Fft(rr, ri, false, cancellation);
             for (int i = 0; i < n; i++)
             {
                 // X · conj(R)
@@ -157,15 +173,16 @@ namespace WireSnd.Core.HomeCinema
                 double b = xi[i] * rr[i] - xr[i] * ri[i];
                 xr[i] = a; xi[i] = b;
             }
-            Fft(xr, xi, true);
+            Fft(xr, xi, true, cancellation);
             var c = new double[Math.Max(0, x.Length)];
             for (int i = 0; i < c.Length; i++) c[i] = xr[i];
             return c;
         }
 
         /// <summary>In-place radix-2 FFT; the inverse is scaled by 1/n.</summary>
-        static void Fft(double[] re, double[] im, bool inverse)
+        static void Fft(double[] re, double[] im, bool inverse, CancellationToken cancellation)
         {
+            cancellation.ThrowIfCancellationRequested();
             int n = re.Length;
             for (int i = 1, j = 0; i < n; i++)
             {
@@ -176,6 +193,7 @@ namespace WireSnd.Core.HomeCinema
             }
             for (int len = 2; len <= n; len <<= 1)
             {
+                cancellation.ThrowIfCancellationRequested();
                 double ang = 2 * Math.PI / len * (inverse ? 1 : -1);
                 double wr = Math.Cos(ang), wi = Math.Sin(ang);
                 for (int i = 0; i < n; i += len)

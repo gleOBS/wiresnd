@@ -59,8 +59,23 @@ namespace WireSnd.Core.HomeCinema
             foreach (var d in devices)
                 for (int c = 0; c < d.Channels; c++)
                 {
-                    string id = d.OutputId(c), name = c < d.ChannelNames.Count ? d.ChannelNames[c] : "";
-                    if (copy.Node(id) == null || name == "LFE") continue;
+                    string id = d.OutputId(c);
+                    // A physical label can be arbitrary. Use it only for profiles predating assignments.
+                    bool assigned = d.Assignments.Count == d.Channels;
+                    string name = assigned ? d.Assignments[c] : c < d.ChannelNames.Count ? d.ChannelNames[c] : "";
+                    if (copy.Node(id) == null || name == "LFE" || name == "-") continue;
+                    if (d.Assignments.Count == 2 && d.Assignments[0] == "FC" && d.Assignments[1] == "FC")
+                    {
+                        // A stereo TV used as the centre is still a pair in all-speaker stereo.
+                        copy.Send(c == 0 ? "FL" : "FR", id);
+                        continue;
+                    }
+                    if (assigned && name != "FC")
+                    {
+                        copy.Send(name.EndsWith("L", StringComparison.Ordinal) ? "FL" : "FR", id,
+                            name.StartsWith("F", StringComparison.Ordinal) ? 0 : rearGainDb);
+                        continue;
+                    }
                     if (name == "FC" || name == "C" || (c == d.Channels - 1 && c % 2 == 0)) { copy.Send("FL", id, -6.0206); copy.Send("FR", id, -6.0206); }
                     else copy.Send(c % 2 == 0 ? "FL" : "FR", id, c >= 2 ? rearGainDb : 0);
                 }

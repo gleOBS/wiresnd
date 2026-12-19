@@ -8,6 +8,15 @@ namespace WireSnd.Tests.HomeCinema
 {
     public class RateConverterTests
     {
+        [Fact]
+        public void LargeDownsamplingStepCanSkipEntireInputBlocks()
+        {
+            var x = Hc.Sine(440, 768000, 9600);
+            var expected = Convert(x, 768000, 8000, 480);
+            Assert.Equal(100, expected.Length);
+            Assert.Equal(expected, Convert(x, 768000, 8000, 32));
+        }
+
         static float[] Convert(float[] mono, int inRate, int outRate, int block)
         {
             var rc = new RateConverter(1, inRate, outRate, block);

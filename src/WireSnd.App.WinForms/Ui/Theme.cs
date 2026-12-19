@@ -5,21 +5,23 @@ using Microsoft.Win32;
 
 namespace WireSnd.App.WinForms.Ui
 {
-    /// <summary>Colours and fonts of the modern (Windows 10 "Settings" style) view. Light theme only.</summary>
+    /// <summary>Palette shared by native controls and owner-drawn surfaces.</summary>
     static class Theme
     {
-        public static readonly Color Content = Color.White;
-        public static readonly Color Nav = Color.FromArgb(242, 242, 242);
-        public static readonly Color NavHover = Color.FromArgb(229, 229, 229);
-        public static readonly Color NavSelected = Color.FromArgb(218, 218, 218);
-        public static readonly Color Text = Color.FromArgb(26, 26, 26);
-        public static readonly Color TextSub = Color.FromArgb(102, 102, 102);
-        public static readonly Color TextDisabled = Color.FromArgb(145, 145, 145);
-        public static readonly Color Warn = Color.FromArgb(196, 43, 28);
-        public static readonly Color Divider = Color.FromArgb(225, 225, 225);
-        public static readonly Color ButtonBack = Color.FromArgb(225, 225, 225);
-        public static readonly Color ButtonHover = Color.FromArgb(207, 207, 207);
-        public static readonly Color ButtonDown = Color.FromArgb(190, 190, 190);
+        public static bool Dark { get; set; }
+        public static Color Content => Dark ? Color.FromArgb(31, 32, 35) : Color.FromArgb(250, 251, 253);
+        public static Color Nav => Dark ? Color.FromArgb(24, 25, 28) : Color.FromArgb(240, 243, 248);
+        public static Color NavHover => Dark ? Color.FromArgb(45, 47, 52) : Color.FromArgb(229, 234, 242);
+        public static Color NavSelected => Dark ? Color.FromArgb(53, 58, 67) : Color.FromArgb(219, 229, 242);
+        public static Color Text => Dark ? Color.WhiteSmoke : Color.FromArgb(28, 33, 41);
+        public static Color TextSub => Dark ? Color.FromArgb(195, 199, 208) : Color.FromArgb(87, 94, 105);
+        public static Color TextDisabled => Dark ? Color.Silver : Color.Gray;
+        public static Color Warn => Dark ? Color.FromArgb(255, 180, 137) : Color.FromArgb(171, 52, 25);
+        public static Color Divider => Dark ? Color.FromArgb(76, 80, 90) : Color.FromArgb(218, 224, 232);
+        public static Color ButtonBack => Dark ? Color.FromArgb(57, 60, 67) : Color.White;
+        public static Color ButtonHover => Dark ? Color.FromArgb(70, 75, 83) : Color.FromArgb(237, 242, 250);
+        public static Color ButtonDown => NavSelected;
+        public static Color Action => Dark ? Color.FromArgb(27, 99, 158) : Color.FromArgb(0, 94, 166);
 
         static readonly Color FallbackAccent = Color.FromArgb(0, 120, 215);   // #0078D7
         static Color? accent;
@@ -32,7 +34,7 @@ namespace WireSnd.App.WinForms.Ui
             get
             {
                 if (accent == null) accent = LoadAccent();
-                return accent.Value;
+                return Dark ? Color.FromArgb(116, 198, 255) : accent.Value;
             }
         }
 

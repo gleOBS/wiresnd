@@ -9,6 +9,76 @@ namespace WireSnd.Tests.HomeCinema
 {
     public class RuntimeTests
     {
+        sealed class InterleavedTest : IRenderOverride
+        {
+            public Action DuringFill;
+            public bool Done => false;
+            public void Fill(float[][] buffers, int frames)
+            {
+                buffers[1][0] = 0.25f;
+                DuringFill(); // simulate the secondary callback before the master publishes this block
+                Assert.Equal(0.25f, buffers[1][0]);
+            }
+        }
+
+        [Fact]
+        public void SecondaryCannotOverwriteUnpublishedMasterSamples()
+        {
+            var master = new MockOutput("master", 4);
+            var secondary = new MockOutput("secondary", 2);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), new MockCapture(),
+                new IMultichannelOutput[] { master, secondary });
+            runtime.Start();
+            runtime.Test = new InterleavedTest { DuringFill = () => secondary.Pull(480) };
+            master.Pull(480);
+            Assert.All(secondary.Played, sample => Assert.Equal(0, sample));
+        }
+
+        [Fact]
+        public void ConcurrentChannelAdvanceAndRestartNeverPublishAnInvalidChannel()
+        {
+            var test = new ChannelTest(DefaultProfiles.OwnerSetup().Hardware, 48000, -30, 0.001, 0);
+            var buffers = new[] { new float[960], new float[480] };
+            System.Threading.Tasks.Parallel.Invoke(
+                () => { for (int i = 0; i < 3000; i++) test.Fill(buffers, 240); },
+                () =>
+                {
+                    for (int i = 0; i < 3000; i++)
+                    {
+                        var (d, c) = test.Current;
+                        Assert.True(d == -1 && c == -1 || d == 0 && c >= 0 && c < 4 || d == 1 && c >= 0 && c < 2);
+                        if (!test.Next()) test.Restart();
+                    }
+                });
+            test.Restart();
+            test.Fill(buffers, 1);
+            Assert.Equal((0, 0), test.Current);
+        }
+
+        [Fact]
+        public void MetersReportActualOutputAndAnAuditionNeverFallsThroughToMusic()
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var master = new MockOutput("master", 4);
+            using var rt = new HomeCinemaRuntime(p, cap, new IMultichannelOutput[] { master, new MockOutput("b", 2) })
+                { AuditionOnly = true };
+            rt.Start();
+            var signal = Enumerable.Repeat(0.5f, 960).ToArray();
+            for (int i = 0; i < 20; i++) { cap.Push(signal, 480); master.Pull(480); }
+            Assert.Equal(-6, rt.TakeSourceDb());
+            Assert.Equal(-90, rt.TakeSourceDb());
+            Assert.Equal(-90, rt.TakeOutputDb(0));
+            rt.Test = new ChannelTest(p.Hardware, 48000, -30);
+            rt.Engine.SetMute(true);
+            master.Pull(480);
+            Assert.Equal(-90, rt.TakeOutputDb(0));
+            rt.Engine.SetMute(false);
+            master.Pull(480);
+            Assert.InRange(rt.TakeOutputDb(0), -80, -30);
+            Assert.Equal(-90, rt.TakeOutputDb(1));
+        }
+
         sealed class MockCapture : IAudioCapture
         {
             public string DeviceId => "mock-capture";
@@ -33,7 +103,7 @@ namespace WireSnd.Tests.HomeCinema
             public IMultichannelRenderSource Source;
             public readonly List<float> Played = new List<float>();
             public bool Disposed;
-            public void Start(IMultichannelRenderSource source) => Source = source;
+            public void Start(IMultichannelRenderSource source) { source.Prepare(SampleRate); Source = source; }
             public void Pull(int frames)
             {
                 var b = new float[frames * Channels];
@@ -58,7 +128,6 @@ namespace WireSnd.Tests.HomeCinema
                 rt.Failed += errors.Add;
                 rt.Start();
                 Assert.True(cap.Started);
-                var x = Hc.Sine(1000, 48000, 480);   // centred speech-like tone, 10 ms blocks
                 var st = new float[960];
                 // real time is not simulated here, so feed the bridges ahead and pull the same amount
                 for (int b = 0; b < 300; b++)
@@ -90,6 +159,8 @@ namespace WireSnd.Tests.HomeCinema
             {
                 rt.Failed += errors.Add;
                 rt.Start();
+                Assert.Equal(96000, rt.ConvertedRate(0));
+                Assert.Equal(44100, rt.ConvertedRate(1));
                 var st = new float[441 * 2];
                 // per 10 ms: 441 frames in, 960 out on the Realtek, 441 out on the TV
                 for (int b = 0; b < 300; b++)
@@ -114,6 +185,39 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.Single(errors);
             }
             Assert.Throws<ArgumentException>(() => new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { rl }));
+        }
+
+        [Fact]
+        public void CalibrationKeepsMusicSilentUntilRecordingIsReleased()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var cap = new MockCapture();
+            var master = new MockOutput("a", 4);
+            using var rt = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { master, new MockOutput("b", 2) });
+            rt.Start();
+            var signal = Enumerable.Repeat(0.5f, 960).ToArray();
+            void Feed()
+            {
+                master.Played.Clear();
+                for (int i = 0; i < 30; i++) { cap.Push(signal, 480); master.Pull(480); }
+            }
+
+            Feed();
+            Assert.True(Hc.Peak(master.Channel(0)) > 0.01);
+            var cal = new LatencyCalibration(profile.Hardware, 48000, 30, -24, 0.02, 0.05, 0);
+            rt.Test = cal;
+            Feed(); // still waiting for the first microphone frame
+            Assert.False(cal.Done);
+            Assert.Equal(0, Hc.Peak(master.Channel(0)));
+            cal.Record(signal, 480, 2);
+            Feed();
+            Assert.True(cal.Done);
+            Assert.InRange(Hc.Peak(master.Channel(0)), 0.01, 0.064);
+            Feed(); // microphone is still recording the room response
+            Assert.Equal(0, Hc.Peak(master.Channel(0)));
+            rt.Test = null;
+            Feed();
+            Assert.True(Hc.Peak(master.Channel(0)) > 0.01);
         }
 
         [Fact]

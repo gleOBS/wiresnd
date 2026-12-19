@@ -681,7 +681,9 @@ namespace WireSnd.Tests
                 Assert.Equal(0, Volatile.Read(ref events));
 
                 Assert.True(t.A.SetRoom(222, 450, false, 10));   // after B's change: A wins
-                Assert.True(WaitFor(() => t.B.VolumePermille == 450 && t.B.TrimMs == 10 && !Room(t.A, 222).Pending, 5000));
+                // ApplyRemoteRoom publishes the state before invoking RoomChanged outside the lock.
+                Assert.True(WaitFor(() => t.B.VolumePermille == 450 && t.B.TrimMs == 10
+                    && !Room(t.A, 222).Pending && Volatile.Read(ref events) > 0, 5000));
                 Assert.Equal(1, Volatile.Read(ref events));
             }
         }

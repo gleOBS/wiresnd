@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 
 namespace WireSnd.Core.HomeCinema
@@ -101,15 +102,20 @@ namespace WireSnd.Core.HomeCinema
         readonly int[] devChannels;
         readonly float[] burst;
         readonly int gapFrames;
-        int index, pos;
+        // The UI can advance while the audio thread is inside Fill. Publish one
+        // index snapshot, and keep the sample cursor on the audio thread.
+        int index, pos, playing = -1, generation, seenGeneration;
 
         public double LevelDbfs { get; }
         public bool AutoAdvance { get; set; } = true;
         public int Count => order.Length;
-        public int Index => index;
-        public bool Done => index >= order.Length;
+        public int Index => Volatile.Read(ref index);
+        public bool Done => Index >= order.Length;
         /// <summary>The channel under test, or (−1, −1) when done.</summary>
-        public (int Device, int Channel) Current => Done ? (-1, -1) : order[index];
+        public (int Device, int Channel) Current
+        {
+            get { int i = Index; return i >= order.Length ? (-1, -1) : order[i]; }
+        }
 
         public ChannelTest(HardwareProfile hardware, double sampleRate, double levelDbfs = -20, double burstSeconds = 1,
             double gapSeconds = 0.5, double fadeMs = 20, int seed = 1)
@@ -125,7 +131,9 @@ namespace WireSnd.Core.HomeCinema
             for (int d = 0; d < hardware.Devices.Count; d++)
             {
                 devChannels[d] = hardware.Devices[d].Channels;
-                for (int c = 0; c < devChannels[d]; c++) list.Add((d, c));
+                var roles = hardware.Devices[d].Assignments;
+                for (int c = 0; c < devChannels[d]; c++)
+                    if (c >= roles.Count || roles[c] != "-") list.Add((d, c));
             }
             order = list.ToArray();
 
@@ -144,12 +152,12 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Moves to the next channel (restarting the burst). False when every channel was tested.</summary>
         public bool Next()
         {
-            if (!Done) index++;
-            pos = 0;
+            int i = Index;
+            if (i < order.Length) Interlocked.CompareExchange(ref index, i + 1, i);
             return !Done;
         }
 
-        public void Restart() { index = 0; pos = 0; }
+        public void Restart() { Volatile.Write(ref index, 0); Interlocked.Increment(ref generation); }
 
         /// <summary>
         /// Fills every device buffer (frames × channels, interleaved): silence everywhere except the burst on the current
@@ -164,14 +172,22 @@ namespace WireSnd.Core.HomeCinema
                 Array.Clear(deviceInterleaved[d], 0, frames * devChannels[d]);
             }
             int cycle = burst.Length + gapFrames;
-            for (int i = 0; i < frames && !Done; i++)
+            for (int i = 0; i < frames; i++)
             {
-                var (dev, ch) = order[index];
+                int step = Index, restart = Volatile.Read(ref generation);
+                if (step >= order.Length) break;
+                if (playing != step || seenGeneration != restart)
+                {
+                    pos = 0;
+                    playing = step;
+                    seenGeneration = restart;
+                }
+                var (dev, ch) = order[step];
                 if (pos < burst.Length) deviceInterleaved[dev][i * devChannels[dev] + ch] = burst[pos];
                 if (++pos >= cycle)
                 {
                     pos = 0;
-                    if (AutoAdvance) index++;
+                    if (AutoAdvance) Interlocked.CompareExchange(ref index, step + 1, step);
                 }
             }
         }

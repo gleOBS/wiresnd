@@ -226,6 +226,22 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void LargeBlockAfterCrossfadeStaysWithinScratchBuffers()
+        {
+            var graph = new RouteGraph();
+            graph.AddNode("a", NodeKind.Input, "input");
+            graph.AddNode("b", NodeKind.Output, "output");
+            graph.Send("a", "b");
+            var p = new RouteProcessor(RouteEngine.Compile(graph, Fs, 64), 32);
+            graph.Links.First().GainDb = -6;
+            p.Submit(RouteEngine.Compile(graph, Fs, 64));
+            var output = new float[257];
+            p.Process(new[] { Enumerable.Repeat(1f, 257).ToArray() }, new[] { output }, 257);
+            Assert.Equal(1f, output[0]);
+            Assert.All(output.Skip(32), v => Assert.InRange(v, 0.50f, 0.51f));
+        }
+
+        [Fact]
         public void SwappingTheGraphWhileAudioRunsIsSmooth()
         {
             var g = CenterScene();

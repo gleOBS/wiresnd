@@ -13,18 +13,18 @@ namespace WireSnd.App.WinForms
     // can be switched in place (ApplyView) without losing a value and without touching the audio.
     sealed partial class MainForm
     {
-        const int NavWidth = 220;
+        const int NavWidth = 248;
 
-        static string[] PageTitles => new[] { L.T("nav.source"), L.T("nav.rooms"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.app"), L.T("nav.log") };
-        static readonly string[] PageNames = { "pageSource", "pageRooms", "pageSink", "pagePlayers", "pageApp", "pageLog" };
+        static string[] PageTitles => new[] { L.T("nav.rooms"), L.T("nav.source"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.cinema"), L.T("nav.app"), L.T("nav.log") };
+        static readonly string[] PageNames = { "pageRooms", "pageSource", "pageSink", "pagePlayers", "pageCinema", "pageApp", "pageLog" };
         // Segoe MDL2 Assets (Windows 10): globe, home, headphones, phone, settings, document
-        static readonly string[] PageGlyphs = { "", "", "", "", "", "" };
+        static readonly string[] PageGlyphs = { "", "", "", "", "", "", "" };
 
         readonly Label lblStatusBar = new Label { AutoEllipsis = true };
         readonly Label lblVersion = new Label { AutoSize = true };
         readonly Label lblPageTitle = new Label { AutoSize = true, Tag = "title" };
 
-        CheckBox chkLegacyUi;
+        CheckBox chkLegacyUi, chkDark;
         Control viewRoot, playersRoot;
         NavList nav;
         TabControl tabs;
@@ -113,10 +113,11 @@ namespace WireSnd.App.WinForms
             yield return txtSource; yield return btnCalibrate; yield return lblSinkDelay;
             yield return lblSourceInfo; yield return lblKeyState;
             yield return txtGroupKey; yield return chkShowGroupKey; yield return lblGroupKeyHint;
-            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return lblVersion;
+            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return chkDark; yield return lblVersion;
             yield return btnWizard; yield return lblGroupKeyWeak; yield return cmbLanguage;
             yield return lblStatus; yield return log; yield return lblStatusBar; yield return lblPageTitle;
             yield return playersRoot;
+            yield return homeCinema;
         }
 
         /// <summary>
@@ -127,6 +128,9 @@ namespace WireSnd.App.WinForms
         void ApplyView()
         {
             bool modern = !settings.LegacyUi;
+            Theme.Dark = modern && settings.DarkTheme;
+            chkDark.Enabled = modern;
+            chkDark.Text = L.T("app.dark");
             bool wasLoading = loading;
             loading = true;
             SuspendLayout();
@@ -142,7 +146,7 @@ namespace WireSnd.App.WinForms
                 Font = modern ? Theme.Body : Control.DefaultFont;
                 if (modern) BackColor = Theme.Content; else ResetBackColor();
 
-                viewRoot = modern ? BuildModern() : BuildLegacy();
+                viewRoot = WithModeBar(modern ? BuildModern() : BuildLegacy());
                 viewRoot.Dock = DockStyle.Fill;
                 Controls.Add(viewRoot);
                 StylePage(viewRoot, modern);
@@ -247,6 +251,7 @@ namespace WireSnd.App.WinForms
                 var tab = new TabPage(PageTitles[i]) { Name = PageNames[i], UseVisualStyleBackColor = true };
                 var host = BuildPage(i, false, PageNames[i] + "Body");
                 host.Dock = DockStyle.Fill;
+                host.Visible = true;
                 tab.Controls.Add(host);
                 pageHosts.Add(host);
                 tabs.TabPages.Add(tab);
@@ -297,10 +302,11 @@ namespace WireSnd.App.WinForms
         /// <summary>The page of section <paramref name="i"/>: a panel with the shared controls of that section.</summary>
         Control BuildPage(int i, bool modern, string name)
         {
+            if (i == CinemaIndex) { homeCinema.Name = name; return homeCinema; }
             var p = new PageBuilder(name, modern, S);
             switch (i)
             {
-                case 0: // Трансляция
+                case 1: // Трансляция
                     p.Toggle(chkSource);
                     cmbCapture.Width = S(340);
                     cmbCaptureMode.Width = S(340);
@@ -318,7 +324,7 @@ namespace WireSnd.App.WinForms
                     p.Note(lblHint);
                     break;
 
-                case 1: // Комнаты
+                case 0: // Комнаты
                     lblRoomsHint.Margin = Padding.Empty;
                     p.Hint(lblRoomsHint);
                     groupPage.Modern = modern;
@@ -353,9 +359,10 @@ namespace WireSnd.App.WinForms
                     p.Host.Controls.Add(playersRoot);
                     break;
 
-                case 4: // Программа
+                case 5: // Программа
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
+                    p.Toggle(chkDark);
                     p.Toggle(chkLegacyUi);
                     cmbLanguage.Width = S(240);
                     p.Field(L.T("f.language"), cmbLanguage);
@@ -409,6 +416,8 @@ namespace WireSnd.App.WinForms
         {
             if (index < 0 || index >= PageTitles.Length) index = 0;
             pageIndex = index;
+            if (index == CinemaIndex) homeCinema.EnsureDevices();
+            if (!loading && settings.LastPage != index) { settings.LastPage = index; settings.Save(); }
             if (nav != null)
             {
                 nav.SelectSilently(index);
@@ -426,7 +435,8 @@ namespace WireSnd.App.WinForms
         /// <summary>Four times a second: the short state line at the bottom (the words come from UpdateStateSummary).</summary>
         void UpdateStatusBar()
         {
-            if (lblStatusBar.Text != statusBarText) lblStatusBar.Text = statusBarText;
+            string summary = settings.CinemaMode ? homeCinema.Summary : statusBarText;
+            if (lblStatusBar.Text != summary) lblStatusBar.Text = summary;
         }
 
         /// <summary>The flyout button looks like a row of the section list (modern) or like a plain button (classic).</summary>
@@ -476,16 +486,41 @@ namespace WireSnd.App.WinForms
                 Color fc = c.ForeColor;
                 if (modern)
                 {
-                    if (fc == SystemColors.ControlText) c.ForeColor = Theme.Text;
-                    else if (fc == SystemColors.GrayText) c.ForeColor = Theme.TextSub;
-                    else if (fc == Color.Firebrick) c.ForeColor = Theme.Warn;
+                    if (c.Tag as string == "warning" || fc == Color.Firebrick || fc == Theme.Warn)
+                    {
+                        c.Tag = "warning";
+                        c.ForeColor = Theme.Warn;
+                    }
+                    else if (c.Parent?.Tag as string != "keepback") c.ForeColor = Theme.Text;
                 }
-                else
-                {
-                    if (fc == Theme.Text) c.ForeColor = SystemColors.ControlText;
-                    else if (fc == Theme.TextSub) c.ForeColor = SystemColors.GrayText;
-                    else if (fc == Theme.Warn) c.ForeColor = Color.Firebrick;
-                }
+                else c.ForeColor = tag == "warning" ? Color.Firebrick : SystemColors.ControlText;
+            }
+            if (c is UserControl || c is TextBoxBase || c is ComboBox || c is ListControl || c is ListView || c is NumericUpDown)
+            {
+                c.BackColor = modern ? (c is UserControl ? Theme.Content : Theme.ButtonBack)
+                    : c is UserControl ? SystemColors.Control : SystemColors.Window;
+                c.ForeColor = modern ? Theme.Text : SystemColors.ControlText;
+            }
+            if (c is DataGridView grid)
+            {
+                grid.EnableHeadersVisualStyles = !modern;
+                grid.BackgroundColor = modern ? Theme.Nav : SystemColors.Control;
+                grid.GridColor = modern ? Theme.Divider : SystemColors.ControlDark;
+                grid.DefaultCellStyle.BackColor = modern ? Theme.ButtonBack : SystemColors.Window;
+                grid.DefaultCellStyle.ForeColor = modern ? Theme.Text : SystemColors.WindowText;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = grid.BackgroundColor;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = grid.DefaultCellStyle.ForeColor;
+                grid.RowHeadersDefaultCellStyle = grid.ColumnHeadersDefaultCellStyle.Clone();
+            }
+            if (c is LinkLabel link && c.Parent?.Tag as string != "keepback")
+            {
+                link.LinkColor = modern ? Theme.Accent : Color.Blue;
+                link.ActiveLinkColor = modern ? Theme.AccentHover : Color.Red;
+            }
+            if (c is LevelMeter meter)
+            {
+                meter.Modern = modern;
+                meter.RefreshPalette();
             }
             if (c is Panel || c is TableLayoutPanel || c is FlowLayoutPanel || c is GroupBox)
             {
@@ -511,11 +546,19 @@ namespace WireSnd.App.WinForms
                     b.UseVisualStyleBackColor = false;
                     b.BackColor = Theme.ButtonBack;
                     b.ForeColor = Theme.Text;
-                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.BorderColor = Theme.Divider;
                     b.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
                     b.FlatAppearance.MouseDownBackColor = Theme.ButtonDown;
                     b.Padding = new Padding(S(12), S(3), S(12), S(3));
                     b.MinimumSize = new Size(0, S(32));
+                    if (tag == "primary")
+                    {
+                        b.BackColor = b.FlatAppearance.BorderColor = Theme.Action;
+                        b.FlatAppearance.MouseOverBackColor = Theme.Blend(Theme.Action, Color.White, 0.1f);
+                        b.FlatAppearance.MouseDownBackColor = Theme.Blend(Theme.Action, Color.Black, 0.15f);
+                        b.ForeColor = Color.White;
+                    }
                     b.Cursor = Cursors.Default;
                 }
                 else

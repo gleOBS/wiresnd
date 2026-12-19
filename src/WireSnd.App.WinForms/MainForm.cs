@@ -76,12 +76,22 @@ namespace WireSnd.App.WinForms
             this.startHidden = startHidden;
             Text = L.T("app.title");
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(880, 600);   // design units: the first layout pass scales them to the DPI
+            ClientSize = new Size(1060, 720);   // design units: the first layout pass scales them to the DPI
             MinimumSize = new Size(720, 540);
             chkSource = NewToggle("", "chkSource");
             chkSink = NewToggle("", "chkSink");
             chkAutostart = NewToggle("", "chkAutostart");
             chkCloseToTray = NewToggle("", "chkCloseToTray");
+            Theme.Dark = settings.DarkTheme && !settings.LegacyUi;
+            chkDark = NewToggle("", "chkDark");
+            chkDark.Checked = settings.DarkTheme;
+            chkDark.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                settings.DarkTheme = chkDark.Checked;
+                settings.Save();
+                BeginInvoke(new Action(() => { ApplyView(); chkDark.Focus(); }));
+            };
             chkLegacyUi = NewToggle("", "chkLegacyUi");
             InitNames();
 
@@ -106,8 +116,9 @@ namespace WireSnd.App.WinForms
             txtSource.Text = settings.SourceIp;
             chkDelayAuto.Checked = settings.DelayAuto;
             numDelay.Value = settings.DelayMs;
-            chkSource.Checked = settings.Source;
-            chkSink.Checked = settings.Sink;
+            pageIndex = settings.LastPage;
+            chkSource.Checked = !settings.CinemaMode && settings.Source;
+            chkSink.Checked = !settings.CinemaMode && settings.Sink;
             InitOutputs();
             InitGroup();
             InitRooms();
@@ -116,6 +127,7 @@ namespace WireSnd.App.WinForms
             InitPlayers();
             InitWizard();
             InitLanguage();
+            homeCinema = new HomeCinemaPage(() => !CanPlayCinema(), settings, c => StylePage(c, modernView), Log);
             InitView();
             ApplyTexts();   // every text of the shared controls; the layout below only places them
             ApplyView();
@@ -145,7 +157,7 @@ namespace WireSnd.App.WinForms
             // the firewall question (UAC) never comes up without a window
             Shown += (s, e) =>
             {
-                if (WizardWanted) RunWizard();   // the first start: a few questions instead of a page of switches
+                if (!settings.CinemaMode && WizardWanted) RunWizard();   // the first start: a few questions instead of a page of switches
                 if (manageFirewall) CheckFirewall();
                 if (!rolesStarted) ApplyRoles();
             };
@@ -231,6 +243,7 @@ namespace WireSnd.App.WinForms
         {
             long now = NowMs;
             DrainLog(now);
+            homeCinema.UpdateLevels(now);
             UpdateRecovery(now);
             CheckDefaultDevice(now);
 

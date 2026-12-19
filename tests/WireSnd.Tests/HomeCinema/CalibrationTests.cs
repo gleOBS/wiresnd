@@ -63,6 +63,31 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void MicrophoneRecordingIsBoundedAndDoesNotAllocate()
+        {
+            var cal = new LatencyCalibration(DefaultProfiles.OwnerSetup().Hardware, 48000, 30);
+            var stereo = new float[960];
+            cal.Record(stereo, 480, 2);
+            Assert.Equal(480, cal.RecordedFrames);
+            Assert.Equal(0, Hc.AllocatedBytes(() =>
+            {
+                for (int i = 0; i < 2000; i++) cal.Record(stereo, 480, 2);
+            }));
+            Assert.Equal(cal.TotalFrames + 5 * 48000, cal.RecordedFrames);
+        }
+
+        [Fact]
+        public void CancelledAnalysisDoesNotConsumeOrModifyTheRecording()
+        {
+            var cal = new LatencyCalibration(DefaultProfiles.OwnerSetup().Hardware, 48000, 30);
+            cal.Record(new float[480], 480, 1);
+            var cancelled = new System.Threading.CancellationToken(true);
+            Assert.Throws<OperationCanceledException>(() => cal.Analyze(cancelled));
+            Assert.Equal(480, cal.RecordedFrames);
+            Assert.All(cal.Analyze(), result => Assert.False(result.Heard));
+        }
+
+        [Fact]
         public void CorrelationFindsAKnownLag()
         {
             var refSig = TestSignals.WhiteNoise(1000, 0.5, 2);

@@ -69,12 +69,12 @@ namespace WireSnd.App.WinForms.Ui
             {
                 fill = hot || pressed ? Theme.AccentHover : Theme.Accent;
                 border = fill;
-                knob = Color.White;
+                knob = Theme.Dark ? Color.Black : Color.White;
             }
             else
             {
-                border = pressed || hot ? Color.Black : Color.FromArgb(70, 70, 70);
-                fill = pressed ? Color.FromArgb(210, 210, 210) : Color.Transparent;
+                border = pressed || hot ? Theme.Text : Theme.TextSub;
+                fill = pressed ? Theme.NavSelected : Color.Transparent;
                 knob = border;
             }
 

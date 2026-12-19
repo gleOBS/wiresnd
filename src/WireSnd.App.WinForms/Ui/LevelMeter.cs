@@ -43,13 +43,15 @@ namespace WireSnd.App.WinForms.Ui
             set { if (modern == value) return; modern = value; ApplyColours(); Invalidate(); }
         }
 
+        public void RefreshPalette() { ApplyColours(); Invalidate(); }
+
         void ApplyColours()
         {
             if (modern)
             {
                 green.Color = Color.FromArgb(76, 175, 80);
                 yellow.Color = Color.FromArgb(255, 193, 7);
-                back.Color = Color.FromArgb(235, 235, 235);
+                back.Color = Theme.NavSelected;
                 border.Color = Theme.Divider;
             }
             else

@@ -208,6 +208,7 @@ namespace WireSnd.App.WinForms
         void ApplyRoles()
         {
             if (loading) return;
+            if (!CanPlayMultiroom()) { UpdateControls(); SaveSettings(); return; }
             StopAll();
             SaveSettings();
             calibratedFor = null;

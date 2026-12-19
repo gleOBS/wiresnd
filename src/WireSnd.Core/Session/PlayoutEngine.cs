@@ -77,8 +77,23 @@ namespace WireSnd.Core.Session
         bool playing;
         int offCount;
 
-        public volatile int DelayMs = 200;
-        public volatile int TrimMs;
+        // Only control writers take this lock. RenderCore reads one published total, so a
+        // source delay change cannot combine a short delay with the previous negative trim.
+        readonly object timingGate = new object();
+        volatile int delayMs = 200, trimMs, effectiveDelayMs = 200;
+        public int DelayMs { get => delayMs; set => SetTiming(value, null); }
+        public int TrimMs { get => trimMs; set => SetTiming(null, value); }
+        internal int EffectiveDelayMs => effectiveDelayMs;
+
+        internal void SetTiming(int? delay, int? trim)
+        {
+            lock (timingGate)
+            {
+                delayMs = delay ?? delayMs;
+                trimMs = trim ?? trimMs;
+                effectiveDelayMs = delayMs + trimMs;
+            }
+        }
 
         /// <summary>
         /// Volume of this sink, 0..1000 ‰ of the slider's travel. The scale is perceptual, a square law:
@@ -141,7 +156,7 @@ namespace WireSnd.Core.Session
         {
             Callbacks++;
             if (restartRequested) { restartRequested = false; playing = false; }
-            if (!clock.TryToRemote(firstFramePlayNs - (DelayMs + TrimMs) * 1_000_000L, out long remote)
+            if (!clock.TryToRemote(firstFramePlayNs - EffectiveDelayMs * 1_000_000L, out long remote)
                 || !buffer.TryGetAnchor(out long anchor, out long anchorSrcNs))
             {
                 Silence(out48, frames);

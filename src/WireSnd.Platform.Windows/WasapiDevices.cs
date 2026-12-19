@@ -17,6 +17,50 @@ namespace WireSnd.Platform.Windows
 
     public static class WasapiDevices
     {
+        // IAudioEndpointVolume vtable through GetMute. Only the two getters are used.
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IEndpointLevel
+        {
+            void Register(IntPtr callback);
+            void Unregister(IntPtr callback);
+            void GetChannelCount(out uint count);
+            void SetMaster(float level, IntPtr context);
+            void SetMasterScalar(float level, IntPtr context);
+            void GetMaster(out float level);
+            void GetMasterScalar(out float level);
+            void SetChannel(uint channel, float level, IntPtr context);
+            void SetChannelScalar(uint channel, float level, IntPtr context);
+            void GetChannel(uint channel, out float level);
+            void GetChannelScalar(uint channel, out float level);
+            void SetMute(int mute, IntPtr context);
+            void GetMute(out int mute);
+        }
+
+        public static int? OutputPercent(string id)
+        {
+            IMMDeviceEnumerator en = null;
+            IMMDevice device = null;
+            IEndpointLevel level = null;
+            try
+            {
+                en = CoreAudio.CreateEnumerator();
+                device = Open(en, id);
+                var iid = typeof(IEndpointLevel).GUID;
+                level = (IEndpointLevel)device.Activate(ref iid, CoreAudio.ClsctxAll, IntPtr.Zero);
+                level.GetMute(out int muted);
+                level.GetMasterScalar(out float value);
+                return muted != 0 ? 0 : (int)Math.Round(value * 100);
+            }
+            catch (COMException) { return null; }
+            catch (InvalidCastException) { return null; }
+            finally
+            {
+                CoreAudio.Release(level);
+                CoreAudio.Release(device);
+                CoreAudio.Release(en);
+            }
+        }
+
         /// <summary>Id of the default output device; null if there is none.</summary>
         public static string DefaultRenderId()
         {

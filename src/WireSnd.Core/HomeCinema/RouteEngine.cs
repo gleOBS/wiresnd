@@ -262,7 +262,12 @@ namespace WireSnd.Core.HomeCinema
                 {
                     Volatile.Write(ref current, fading);
                     fading = null;
-                    if (done < frames) { SliceProcess(current, inputs, outputs, done, frames - done, null); break; }
+                    while (done < frames)
+                    {
+                        int tail = Math.Min(current.MaxBlock, frames - done);
+                        SliceProcess(current, inputs, outputs, done, tail, null);
+                        done += tail;
+                    }
                 }
             }
         }

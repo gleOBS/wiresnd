@@ -73,6 +73,7 @@ namespace WireSnd.Core.HomeCinema
         public bool StereoInNativeSource => Volatile.Read(ref stereoContent);
 
         readonly BassManagementSettings bass;
+        readonly bool fillBackLeft, fillBackRight;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
         readonly RouteProcessor processor;
@@ -127,6 +128,7 @@ namespace WireSnd.Core.HomeCinema
                     if (string.IsNullOrEmpty(dev.Key) || dev.Key.IndexOf(':') >= 0) errors.Add("device " + d + ": key must be non-empty and contain no ':'");
                     else if (!keys.Add(dev.Key)) errors.Add("device key " + dev.Key + " is used twice");
                     if (dev.Channels < 1 || dev.Channels > 32) errors.Add("device " + dev.Key + ": channel count must be within 1…32");
+                    if (!Speakers.ValidAssignments(dev)) errors.Add("device " + dev.Key + ": invalid speaker assignments");
                     if (double.IsNaN(dev.LatencyMs) || dev.LatencyMs < 0 || dev.LatencyMs > 2000) errors.Add("device " + dev.Key + ": latency must be within 0…2000 ms");
                 }
             }
@@ -139,6 +141,9 @@ namespace WireSnd.Core.HomeCinema
                 stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
                 rearGainDb = sound.Upmix.SurroundLevelDb;
                 Devices = devices.ToArray();
+                var roles = new HashSet<string>(devices.SelectMany(x => x.Assignments));
+                fillBackLeft = roles.Contains("SL") && roles.Contains("BL");
+                fillBackRight = roles.Contains("SR") && roles.Contains("BR");
                 try { engine = CompileRouting(profile.Routing, bass, sampleRate, maxBlock, notes); }
                 catch (ArgumentException e) { errors.Add("routing: " + e.Message); }
             }
@@ -343,6 +348,11 @@ namespace WireSnd.Core.HomeCinema
         void Block(float[] src, int off, int n, float[][] dev)
         {
             LoadSource(src, off, n);
+            // A stereo upmix supplies only one surround pair. Preserve discrete native 7.1.
+            if (fillBackLeft && (mode != SourceMode.Native || !SourceLayout.Has(Speaker.BL)))
+                Array.Copy(logical[Upmixer.SL], logical[Upmixer.BL], n);
+            if (fillBackRight && (mode != SourceMode.Native || !SourceLayout.Has(Speaker.BR)))
+                Array.Copy(logical[Upmixer.SR], logical[Upmixer.BR], n);
             processor.Process(routeIn, routeOut, n);
 
             for (int d = 0; d < devBuf.Length; d++)
@@ -404,6 +414,8 @@ namespace WireSnd.Core.HomeCinema
             Array.Copy(l, left, n);
             Array.Copy(r, right, n);
             stereoUpmixer.Process(left, right, stereoOuts, n);   // always, so that its filters are settled at the crossfade
+            if (fillBackLeft) Array.Copy(stereoOuts[Upmixer.SL], stereoOuts[Upmixer.BL], n);
+            if (fillBackRight) Array.Copy(stereoOuts[Upmixer.SR], stereoOuts[Upmixer.BR], n);
             double target = stereoContent ? 1 : 0, start = stereoBlend;
             if (start == 0 && target == 0) return;
             double step = (target > start ? 1 : -1) / (StereoBlendSeconds * SampleRate), w = start;
