@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 651](https://img.shields.io/badge/tests-651-brightgreen)
+![Tests: 670](https://img.shields.io/badge/tests-670-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -123,18 +123,19 @@ Firewall rules are limited to the local subnet.
 
 ![Tray panel](docs/ui/tray-panel.png)
 
-## Home Cinema (preview, not yet tested on hardware)
+## Home Cinema (preview)
 
-A separate local mode: one PC plays multichannel sound on several of its own outputs at once, for example a 4-channel
-Realtek card with Logitech speakers plus a TV over HDMI as the centre. Tray → **Home Cinema…**.
+Select **Home Cinema** at the top of the main window. WireSnd asks before stopping an active Multiroom session.
+Open **Set up speakers** to route one PC's sound to multiple local Windows outputs.
 
-- Source: the loopback of a silent third output (stereo or 5.1/7.1); 11 presets with upmix from stereo.
-- Frequency Router: send, move or cut any frequency band of any channel to any speaker, with filters, bass management,
-  undo and a response plot.
-- Per-device clock sync and delay alignment, with a microphone measurement; channel test; Night mode and limiter.
-- Multiroom is unchanged; the two modes do not run at the same time.
-- No virtual WireSnd device yet. Everything that touches Windows audio devices has been compiled but not run:
-  see [docs/home-cinema](docs/home-cinema/TECH-REPORT.md) and the [hardware checklist](docs/home-cinema/HARDWARE-TESTS.md).
+- Choose a separate, silent playback endpoint for loopback capture. WireSnd does not install a virtual device.
+- Check the suggested channel layout or assign individual speakers. For example, use four Realtek channels and an
+  HDMI TV as the centre. Test the channels in turn and optionally measure device delays with a microphone.
+- Choose 5.1 surround, Stereo on all speakers or Night. Advanced settings include the other presets, Frequency Router,
+  bass management and the response plot. The input and output meters help locate quiet or missing sound.
+
+The screenshots above and the [hardware results](docs/home-cinema/HARDWARE-TESTS.md) predate the unified window.
+See the [setup guide](docs/home-cinema/SETUP-RU.md) and [Windows checklist](docs/ui/UI-CHECKLIST-RU.md) in Russian.
 
 ## Build and test
 
