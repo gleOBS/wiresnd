@@ -190,21 +190,23 @@ namespace WireSnd.App.WinForms
 
         public bool TrySetGroupKey(string value, bool confirmReset) =>
             storedKey.TryChange(value, confirmReset, plain =>
-                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)), TrySave);
+                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)),
+                encoded => TrySave(new[] { encoded }));
 
-        public bool Save() => TrySave(storedKey.Encoded);
+        public bool Save() => TrySave(storedKey.EncodedValues);
 
-        bool TrySave(string encodedKey)
+        bool TrySave(IReadOnlyList<string> encodedKeys)
         {
             if (loadFailed) return false;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 var first = Outputs[0];
-                var lines = new List<string>
+                var lines = new List<string>();
+                // A truncated file must not enable a role before the protected key is present.
+                foreach (var encoded in encodedKeys) lines.Add("GroupKeyDpapi=" + encoded);
+                lines.AddRange(new[]
                 {
-                    // A truncated file must not enable a role before the protected key is present.
-                    "GroupKeyDpapi=" + encodedKey,
                     "Source=" + (Source ? "1" : "0"),
                     "Sink=" + (Sink ? "1" : "0"),
                     "CaptureId=" + CaptureId,
@@ -227,7 +229,7 @@ namespace WireSnd.App.WinForms
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
                     "Language=" + Language,
-                };
+                });
                 for (int i = 0; i < Outputs.Count; i++)
                     lines.Add("Output" + i.ToString(CultureInfo.InvariantCulture) + "=" + Outputs[i].Serialize());
                 // the first output once more under the old names: an older version of the program finds its room there
