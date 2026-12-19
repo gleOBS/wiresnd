@@ -36,7 +36,7 @@ namespace WireSnd.App.WinForms
             UpdateGroupKeyWeak();
             chkShowGroupKey.CheckedChanged += (s, e) => txtGroupKey.UseSystemPasswordChar = !chkShowGroupKey.Checked;
             txtGroupKey.Leave += (s, e) => ApplyGroupKey();
-            txtGroupKey.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ApplyGroupKey(); } };
+            txtGroupKey.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ApplyGroupKey(true); } };
             var gs = groupAdapter = new GroupSourceAdapter(this);
             groupPage = new GroupBlock(gs, "", 100);
             groupFlyout = new GroupBlock(gs, "Flyout", 100);
@@ -47,24 +47,38 @@ namespace WireSnd.App.WinForms
         {
             string k = txtGroupKey.Text.Trim();
             bool weak = k.Length > 0 && WireSnd.Core.Protocol.GroupSecurity.IsWeak(k);
-            lblGroupKeyWeak.Text = weak
+            bool unreadable = settings.GroupKeyUnreadable && k.Length == 0;
+            lblGroupKeyWeak.Text = unreadable ? L.T("grp.unreadable") : weak
                 ? L.T("grp.weak", WireSnd.Core.Protocol.GroupSecurity.MinPassphraseLength)
                 : "";
-            lblGroupKeyWeak.Visible = weak;
+            lblGroupKeyWeak.Visible = weak || unreadable;
         }
 
         /// <summary>Enter or leaving the field: the source and the sinks take the key on the fly.</summary>
-        void ApplyGroupKey()
+        bool ApplyGroupKey(bool enter = false)
         {
-            if (loading) return;
+            if (loading) return false;
             string k = txtGroupKey.Text.Trim();
-            if (k == appliedGroupKey) return;
+            bool reset = settings.GroupKeyUnreadable && k.Length == 0;
+            if (reset)
+            {
+                if (!enter || MessageBox.Show(this, L.T("grp.resetUnreadable"), L.T("app.title"),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return false;
+            }
+            else if (k == appliedGroupKey) return true;
+            if (!settings.TrySetGroupKey(k, reset))
+            {
+                txtGroupKey.Text = appliedGroupKey;
+                MessageBox.Show(this, L.T("grp.saveError"), L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
             appliedGroupKey = k;
-            settings.GroupKey = k;
-            settings.Save();
+            UpdateGroupKeyWeak();
             if (source != null) source.GroupKey = k;
             foreach (var r in outputs) if (r.Sink != null && !r.Sink.IsLocal) r.Sink.GroupKey = k;
             Log(L.T(k.Length == 0 ? "grp.logCleared" : "grp.logSet"));
+            return true;
         }
 
         static string KeyStateText(GroupKeyStatus st)

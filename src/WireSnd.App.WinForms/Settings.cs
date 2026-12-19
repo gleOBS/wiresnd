@@ -71,9 +71,9 @@ namespace WireSnd.App.WinForms
         public bool PlayersAdvanced;                   // the section "Дополнительно" of the page "Плееры" is expanded
         public string Language = L.Auto;               // "auto" (the display language of Windows) or en, ru, uk, es, de
         /// <summary>Pass phrase of the group (plain in memory; on disk only under DPAPI of the current user). "" = none.</summary>
-        public string GroupKey = "";
-        /// <summary>The stored key could not be decrypted (another user or PC): the key is empty now. For the log.</summary>
-        public bool GroupKeyUnreadable;
+        public string GroupKey => storedKey.Value;
+        public bool GroupKeyUnreadable => storedKey.Unreadable;
+        readonly StoredGroupKey storedKey = new StoredGroupKey();
 
         // the first output under the names of the single-output version
         public string OutputId { get => Outputs[0].DeviceId; set => Outputs[0].DeviceId = value ?? ""; }
@@ -134,7 +134,8 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
                 if (d.TryGetValue("Language", out v)) s.Language = L.Normalize(v);
-                if (d.TryGetValue("GroupKeyDpapi", out v) && v.Length > 0) s.LoadGroupKey(v);
+                if (d.TryGetValue("GroupKeyDpapi", out v) && v.Length > 0) s.storedKey.Load(v, encoded =>
+                    Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(encoded), Entropy, DataProtectionScope.CurrentUser)));
 
                 // the outputs: OutputN lines, or (an older file) the single output made of the old fields
                 var outs = new List<OutputSetting>();
@@ -187,30 +188,15 @@ namespace WireSnd.App.WinForms
         internal static int Int(string v, int def, int min, int max) =>
             int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Max(min, Math.Min(max, n)) : def;
 
-        void LoadGroupKey(string base64)
-        {
-            try
-            {
-                byte[] plain = ProtectedData.Unprotect(Convert.FromBase64String(base64), Entropy, DataProtectionScope.CurrentUser);
-                GroupKey = Encoding.UTF8.GetString(plain);
-            }
-            catch (Exception ex) when (ex is CryptographicException || ex is FormatException)
-            {
-                GroupKey = "";
-                GroupKeyUnreadable = true;
-            }
-        }
+        public bool TrySetGroupKey(string value, bool confirmReset) =>
+            storedKey.TryChange(value, confirmReset, plain =>
+                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)), TrySave);
 
-        string ProtectedGroupKey()
-        {
-            if (GroupKey.Length == 0) return "";
-            try { return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(GroupKey), Entropy, DataProtectionScope.CurrentUser)); }
-            catch (CryptographicException) { return ""; }   // never a plain-text fallback
-        }
+        public void Save() => TrySave(storedKey.Encoded);
 
-        public void Save()
+        bool TrySave(string encodedKey)
         {
-            if (loadFailed) return;
+            if (loadFailed) return false;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
@@ -239,7 +225,7 @@ namespace WireSnd.App.WinForms
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
                     "Language=" + Language,
-                    "GroupKeyDpapi=" + ProtectedGroupKey(),
+                    "GroupKeyDpapi=" + encodedKey,
                 };
                 for (int i = 0; i < Outputs.Count; i++)
                     lines.Add("Output" + i.ToString(CultureInfo.InvariantCulture) + "=" + Outputs[i].Serialize());
@@ -272,9 +258,10 @@ namespace WireSnd.App.WinForms
                     try { File.Delete(tmp); } catch (Exception) { }   // no half-written leftovers
                     throw;
                 }
+                return true;
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
     }
 }

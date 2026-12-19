@@ -208,6 +208,12 @@ namespace WireSnd.App.WinForms
         void ApplyRoles()
         {
             if (loading) return;
+            if (settings.GroupKeyUnreadable && (chkSource.Checked || chkSink.Checked))
+            {
+                Log(L.T("grp.unreadable"));
+                SetRoles(false, false);
+                return;
+            }
             if (!CanPlayMultiroom()) { UpdateControls(); SaveSettings(); return; }
             StopAll();
             SaveSettings();

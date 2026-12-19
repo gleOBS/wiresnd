@@ -65,7 +65,11 @@ namespace WireSnd.App.WinForms
             }
             finally { loading = was; }
 
-            if (r.Key.Length > 0) ApplyGroupKey();
+            if (r.Key.Length > 0 && !ApplyGroupKey())
+            {
+                SetRoles(false, false);
+                return;
+            }
             if (chkAutostart.Checked != r.Autostart) chkAutostart.Checked = r.Autostart;   // the handler writes the registry
             settings.WizardDone = true;
             rolesStarted = true;   // the Shown handler must not start the nodes a second time
