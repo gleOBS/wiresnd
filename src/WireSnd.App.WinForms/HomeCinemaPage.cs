@@ -4,6 +4,8 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Threading.Tasks;
+using CancellationTokenSource = System.Threading.CancellationTokenSource;
 using WireSnd.Core.Audio;
 using WireSnd.Core.HomeCinema;
 using WireSnd.Core.Localization;
@@ -38,6 +40,7 @@ namespace WireSnd.App.WinForms
         readonly Button btnMeasure = new Button { AutoSize = true };
         readonly Timer measureTimer = new Timer { Interval = 250 };
         LatencyCalibration calibration;
+        CancellationTokenSource analysis;
         IAudioCapture micCapture;
         DateTime measureDoneAt;
         bool settingLatency;
@@ -146,7 +149,7 @@ namespace WireSnd.App.WinForms
             btnProbe.Click += (s, e) => Probe();
             btnRouter.Click += (s, e) => ShowRouter();
             btnMeasure.Click += (s, e) => StartMeasurement();
-            measureTimer.Tick += (s, e) => PollMeasurement();
+            measureTimer.Tick += async (s, e) => await PollMeasurementAsync();
             btnNext.Click += (s, e) => (runtime?.Test as ChannelTest)?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
@@ -397,7 +400,7 @@ namespace WireSnd.App.WinForms
                 var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume));
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
                 cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
-                cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal) EndMeasurement(DeviceError(e)); });
+                cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal && micCapture == cap) EndMeasurement(DeviceError(e)); });
                 calibration = cal;
                 micCapture = cap;
                 runtime.Test = cal;
@@ -411,17 +414,33 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { EndMeasurement(DeviceError(e)); }
         }
 
-        void PollMeasurement()
+        async Task PollMeasurementAsync()
         {
+            if (analysis != null) return;
             var cal = calibration;
             if (cal == null || !Running) { EndMeasurement(null); return; }
             if (DateTime.UtcNow > measurementDeadline) { EndMeasurement(L.T("hc.timeout")); return; }
             if (!cal.Done) return;
             if (measureDoneAt == DateTime.MinValue) { measureDoneAt = DateTime.UtcNow; return; }
             if (DateTime.UtcNow - measureDoneAt < TimeSpan.FromSeconds(1)) return;   // the slowest device's tail
+            measureTimer.Stop();
+            StopMicrophone();
+            Status(L.T("hc.analyzing"));
             List<DeviceLatencyResult> results;
-            try { results = cal.Analyze(); }
-            catch (Exception e) { EndMeasurement(DeviceError(e)); return; }
+            using (var pending = new CancellationTokenSource())
+            {
+                analysis = pending;
+                try { results = await Task.Run(() => cal.Analyze(pending.Token), pending.Token); }
+                catch (OperationCanceledException) when (pending.IsCancellationRequested) { return; }
+                catch (Exception e)
+                {
+                    if (calibration == cal) EndMeasurement(DeviceError(e));
+                    return;
+                }
+                finally { if (analysis == pending) analysis = null; }
+            }
+            // Stop, profile replacement or a new measurement may have won the race with the worker.
+            if (calibration != cal || !Running || IsDisposed) return;
             var lines = new List<string>();
             foreach (var r in results)
             {
@@ -458,12 +477,19 @@ namespace WireSnd.App.WinForms
         {
             measureTimer.Stop();
             if (runtime != null && runtime.Test is LatencyCalibration) runtime.Test = null;
-            var cap = micCapture;
-            micCapture = null;
+            analysis?.Cancel();
+            analysis = null;
             calibration = null;
-            try { cap?.Dispose(); } catch (Exception) { }
+            StopMicrophone();
             SetupTexts();
             if (message != null) Status(message);
+        }
+
+        void StopMicrophone()
+        {
+            var cap = micCapture;
+            micCapture = null;
+            try { cap?.Dispose(); } catch (Exception e) { journal(e.Message); }
         }
 
         void CancelSignals()

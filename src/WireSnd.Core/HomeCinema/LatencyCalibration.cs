@@ -109,11 +109,12 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>Finds every sweep in the recording. Devices that were not heard get Heard = false and no latency.</summary>
-        public List<DeviceLatencyResult> Analyze()
+        public List<DeviceLatencyResult> Analyze(CancellationToken cancellation = default)
         {
+            cancellation.ThrowIfCancellationRequested();
             var rec = new float[RecordedFrames];
             Array.Copy(recording, rec, rec.Length);
-            var corr = Correlate(rec, sweep);
+            var corr = Correlate(rec, sweep, cancellation);
             var raw = new double[devChannels.Length];
             var results = new List<DeviceLatencyResult>();
             // sweep d is searched from a little before where it would be with no delay at all (the microphone's own
@@ -122,6 +123,7 @@ namespace WireSnd.Core.HomeCinema
             int after = spacing - before;
             for (int d = 0; d < devChannels.Length; d++)
             {
+                cancellation.ThrowIfCancellationRequested();
                 int expected = Math.Max(0, recordedAtStart) + ScheduledFrame(d);
                 var (peak, conf) = Peak(corr, expected - before, expected + after);
                 var r = new DeviceLatencyResult { Device = d, Confidence = conf, Heard = conf >= MinConfidence };
@@ -153,16 +155,17 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>corr[k] = Σ x[k+i]·r[i] for every lag k ≥ 0 at which r starts inside x.</summary>
-        public static double[] Correlate(float[] x, float[] r)
+        public static double[] Correlate(float[] x, float[] r, CancellationToken cancellation = default)
         {
+            cancellation.ThrowIfCancellationRequested();
             int n = 1;
             while (n < x.Length + r.Length) n <<= 1;
             var xr = new double[n]; var xi = new double[n];
             var rr = new double[n]; var ri = new double[n];
             for (int i = 0; i < x.Length; i++) xr[i] = x[i];
             for (int i = 0; i < r.Length; i++) rr[i] = r[i];
-            Fft(xr, xi, false);
-            Fft(rr, ri, false);
+            Fft(xr, xi, false, cancellation);
+            Fft(rr, ri, false, cancellation);
             for (int i = 0; i < n; i++)
             {
                 // X · conj(R)
@@ -170,15 +173,16 @@ namespace WireSnd.Core.HomeCinema
                 double b = xi[i] * rr[i] - xr[i] * ri[i];
                 xr[i] = a; xi[i] = b;
             }
-            Fft(xr, xi, true);
+            Fft(xr, xi, true, cancellation);
             var c = new double[Math.Max(0, x.Length)];
             for (int i = 0; i < c.Length; i++) c[i] = xr[i];
             return c;
         }
 
         /// <summary>In-place radix-2 FFT; the inverse is scaled by 1/n.</summary>
-        static void Fft(double[] re, double[] im, bool inverse)
+        static void Fft(double[] re, double[] im, bool inverse, CancellationToken cancellation)
         {
+            cancellation.ThrowIfCancellationRequested();
             int n = re.Length;
             for (int i = 1, j = 0; i < n; i++)
             {
@@ -189,6 +193,7 @@ namespace WireSnd.Core.HomeCinema
             }
             for (int len = 2; len <= n; len <<= 1)
             {
+                cancellation.ThrowIfCancellationRequested();
                 double ang = 2 * Math.PI / len * (inverse ? 1 : -1);
                 double wr = Math.Cos(ang), wi = Math.Sin(ang);
                 for (int i = 0; i < n; i += len)

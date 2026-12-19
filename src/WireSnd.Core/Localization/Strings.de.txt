@@ -681,6 +681,7 @@ hc.setup.custom=Pro Kanal
 hc.refresh=Geräte aktualisieren
 hc.saveError=Profil konnte nicht gespeichert werden. Kopie exportieren.
 hc.invalid=Profil konnte nicht gelesen werden. Die Originaldatei ist unverändert.
+hc.analyzing=Geräteverzögerungen werden berechnet…
 hc.timeout=Messung gestoppt. Mikrofon prüfen und erneut versuchen.
 hc.setup.changed=Das Format hat sich geändert. Lautsprecher erneut einrichten.
 hc.lowSlider=WireSnd ist leise ({0} dB). Lautstärkeregler prüfen.

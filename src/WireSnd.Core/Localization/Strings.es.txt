@@ -681,6 +681,7 @@ hc.setup.custom=Por canal
 hc.refresh=Actualizar dispositivos
 hc.saveError=No se pudo guardar el perfil. Exporta una copia.
 hc.invalid=No se pudo leer el perfil. El original sigue intacto.
+hc.analyzing=Calculando los retardos de los dispositivos…
 hc.timeout=Medición detenida. Revisa el micrófono y vuelve a intentarlo.
 hc.setup.changed=El formato ha cambiado. Vuelve a configurar los altavoces.
 hc.lowSlider=Volumen bajo en WireSnd ({0} dB). Revisa el control.
