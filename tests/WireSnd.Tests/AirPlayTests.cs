@@ -1183,8 +1183,11 @@ namespace WireSnd.Tests
             }
         }
 
-        [Fact]
-        public void LatePacketBeforeFlushCannotReplaceTheFirstPacketAfterSequenceWrap()
+        [Theory]
+        [InlineData("seq=0;rtptime=1000")]
+        [InlineData("seq=0")]
+        [InlineData("rtptime=1000")]
+        public void LatePacketBeforeFlushCannotReplaceTheFirstPacketAfterSequenceWrap(string boundary)
         {
             var sink = new APSink();
             using var rig = APUtil.NewRig(new APGate(), sink);
@@ -1194,7 +1197,7 @@ namespace WireSnd.Tests
             c.Announce(false);
             Assert.Equal(200, c.Setup().Code);
             c.Record(65534, 296);
-            var flush = c.Send("FLUSH", "rtsp://x/1", new[] { "RTP-Info: seq=0;rtptime=1000" });
+            var flush = c.Send("FLUSH", "rtsp://x/1", new[] { "RTP-Info: " + boundary });
             Assert.Equal(200, flush.Code);
             var fresh = APUtil.Pcm(2);
             c.SendAudio(c.Packet(0, 1000, APAlacEncoder.Uncompressed(fresh)));
@@ -1202,6 +1205,27 @@ namespace WireSnd.Tests
             c.SendSync(1000, 4410);
             Assert.True(APUtil.WaitFor(() => sink.Last.Frames >= 352, 3000));
             Assert.True(fresh.Select(s => s / 32768f).SequenceEqual(sink.Last.Snapshot().Take(704)));
+        }
+
+        [Fact]
+        public void ReorderedFirstPacketsSurviveFlushWithoutAnExplicitBoundary()
+        {
+            var sink = new APSink();
+            using var rig = APUtil.NewRig(new APGate(), sink);
+            rig.Rx.Start();
+            using var c = new APClient();
+            c.Connect(rig.Rx.RtspPort);
+            c.Announce(false);
+            Assert.Equal(200, c.Setup().Code);
+            c.Record(5, 100);
+            Assert.Equal(200, c.Send("FLUSH", "rtsp://x/1").Code);
+            var first = APUtil.Pcm(1);
+            var second = APUtil.Pcm(2);
+            c.SendAudio(c.Packet(0, 1000, APAlacEncoder.Uncompressed(second)));
+            c.SendAudio(c.Packet(65535, 648, APAlacEncoder.Uncompressed(first)));
+            c.SendSync(648, 4410);
+            Assert.True(APUtil.WaitFor(() => sink.Last.Frames >= 704, 3000));
+            Assert.True(first.Concat(second).Select(s => s / 32768f).SequenceEqual(sink.Last.Snapshot()));
         }
 
         [Fact]

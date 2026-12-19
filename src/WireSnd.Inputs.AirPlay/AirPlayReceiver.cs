@@ -569,7 +569,7 @@ namespace WireSnd.Inputs.AirPlay
                 lock (stateLock) st = stream;
                 if (st == null) { resp.Code = 455; return; }
                 ParseRtpInfo(req.Header("RTP-Info"), out int seq, out uint rt, out bool haveRt);
-                if (haveRt) st.Flush(seq, rt);
+                if (haveRt || seq >= 0) st.Flush(seq, haveRt ? (uint?)rt : null);
                 resp.Add("Audio-Latency", "11025");
             }
 
@@ -578,7 +578,7 @@ namespace WireSnd.Inputs.AirPlay
                 IInputSession ses; RaopStream st;
                 lock (stateLock) { ses = session; st = stream; }
                 ParseRtpInfo(req.Header("RTP-Info"), out int seq, out uint rt, out bool haveRt);
-                if (st != null) st.Flush(haveRt ? seq : -1, rt);
+                if (st != null) st.Flush(seq, haveRt ? (uint?)rt : null);
                 else { try { ses?.Flush(); } catch (Exception) { } }
                 if (haveRt) resp.Add("RTP-Info", "rtptime=" + rt.ToString(CultureInfo.InvariantCulture));
             }

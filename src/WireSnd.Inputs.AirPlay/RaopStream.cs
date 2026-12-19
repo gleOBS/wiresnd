@@ -66,6 +66,8 @@ namespace WireSnd.Inputs.AirPlay
 
         // timeline (under gate)
         bool haveBase, explicitStart, playedAny, anchorValid;
+        bool waitingForFirst = true;
+        uint? startTime;
         ushort nextSeq, highSeq;
         uint nextTs;
         uint refTs;                  // an RTP timestamp …
@@ -220,17 +222,18 @@ namespace WireSnd.Inputs.AirPlay
             ushort rqFirst = 0; int rqCount = 0;
             lock (gate)
             {
+                // RTP-Info can specify just a timestamp. Compare modulo 2^32 until playout starts.
+                if (!explicitStart && !playedAny && startTime.HasValue && unchecked((int)(ts - startTime.Value)) < 0) return;
                 if (!haveBase)
                 {
                     haveBase = true; nextSeq = highSeq = seq; nextTs = ts;
-                    firstPacketLocal = Now; firstPacketTs = ts;
                 }
                 ushort d = (ushort)(seq - nextSeq);
                 if (d >= 0xFC00 && !playedAny && !explicitStart)
                 {
-                    // slightly before the first packet we saw: start from here
-                    for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
-                    nextSeq = highSeq = seq; nextTs = ts; d = 0;
+                    // Extend the inferred start without erasing packets already received.
+                    if ((ushort)(highSeq - seq) >= Slots) return;
+                    nextSeq = seq; nextTs = ts; d = 0;
                 }
                 if (d >= Slots)
                 {
@@ -240,8 +243,20 @@ namespace WireSnd.Inputs.AirPlay
                         for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
                         nextSeq = highSeq = seq; nextTs = ts; farAheadCount = 0; d = 0;
                         anchorValid = false; haveRef = false; refWindow.Clear();
+                        explicitStart = playedAny = fallbackTried = false;
+                        waitingForFirst = true;
+                        startTime = null;
                     }
                     else return;     // too old, or too far ahead
+                }
+                if (waitingForFirst)
+                {
+                    // A sequence-only boundary gets its time from the first accepted packet,
+                    // including any gap. A pause before that packet is not playout time.
+                    if (explicitStart) nextTs = startTime ?? unchecked(ts - (uint)(d * p.FramesPerPacket));
+                    firstPacketLocal = Now;
+                    firstPacketTs = nextTs;
+                    waitingForFirst = false;
                 }
                 farAheadCount = 0;
                 ref var slot = ref ring[seq % Slots];
@@ -365,7 +380,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>Pause or seek: forget everything buffered; the next packets start a new timeline.</summary>
         /// <param name="seq">First sequence number to play after the flush, or -1 when unknown.</param>
         /// <param name="rtpTime">Its RTP timestamp.</param>
-        public void Flush(int seq, uint rtpTime)
+        public void Flush(int seq, uint? rtpTime)
         {
             // Invalidate packets already decoding as well as PCM queued at the sink.
             // Until the timeline changes under gate, Step still holds the previous segment.
@@ -382,8 +397,14 @@ namespace WireSnd.Inputs.AirPlay
                 anchorValid = false; haveRef = false; refWindow.Clear();
                 fallbackTried = false;
                 segment = nextSegment;
-                if (seq >= 0) { haveBase = true; nextSeq = (ushort)(seq & 0xFFFF); highSeq = (ushort)(nextSeq - 1); nextTs = rtpTime; firstPacketLocal = Now; firstPacketTs = rtpTime; }
-                else haveBase = false;
+                waitingForFirst = true;
+                startTime = rtpTime;
+                haveBase = explicitStart;
+                if (explicitStart)
+                {
+                    nextSeq = (ushort)seq;
+                    highSeq = unchecked((ushort)(nextSeq - 1));
+                }
             }
             kick.Set();
         }
@@ -419,7 +440,7 @@ namespace WireSnd.Inputs.AirPlay
             var resend = new List<KeyValuePair<ushort, int>>();
             lock (gate)
             {
-                if (!haveBase) return 0.02;
+                if (waitingForFirst) return 0.02;
                 destination = segment;
                 if (!anchorValid)
                 {
