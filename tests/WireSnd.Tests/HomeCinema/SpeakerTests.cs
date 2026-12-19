@@ -100,6 +100,17 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void LowVolumeHintsCanIdentifySeveralCausesWithoutTreatingUnknownAsMuted()
+        {
+            Assert.Equal(LevelHint.Windows | LevelHint.Slider, CinemaLevels.Diagnose(true, true, false, -20, true, 15));
+            Assert.Equal(LevelHint.None, CinemaLevels.Diagnose(true, true, false, -6, false, null));
+            Assert.Equal(LevelHint.Default, CinemaLevels.Diagnose(false, false, false, -6, false, 50));
+            Assert.Equal(LevelHint.Player, CinemaLevels.Diagnose(false, false, false, -6, true, 50));
+            Assert.Equal(LevelHint.Routing, CinemaLevels.Diagnose(true, false, false, -6, true, 50));
+            Assert.Equal(LevelHint.Muted, CinemaLevels.Diagnose(true, false, true, -6, true, 50));
+        }
+
+        [Fact]
         public void ModeSwitchIncludesWaitingCinemaAndBothMultiroomRoles()
         {
             const PlaybackMode c = PlaybackMode.Cinema, m = PlaybackMode.Multiroom;

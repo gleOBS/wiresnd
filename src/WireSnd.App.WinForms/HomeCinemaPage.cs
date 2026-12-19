@@ -118,7 +118,7 @@ namespace WireSnd.App.WinForms
             delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure) });
             txtStatus.Height = 62;
             root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, setup, refresh), Row(lblPreset, cmbPreset), lblVolume,
-                Row(trkVolume, chkMute), txtStatus, wizard, lblCapture, cmbCapture, outputsPanel, tests, delays, more, advanced });
+                Row(trkVolume, chkMute), txtStatus, hints, wizard, lblCapture, cmbCapture, input, outputsPanel, tests, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
             btnStart.Click += (s, e) => Toggle();
@@ -155,6 +155,7 @@ namespace WireSnd.App.WinForms
             chkAllPresets.CheckedChanged += (s, e) => FillPresets();
             ApplyTexts();
             if (loadNote != null) Status(loadNote);
+            else if (profile.Hardware.Devices.Count == 0) Status(L.T("hc.startSetup"));
         }
 
         sealed class PresetItem
@@ -187,7 +188,7 @@ namespace WireSnd.App.WinForms
             Text = L.T("hc.title");
             ModeChanged(selected);
             more.Text = L.T("pl.advanced");
-            lblCapture.Text = L.T("hc.capture");
+            lblCapture.Text = cmbCapture.AccessibleName = input.AccessibleName = L.T("hc.capture");
             lblPreset.Text = L.T("hc.preset");
             chkAllPresets.Text = L.T("hc.presetAll");
             FillPresets();   // the names are in the language of the window
@@ -224,6 +225,7 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { Status(DeviceError(e)); }
             ClearControls(outputsPanel);
             map.SetLayout(profile);
+            meters.Clear();
             cmbOutputs.Clear();
             lblOutputs.Clear();
             numLatency.Clear();
@@ -262,6 +264,9 @@ namespace WireSnd.App.WinForms
                 lblLatency.Add(latLbl);
                 outputsPanel.Controls.Add(lbl);
                 outputsPanel.Controls.Add(row);
+                var meter = new Ui.LevelMeter { Width = ScaleWidth(320), Height = ScaleWidth(10), AccessibleName = d.Name };
+                meters.Add(meter);
+                outputsPanel.Controls.Add(meter);
             }
         }
 
@@ -325,8 +330,8 @@ namespace WireSnd.App.WinForms
             }
             if (lines.Count == 0) { Status(L.T("hc.noDevice")); return; }
             string text = string.Join(Environment.NewLine + Environment.NewLine, lines);
-            Status(text);
-            try { Clipboard.SetText(text); } catch (Exception) { }
+            try { Clipboard.SetText(text); Status(L.T("hc.probed")); }
+            catch (Exception e) { Status(DeviceError(e)); }
             AppLog.Write("Home Cinema format probe:" + Environment.NewLine + text);
         }
 
@@ -568,6 +573,7 @@ namespace WireSnd.App.WinForms
             }
             if (message != null) Status(message);
             ShowTest();
+            hints.Text = "";
             ApplyTexts();
         }
 

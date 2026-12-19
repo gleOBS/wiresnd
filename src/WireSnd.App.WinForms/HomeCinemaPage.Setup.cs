@@ -227,7 +227,7 @@ namespace WireSnd.App.WinForms
             btnRouter.Enabled = profile.Hardware.Devices.Count > 0;
             cmbPreset.Enabled = normal;
             wizard.Visible = !normal;
-            lblCapture.Visible = cmbCapture.Visible = outputsPanel.Visible = more.Visible = normal;
+            input.Visible = hints.Visible = lblCapture.Visible = cmbCapture.Visible = outputsPanel.Visible = more.Visible = normal;
             advanced.Visible = normal && more.Checked;
             tests.Visible = normal || step == 3;
             delays.Visible = normal || step == 4;

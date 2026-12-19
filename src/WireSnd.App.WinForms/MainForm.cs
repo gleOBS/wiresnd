@@ -233,6 +233,7 @@ namespace WireSnd.App.WinForms
         {
             long now = NowMs;
             DrainLog(now);
+            homeCinema.UpdateLevels(now);
             UpdateRecovery(now);
             CheckDefaultDevice(now);
 
