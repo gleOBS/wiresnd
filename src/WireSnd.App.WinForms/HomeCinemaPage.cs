@@ -48,6 +48,8 @@ namespace WireSnd.App.WinForms
         readonly Button btnLoad = new Button { AutoSize = true }, btnSave = new Button { AutoSize = true };
         readonly Label lblCapture = new Label { AutoSize = true }, lblPreset = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
         readonly Label lblNote = new Label { AutoSize = true, Tag = "warning", ForeColor = Ui.Theme.Warn, MaximumSize = new Size(560, 0) };
+        // Playback and measurement statuses change independently of profile persistence.
+        readonly Label saveWarning = new Label { AutoSize = true, Visible = false, Tag = "warning", MaximumSize = new Size(560, 0) };
         readonly TextBox txtStatus = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 560, Height = 120 };
         readonly FlowLayoutPanel outputsPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
 
@@ -124,7 +126,7 @@ namespace WireSnd.App.WinForms
             delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure) });
             txtStatus.Height = 62;
             root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, setup, refresh), Row(lblPreset, cmbPreset), lblVolume,
-                Row(trkVolume, chkMute), txtStatus, hints, wizard, lblCapture, cmbCapture, input, outputsPanel, tests, delays, more, advanced });
+                Row(trkVolume, chkMute), saveWarning, txtStatus, hints, wizard, lblCapture, cmbCapture, input, outputsPanel, tests, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
             btnStart.Click += (s, e) => Toggle();
@@ -224,6 +226,7 @@ namespace WireSnd.App.WinForms
             btnTest.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.testStart");
             btnNext.Text = L.T("hc.testNext");
             btnSave.Text = L.T("hc.save");
+            saveWarning.Text = L.T("hc.saveError");
             btnProbe.Text = L.T("hc.probe");
             btnRouter.Text = L.T("hc.router.open");
             lblMic.Text = L.T("hc.mic");
@@ -689,8 +692,9 @@ namespace WireSnd.App.WinForms
                 if (File.Exists(ProfilePath))
                     File.Replace(temp, ProfilePath, File.Exists(ProfilePath + ".bak") ? null : ProfilePath + ".bak");
                 else File.Move(temp, ProfilePath);
+                saveWarning.Visible = false;
             }
-            catch (Exception e) { journal(e.Message); Status(L.T("hc.saveError")); }
+            catch (Exception e) { saveWarning.Visible = true; journal(e.Message); }
         }
 
         void LoadFromFile()
