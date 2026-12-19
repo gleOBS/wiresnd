@@ -180,6 +180,34 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void LargeDownsamplingStrideSkipsAcrossShortInputBlocks()
+        {
+            const int frames = 4800;
+            var input = new float[frames * 2];
+            for (int i = 0; i < input.Length; i++) input[i] = (float)Math.Sin(i * 0.012);
+            var full = new SincResampler(384000, 8000);
+            var expected = new float[full.MaxOutput(frames) * 2];
+            int count = full.Process(input, frames, expected);
+
+            var streaming = new SincResampler(384000, 8000);
+            var actual = new float[expected.Length];
+            var chunk = new float[17 * 2];
+            var scratch = new float[streaming.MaxOutput(17) * 2];
+            int total = 0;
+            for (int offset = 0; offset < frames; offset += 17)
+            {
+                int n = Math.Min(17, frames - offset);
+                Array.Copy(input, offset * 2, chunk, 0, n * 2);
+                int written = streaming.Process(chunk, n, scratch);
+                Array.Copy(scratch, 0, actual, total * 2, written * 2);
+                total += written;
+            }
+            Assert.Equal(100, count);
+            Assert.Equal(count, total);
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
         public void PreparedCaptureResamplerDoesNotGrowOnFullPackets()
         {
             const int packet = 9600;

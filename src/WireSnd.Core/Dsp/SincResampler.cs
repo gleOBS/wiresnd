@@ -127,7 +127,8 @@ namespace WireSnd.Core.Dsp
                 pos += step;
             }
 
-            int drop = (int)pos - (half - 1);
+            // A high downsampling ratio may step beyond this packet. Keep the remaining skip in pos.
+            int drop = Math.Min(count, (int)pos - (half - 1));
             if (drop > 0)
             {
                 Array.Copy(buf, drop * 2, buf, 0, (count - drop) * 2);
