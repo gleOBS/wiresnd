@@ -113,6 +113,12 @@ namespace WireSnd.Core.HomeCinema
             src = new float[MaxCallbackFrames * srcChannels];
             outConv = new RateConverter[n];
             bridgeProduce = new Action<float[], int>[n];
+            masterProduce = (chunk, m) =>
+            {
+                ProduceEngine(m);
+                Array.Copy(dev[0], chunk, m * devChannels[0]);
+            };
+            for (int d = 1; d < n; d++) bridgeProduce[d] = bridges[d].Read;
             src2 = capConv != null ? new float[MaxCallbackFrames * srcChannels] : null;
             outTmp = new float[n][];
             for (int d = 0; d < n; d++) outTmp[d] = new float[MaxCallbackFrames * devChannels[d]];
@@ -120,18 +126,13 @@ namespace WireSnd.Core.HomeCinema
 
         readonly RateConverter capConv;
         readonly float[] capOut;
-        readonly RateConverter[] outConv;   // made on a device's first callback when it runs at another rate
+        readonly RateConverter[] outConv;
         readonly float[][] outTmp;
 
-        /// <summary>Output-rate converter of a device, or null when it runs at the engine rate.</summary>
-        RateConverter OutConverter(int d)
+        void PrepareOutput(int d, int rate)
         {
-            int rate = outputs[d].SampleRate;
-            if (rate == 0 || rate == (int)sampleRate) return null;
-            var c = outConv[d];
-            if (c == null || c.OutRate != rate)
-                outConv[d] = c = new RateConverter(devChannels[d], (int)sampleRate, rate, MaxCallbackFrames);   // once per device
-            return c;
+            if (rate != (int)sampleRate)
+                outConv[d] = new RateConverter(devChannels[d], (int)sampleRate, rate, MaxCallbackFrames);
         }
 
         /// <summary>Sample rate of device <paramref name="d"/> when it differs from the engine (converted), else 0.</summary>
@@ -186,7 +187,7 @@ namespace WireSnd.Core.HomeCinema
 
         void RenderMaster(float[] buf, int frames, int channels)
         {
-            var conv = OutConverter(0);
+            var conv = outConv[0];
             for (int done = 0; done < frames;)
             {
                 int n = Math.Min(MaxCallbackFrames, frames - done);
@@ -197,23 +198,19 @@ namespace WireSnd.Core.HomeCinema
                 }
                 else
                 {
-                    conv.Pull(outTmp[0], n, masterProduce ?? (masterProduce = (chunk, m) =>
-                    {
-                        ProduceEngine(m);
-                        Array.Copy(dev[0], chunk, m * devChannels[0]);
-                    }));
+                    conv.Pull(outTmp[0], n, masterProduce);
                     CopyChannels(outTmp[0], devChannels[0], buf, done, channels, n);
                 }
                 done += n;
             }
         }
 
-        Action<float[], int> masterProduce;
+        readonly Action<float[], int> masterProduce;
         readonly Action<float[], int>[] bridgeProduce;
 
         void RenderSecondary(int d, float[] buf, int frames, int channels)
         {
-            var conv = OutConverter(d);
+            var conv = outConv[d];
             for (int done = 0; done < frames;)
             {
                 int n = Math.Min(MaxCallbackFrames, frames - done);
@@ -225,8 +222,7 @@ namespace WireSnd.Core.HomeCinema
                 }
                 else
                 {
-                    var produce = bridgeProduce[d] ?? (bridgeProduce[d] = (chunk, m) => bridges[d].Read(chunk, m));
-                    conv.Pull(outTmp[d], n, produce);
+                    conv.Pull(outTmp[d], n, bridgeProduce[d]);
                     CopyChannels(outTmp[d], devChannels[d], buf, done, channels, n);
                 }
                 done += n;
@@ -248,6 +244,7 @@ namespace WireSnd.Core.HomeCinema
         sealed class MasterSource : IMultichannelRenderSource
         {
             readonly HomeCinemaRuntime r;
+            public void Prepare(int rate) => r.PrepareOutput(0, rate);
             public MasterSource(HomeCinemaRuntime r) { this.r = r; }
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderMaster(interleaved, frames, channels);
         }
@@ -256,6 +253,7 @@ namespace WireSnd.Core.HomeCinema
         {
             readonly HomeCinemaRuntime r;
             readonly int d;
+            public void Prepare(int rate) => r.PrepareOutput(d, rate);
             public BridgeSource(HomeCinemaRuntime r, int d) { this.r = r; this.d = d; }
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs) => r.RenderSecondary(d, interleaved, frames, channels);
         }

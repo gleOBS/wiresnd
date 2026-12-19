@@ -79,7 +79,7 @@ namespace WireSnd.Tests.HomeCinema
             public IMultichannelRenderSource Source;
             public readonly List<float> Played = new List<float>();
             public bool Disposed;
-            public void Start(IMultichannelRenderSource source) => Source = source;
+            public void Start(IMultichannelRenderSource source) { source.Prepare(SampleRate); Source = source; }
             public void Pull(int frames)
             {
                 var b = new float[frames * Channels];
@@ -136,6 +136,8 @@ namespace WireSnd.Tests.HomeCinema
             {
                 rt.Failed += errors.Add;
                 rt.Start();
+                Assert.Equal(96000, rt.ConvertedRate(0));
+                Assert.Equal(44100, rt.ConvertedRate(1));
                 var st = new float[441 * 2];
                 // per 10 ms: 441 frames in, 960 out on the Realtek, 441 out on the TV
                 for (int b = 0; b < 300; b++)

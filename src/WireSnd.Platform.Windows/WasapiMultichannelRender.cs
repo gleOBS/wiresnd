@@ -105,7 +105,7 @@ namespace WireSnd.Platform.Windows
             thread = new Thread(Run) { IsBackground = true, Name = "WASAPI multichannel render", Priority = ThreadPriority.Highest };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
-            ready.Wait(StartTimeoutMs);
+            if (!ready.Wait(StartTimeoutMs)) throw new TimeoutException("WASAPI output startup timed out");
         }
 
         sealed class Opened
@@ -144,6 +144,7 @@ namespace WireSnd.Platform.Windows
 
                 int ch = fmt.Channels, rate = fmt.SampleRate;
                 Channels = ch;
+                source.Prepare(rate);
                 SampleRate = rate;
                 ChannelMask = fmt.ChannelMask;
                 ReportedLatencyMs = latencyHns / 10_000.0;
@@ -317,6 +318,12 @@ namespace WireSnd.Platform.Windows
                 CoreAudio.Release(c);
                 refusal = Reason(ex);
                 return null;
+            }
+
+            catch
+            {
+                CoreAudio.Release(c);
+                throw;
             }
 
             var candidates = new[]

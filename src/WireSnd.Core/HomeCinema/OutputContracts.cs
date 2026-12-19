@@ -5,6 +5,8 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>Pulls interleaved float audio for one multichannel device (called on the device's render thread).</summary>
     public interface IMultichannelRenderSource
     {
+        /// <summary>Called once with the negotiated rate before the endpoint starts pulling.</summary>
+        void Prepare(int sampleRate);
         /// <param name="interleaved">buffer to fill: frames × channels floats</param>
         /// <param name="firstFramePlayNs">monotonic time (StopwatchClock) at which the first frame reaches the DAC</param>
         void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs);
