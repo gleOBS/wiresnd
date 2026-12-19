@@ -11,12 +11,7 @@ using WireSnd.Platform.Windows;
 
 namespace WireSnd.App.WinForms
 {
-    /// <summary>
-    /// Minimal Home Cinema window (§24 stage 6): source, one output device per profile device, preset, start/stop,
-    /// volume, mute, profile load/save. The profile lives in %AppData%\WireSnd\homecinema.json.
-    /// Not verified on a device yet.
-    /// </summary>
-    sealed class HomeCinemaForm : Form
+    sealed partial class HomeCinemaPage : UserControl
     {
         static string ProfilePath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WireSnd", "homecinema.json");
@@ -30,7 +25,7 @@ namespace WireSnd.App.WinForms
         readonly List<NumericUpDown> numLatency = new List<NumericUpDown>();
         readonly List<Label> lblLatency = new List<Label>();
         readonly Button btnProbe = new Button { AutoSize = true }, btnRouter = new Button { AutoSize = true };
-        RouterForm router;
+        RouterPage router;
         readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly CheckBox chkAllPresets = new CheckBox { AutoSize = true };
         readonly Button btnStart = new Button { AutoSize = true };
@@ -62,42 +57,72 @@ namespace WireSnd.App.WinForms
         /// <summary>Running, or waiting for a lost device to come back.</summary>
         public bool Active => Running || waitingForDevice;
 
-        public HomeCinemaForm(Func<bool> multiroomBusy)
+        readonly FlowLayoutPanel root = Column(), advanced = Column();
+        readonly CheckBox more = new CheckBox { AutoSize = true, Tag = "bold" };
+        readonly Action<Control> style;
+        bool initialized, selected;
+        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Running ? "in.running" : "hc.stopped");
+        public int Volume { get => trkVolume.Value; set => trkVolume.Value = value; }
+
+        static FlowLayoutPanel Column() => new FlowLayoutPanel
         {
-            this.multiroomBusy = multiroomBusy ?? (() => false);
-            Font = SystemFonts.MessageBoxFont;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(12);
-            Icon = AppIcon.Window;
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink
+        };
 
-            var root = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            buttons.Controls.AddRange(new Control[] { btnStart, btnRouter, btnLoad, btnSave, btnProbe });
-            var vol = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            vol.Controls.AddRange(new Control[] { trkVolume, chkMute });
-            var testRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            testRow.Controls.AddRange(new Control[] { btnTest, btnNext, lblTest });
-            var micRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            micRow.Controls.AddRange(new Control[] { cmbMic, btnMeasure });
-            root.Controls.AddRange(new Control[]
-            {
-                lblNote, lblCapture, cmbCapture, outputsPanel, lblPreset, cmbPreset, lblVolume, vol, buttons, testRow, lblMic, micRow, txtStatus,
-            });
+        static FlowLayoutPanel Row(params Control[] controls)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MaximumSize = new Size(700, 0) };
+            row.Controls.AddRange(controls);
+            return row;
+        }
+
+        public void ModeChanged(bool cinema)
+        {
+            selected = cinema;
+            btnStart.Enabled = cinema;
+            lblNote.Text = L.T(cinema ? "hc.notVerified" : "mode.select");
+        }
+
+        public void Toggle()
+        {
+            EnsureDevices();
+            if (Active) StopRuntime(L.T("hc.stopped"));
+            else StartRuntime();
+        }
+
+        public void EnsureDevices()
+        {
+            if (initialized) return;
+            initialized = true;
+            BuildDeviceControls();
+            ApplyTexts();
+            style(this);
+        }
+
+        public HomeCinemaPage(Func<bool> multiroomBusy, Settings settings, Action<Control> style)
+        {
+            this.style = style;
+            this.multiroomBusy = multiroomBusy;
+            AutoScroll = true;
+            AutoScaleMode = AutoScaleMode.Inherit;
+            root.Padding = new Padding(16, 0, 16, 20);
+            advanced.Controls.AddRange(new Control[] { chkAllPresets, Row(btnRouter, btnLoad, btnSave, btnProbe) });
+            advanced.Visible = false;
+            more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
+            root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, cmbPreset), lblVolume,
+                Row(trkVolume, chkMute), txtStatus, lblCapture, cmbCapture, outputsPanel,
+                Row(btnTest, btnNext, lblTest), lblMic, Row(cmbMic, btnMeasure), more, advanced });
             Controls.Add(root);
-            var presetRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
-            int at = root.Controls.GetChildIndex(cmbPreset);
-            presetRow.Controls.AddRange(new Control[] { cmbPreset, chkAllPresets });
-            root.Controls.Add(presetRow);
-            root.Controls.SetChildIndex(presetRow, at);
-
-            btnStart.Click += (s, e) => { if (Active) StopRuntime(L.T("hc.stopped")); else StartRuntime(); };
+            Volume = settings.CinemaDb;
+            btnStart.Click += (s, e) => Toggle();
             retryTimer.Tick += (s, e) => Retry();
-            trkVolume.ValueChanged += (s, e) => runtime?.Engine.SetVolumeDb(trkVolume.Value);
+            trkVolume.ValueChanged += (s, e) =>
+            {
+                runtime?.Engine.SetVolumeDb(Volume);
+                settings.CinemaDb = Volume;
+                settings.Save();
+                ShowVolume();
+            };
             chkMute.CheckedChanged += (s, e) => runtime?.Engine.SetMute(chkMute.Checked);
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
             btnLoad.Click += (s, e) => LoadFromFile();
@@ -109,10 +134,8 @@ namespace WireSnd.App.WinForms
             btnNext.Click += (s, e) => (runtime?.Test as ChannelTest)?.Next();
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
-            FormClosing += (s, e) => { if (Active) { e.Cancel = e.CloseReason == CloseReason.UserClosing; Hide(); } };
 
             profile = LoadSaved(out string loadNote) ?? DefaultProfiles.OwnerSetup();
-            BuildDeviceControls();
             SelectPreset();
             chkAllPresets.CheckedChanged += (s, e) => FillPresets();
             ApplyTexts();
@@ -130,20 +153,32 @@ namespace WireSnd.App.WinForms
                     case FactoryPresets.Universal: return L.T("hc.preset.universal");
                     case "night": return L.T("hc.preset.night");
                     case FactoryPresets.StereoAll: return L.T("hc.preset.stereo-all");
+                    case "pure-direct": return L.T("hc.preset.direct");
+                    case "gaming": return L.T("hc.preset.gaming");
+                    case "cinema": return L.T("hc.preset.cinema");
+                    case "youtube": return L.T("hc.preset.video");
+                    case "music": return L.T("hc.preset.music");
+                    case "concert": return L.T("hc.preset.concert");
+                    case "voice": return L.T("hc.preset.voice");
                     default: return string.IsNullOrEmpty(Preset.Name) ? Preset.Id : Preset.Name;
                 }
             }
         }
 
+        void ShowVolume() => lblVolume.Text = L.T("hc.volume") + " " + Volume + " dB";
+
         public void ApplyTexts()
         {
             Text = L.T("hc.title");
-            lblNote.Text = L.T("hc.notVerified");
+            ModeChanged(selected);
+            more.Text = L.T("pl.advanced");
             lblCapture.Text = L.T("hc.capture");
             lblPreset.Text = L.T("hc.preset");
             chkAllPresets.Text = L.T("hc.presetAll");
             FillPresets();   // the names are in the language of the window
-            lblVolume.Text = L.T("hc.volume");
+            ShowVolume();
+            cmbPreset.AccessibleName = lblPreset.Text;
+            trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
             btnStart.Text = L.T(Active ? "hc.stop" : "hc.start");
             btnLoad.Text = L.T("hc.load");
@@ -164,14 +199,14 @@ namespace WireSnd.App.WinForms
         {
             List<AudioDeviceInfo> devices;
             try { devices = WasapiDevices.RenderDevices(); }
-            catch (Exception e) { devices = new List<AudioDeviceInfo>(); Status(L.T("hc.failed", e.Message)); }
+            catch (Exception e) { devices = new List<AudioDeviceInfo>(); Status(DeviceError(e)); }
             Fill(cmbCapture, devices, profile.Hardware.CaptureEndpointId);
             try
             {
                 var mics = WasapiDevices.CaptureDevices();
                 Fill(cmbMic, mics, mics.FirstOrDefault(m => m.IsDefault)?.Id);
             }
-            catch (Exception e) { Status(L.T("hc.failed", e.Message)); }
+            catch (Exception e) { Status(DeviceError(e)); }
             outputsPanel.Controls.Clear();
             cmbOutputs.Clear();
             lblOutputs.Clear();
@@ -265,20 +300,25 @@ namespace WireSnd.App.WinForms
 
         void ShowRouter()
         {
-            if (router == null || router.IsDisposed) router = new RouterForm(profile, ApplyRouting);
-            router.Show(this);
-            router.Activate();
+            if (router == null || router.IsDisposed)
+            {
+                router = new RouterPage(profile, ApplyRouting);
+                advanced.Controls.Add(router);
+                style(router);
+            }
+            else router.Visible = !router.Visible;
+            if (router.Visible) ScrollControlIntoView(router);
         }
 
         /// <summary>The router editor checked the graph; a running engine takes it with a crossfade, no restart.</summary>
         string ApplyRouting(RouteGraph g, BassManagementSettings bass)
         {
+            try { runtime?.Engine.UpdateRouting(g, bass); }
+            catch (Exception e) { AppLog.Write(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
             Save();
-            if (!Running) return null;
-            try { runtime.Engine.UpdateRouting(g, bass); return null; }
-            catch (Exception e) { return L.T("hc.failed", e.Message); }
+            return null;
         }
 
         /// <summary>
@@ -295,7 +335,7 @@ namespace WireSnd.App.WinForms
                 var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs);
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
                 cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
-                cap.Failed += e => BeginInvokeSafe(() => EndMeasurement(L.T("hc.failed", e.Message)));
+                cap.Failed += e => BeginInvokeSafe(() => EndMeasurement(DeviceError(e)));
                 calibration = cal;
                 micCapture = cap;
                 cap.Start();
@@ -304,7 +344,7 @@ namespace WireSnd.App.WinForms
                 btnMeasure.Enabled = false;
                 Status(L.T("hc.measuring"));
             }
-            catch (Exception e) { EndMeasurement(L.T("hc.failed", e.Message)); }
+            catch (Exception e) { EndMeasurement(DeviceError(e)); }
         }
 
         void PollMeasurement()
@@ -319,7 +359,7 @@ namespace WireSnd.App.WinForms
             runtime.Test = null;
             List<DeviceLatencyResult> results;
             try { results = cal.Analyze(); }
-            catch (Exception e) { EndMeasurement(L.T("hc.failed", e.Message)); return; }
+            catch (Exception e) { EndMeasurement(DeviceError(e)); return; }
             var lines = new List<string>();
             foreach (var r in results)
             {
@@ -378,7 +418,7 @@ namespace WireSnd.App.WinForms
                 var rt = runtime = new HomeCinemaRuntime(profile, cap, made);
                 opened = false;
                 // both devices can fail at once: a late report of the old runtime must not stop the new one
-                rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(L.T("hc.failed", e.Message)); });
+                rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(DeviceError(e)); });
                 runtime.Engine.SetVolumeDb(trkVolume.Value);
                 runtime.Engine.SetMute(chkMute.Checked);
                 runtime.Start();
@@ -388,7 +428,7 @@ namespace WireSnd.App.WinForms
                 if (runtime != null) runtime.Dispose();
                 else { cap?.Dispose(); foreach (var m in made) m.Dispose(); }
                 runtime = null;
-                Status(L.T("hc.failed", e.Message) + (waitingForDevice ? Environment.NewLine + L.T("hc.waitDevice") : ""));
+                Status(DeviceError(e) + (waitingForDevice ? Environment.NewLine + L.T("hc.waitDevice") : ""));
                 ApplyTexts();
                 return;
             }
@@ -478,7 +518,13 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>Called by the main window when it closes for real.</summary>
-        public void Shutdown() => StopRuntime(null);
+        public void Shutdown()
+        {
+            StopRuntime(null);
+            retryTimer.Dispose();
+            testTimer.Dispose();
+            measureTimer.Dispose();
+        }
 
         /// <summary>Stops with a reason shown in the window (Multiroom was turned on).</summary>
         public void Stop(string reason) => StopRuntime(reason);
@@ -487,6 +533,12 @@ namespace WireSnd.App.WinForms
         {
             if (IsDisposed) return;
             try { BeginInvoke(a); } catch (InvalidOperationException) { }
+        }
+
+        static string DeviceError(Exception e)
+        {
+            AppLog.Write(L.T("hc.failed", e.Message));
+            return L.T("hc.problem");
         }
 
         void Status(string text) => txtStatus.Text = text;
@@ -502,7 +554,7 @@ namespace WireSnd.App.WinForms
                 if (r.Warnings.Count > 0) note = string.Join(Environment.NewLine, r.Warnings);
                 return r.Profile;
             }
-            catch (Exception e) { note = L.T("hc.failed", e.Message); return null; }
+            catch (Exception e) { note = DeviceError(e); return null; }
         }
 
         void Save()
@@ -512,7 +564,7 @@ namespace WireSnd.App.WinForms
                 Directory.CreateDirectory(Path.GetDirectoryName(ProfilePath));
                 File.WriteAllText(ProfilePath, ProfileJson.Write(profile));
             }
-            catch (Exception e) { Status(L.T("hc.failed", e.Message)); }
+            catch (Exception e) { Status(DeviceError(e)); }
         }
 
         void LoadFromFile()
@@ -523,10 +575,10 @@ namespace WireSnd.App.WinForms
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 ProfileImport r;
                 try { r = ProfileJson.Read(File.ReadAllText(dlg.FileName)); }
-                catch (Exception e) { Status(L.T("hc.failed", e.Message)); return; }
+                catch (Exception e) { Status(DeviceError(e)); return; }
                 if (r.Profile == null) { Status(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); return; }
                 profile = r.Profile;
-                if (router != null && !router.IsDisposed) router.Close();
+                if (router != null && !router.IsDisposed) router.Dispose();
                 BuildDeviceControls();
                 SelectPreset();
                 ApplyTexts();
@@ -541,7 +593,7 @@ namespace WireSnd.App.WinForms
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try { File.WriteAllText(dlg.FileName, ProfileJson.Write(profile)); }
-                catch (Exception e) { Status(L.T("hc.failed", e.Message)); }
+                catch (Exception e) { Status(DeviceError(e)); }
             }
         }
     }

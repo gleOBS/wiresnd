@@ -22,7 +22,7 @@ namespace WireSnd.App.WinForms
         readonly TrayIcons trayIcons = new TrayIcons();
         Icon trayShownIcon;
         ToolStripMenuItem miSync, miOpen, miRooms, miExit, miHomeCinema;
-        HomeCinemaForm homeCinema;
+        HomeCinemaPage homeCinema;
         TrayPanel trayPanel;
         RoomsList roomsTrayList;
         readonly Timer trayClickTimer = new Timer();   // a single click waits for the double-click time
@@ -57,14 +57,11 @@ namespace WireSnd.App.WinForms
             roomsTrayList = new RoomsList(roomsAdapter, c => StylePage(c, modernView), "lblNoRoomsTray", true) { Name = "roomListTray" };
             trayPanel = new TrayPanel(roomsTrayList);
             trayPanel.OpenMain += ShowFromTray;
-            trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(1); };
+            trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(0); };
             trayClickTimer.Tick += (s, e) => { trayClickTimer.Stop(); ShowTrayPanel(); };
 
             chkSource.CheckedChanged += (s, e) => miSource.Checked = chkSource.Checked;
             chkSink.CheckedChanged += (s, e) => miSink.Checked = chkSink.Checked;
-            // Multiroom and Home Cinema are not run together: the last one the user turns on wins
-            chkSource.CheckedChanged += (s, e) => { if (chkSource.Checked) StopHomeCinemaForMultiroom(); };
-            chkSink.CheckedChanged += (s, e) => { if (chkSink.Checked) StopHomeCinemaForMultiroom(); };
             chkCloseToTray.CheckedChanged += (s, e) =>
             {
                 if (loading) return;
@@ -158,19 +155,10 @@ namespace WireSnd.App.WinForms
             tray.ShowBalloonTip(5000, L.T("tray.balloonTitle"), L.T("tray.balloonText", L.T("tray.exit")), ToolTipIcon.Info);
         }
 
-        /// <summary>Home Cinema runs on its own devices, so it is not started while Multiroom uses capture or playback.</summary>
         void ShowHomeCinema()
         {
-            if (homeCinema == null || homeCinema.IsDisposed)
-                homeCinema = new HomeCinemaForm(() => chkSource.Checked || chkSink.Checked);
-            homeCinema.Show();
-            homeCinema.Activate();
-        }
-
-        void StopHomeCinemaForMultiroom()
-        {
-            if (homeCinema != null && !homeCinema.IsDisposed && homeCinema.Active)
-                homeCinema.Stop(L.T("hc.stoppedForMultiroom"));
+            ShowFromTray();
+            ShowPage(CinemaIndex);
         }
 
         void ExitApp()

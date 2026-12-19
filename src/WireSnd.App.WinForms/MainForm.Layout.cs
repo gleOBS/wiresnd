@@ -13,12 +13,12 @@ namespace WireSnd.App.WinForms
     // can be switched in place (ApplyView) without losing a value and without touching the audio.
     sealed partial class MainForm
     {
-        const int NavWidth = 220;
+        const int NavWidth = 248;
 
-        static string[] PageTitles => new[] { L.T("nav.source"), L.T("nav.rooms"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.app"), L.T("nav.log") };
-        static readonly string[] PageNames = { "pageSource", "pageRooms", "pageSink", "pagePlayers", "pageApp", "pageLog" };
+        static string[] PageTitles => new[] { L.T("nav.rooms"), L.T("nav.source"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.cinema"), L.T("nav.app"), L.T("nav.log") };
+        static readonly string[] PageNames = { "pageRooms", "pageSource", "pageSink", "pagePlayers", "pageCinema", "pageApp", "pageLog" };
         // Segoe MDL2 Assets (Windows 10): globe, home, headphones, phone, settings, document
-        static readonly string[] PageGlyphs = { "", "", "", "", "", "" };
+        static readonly string[] PageGlyphs = { "", "", "", "", "", "", "" };
 
         readonly Label lblStatusBar = new Label { AutoEllipsis = true };
         readonly Label lblVersion = new Label { AutoSize = true };
@@ -117,6 +117,7 @@ namespace WireSnd.App.WinForms
             yield return btnWizard; yield return lblGroupKeyWeak; yield return cmbLanguage;
             yield return lblStatus; yield return log; yield return lblStatusBar; yield return lblPageTitle;
             yield return playersRoot;
+            yield return homeCinema;
         }
 
         /// <summary>
@@ -142,7 +143,7 @@ namespace WireSnd.App.WinForms
                 Font = modern ? Theme.Body : Control.DefaultFont;
                 if (modern) BackColor = Theme.Content; else ResetBackColor();
 
-                viewRoot = modern ? BuildModern() : BuildLegacy();
+                viewRoot = WithModeBar(modern ? BuildModern() : BuildLegacy());
                 viewRoot.Dock = DockStyle.Fill;
                 Controls.Add(viewRoot);
                 StylePage(viewRoot, modern);
@@ -297,10 +298,11 @@ namespace WireSnd.App.WinForms
         /// <summary>The page of section <paramref name="i"/>: a panel with the shared controls of that section.</summary>
         Control BuildPage(int i, bool modern, string name)
         {
+            if (i == CinemaIndex) { homeCinema.Name = name; return homeCinema; }
             var p = new PageBuilder(name, modern, S);
             switch (i)
             {
-                case 0: // Трансляция
+                case 1: // Трансляция
                     p.Toggle(chkSource);
                     cmbCapture.Width = S(340);
                     cmbCaptureMode.Width = S(340);
@@ -318,7 +320,7 @@ namespace WireSnd.App.WinForms
                     p.Note(lblHint);
                     break;
 
-                case 1: // Комнаты
+                case 0: // Комнаты
                     lblRoomsHint.Margin = Padding.Empty;
                     p.Hint(lblRoomsHint);
                     groupPage.Modern = modern;
@@ -353,7 +355,7 @@ namespace WireSnd.App.WinForms
                     p.Host.Controls.Add(playersRoot);
                     break;
 
-                case 4: // Программа
+                case 5: // Программа
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
                     p.Toggle(chkLegacyUi);
@@ -409,6 +411,8 @@ namespace WireSnd.App.WinForms
         {
             if (index < 0 || index >= PageTitles.Length) index = 0;
             pageIndex = index;
+            if (index == CinemaIndex) homeCinema.EnsureDevices();
+            if (!loading && settings.LastPage != index) { settings.LastPage = index; settings.Save(); }
             if (nav != null)
             {
                 nav.SelectSilently(index);
@@ -426,7 +430,8 @@ namespace WireSnd.App.WinForms
         /// <summary>Four times a second: the short state line at the bottom (the words come from UpdateStateSummary).</summary>
         void UpdateStatusBar()
         {
-            if (lblStatusBar.Text != statusBarText) lblStatusBar.Text = statusBarText;
+            string summary = settings.CinemaMode ? homeCinema.Summary : statusBarText;
+            if (lblStatusBar.Text != summary) lblStatusBar.Text = summary;
         }
 
         /// <summary>The flyout button looks like a row of the section list (modern) or like a plain button (classic).</summary>

@@ -63,6 +63,8 @@ namespace WireSnd.App.WinForms
         public bool FirewallAsked;                     // the UAC prompt for the firewall rule is shown once
         public bool CloseToTray = true;                // the close button hides the window; "Выход" in the tray menu quits
         public bool TrayHintShown;                     // the "still running in the tray" balloon is shown once
+        public bool CinemaMode, ResumeSource, ResumeSink;
+        public int LastPage, CinemaDb = -20;
         public bool LegacyUi;                          // the classic window without styling; false = the modern one
         public bool WizardDone;                        // the first-run wizard was finished or skipped
         public bool PlayersAdvanced;                   // the section "Дополнительно" of the page "Плееры" is expanded
@@ -119,6 +121,11 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("FirewallAsked", out v)) s.FirewallAsked = v == "1";
                 if (d.TryGetValue("CloseToTray", out v)) s.CloseToTray = v == "1";
                 if (d.TryGetValue("TrayHintShown", out v)) s.TrayHintShown = v == "1";
+                if (d.TryGetValue("CinemaMode", out v)) s.CinemaMode = v == "1";
+                if (d.TryGetValue("ResumeSource", out v)) s.ResumeSource = v == "1";
+                if (d.TryGetValue("ResumeSink", out v)) s.ResumeSink = v == "1";
+                if (d.TryGetValue("LastPage", out v)) s.LastPage = Int(v, 0, 0, 6);
+                if (d.TryGetValue("CinemaDb", out v)) s.CinemaDb = Int(v, -20, -60, 0);
                 if (d.TryGetValue("LegacyUi", out v)) s.LegacyUi = v == "1";
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
@@ -218,6 +225,11 @@ namespace WireSnd.App.WinForms
                     "FirewallAsked=" + (FirewallAsked ? "1" : "0"),
                     "CloseToTray=" + (CloseToTray ? "1" : "0"),
                     "TrayHintShown=" + (TrayHintShown ? "1" : "0"),
+                    "CinemaMode=" + (CinemaMode ? "1" : "0"),
+                    "ResumeSource=" + (ResumeSource ? "1" : "0"),
+                    "ResumeSink=" + (ResumeSink ? "1" : "0"),
+                    "LastPage=" + LastPage.ToString(CultureInfo.InvariantCulture),
+                    "CinemaDb=" + CinemaDb.ToString(CultureInfo.InvariantCulture),
                     "LegacyUi=" + (LegacyUi ? "1" : "0"),
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
