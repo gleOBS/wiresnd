@@ -60,7 +60,8 @@ namespace WireSnd.App.WinForms
         readonly FlowLayoutPanel root = Column(), advanced = Column();
         readonly CheckBox more = new CheckBox { AutoSize = true, Tag = "bold" };
         readonly Action<Control> style;
-        bool initialized, selected;
+        bool initialized, selected, protectOriginal;
+        DateTime measurementDeadline;
         public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Running ? "in.running" : "hc.stopped");
         public int Volume { get => trkVolume.Value; set => trkVolume.Value = value; }
 
@@ -79,13 +80,16 @@ namespace WireSnd.App.WinForms
         public void ModeChanged(bool cinema)
         {
             selected = cinema;
-            btnStart.Enabled = cinema;
+            if (!cinema && step != 0) CloseSetup(false);
+            SetupTexts();
             lblNote.Text = L.T(cinema ? "hc.notVerified" : "mode.select");
         }
 
         public void Toggle()
         {
             EnsureDevices();
+            if (step != 0) return;
+            if (profile.Hardware.Devices.Count == 0) { BeginSetup(); return; }
             if (Active) StopRuntime(L.T("hc.stopped"));
             else StartRuntime();
         }
@@ -109,21 +113,30 @@ namespace WireSnd.App.WinForms
             advanced.Controls.AddRange(new Control[] { chkAllPresets, Row(btnRouter, btnLoad, btnSave, btnProbe) });
             advanced.Visible = false;
             more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
-            root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, cmbPreset), lblVolume,
-                Row(trkVolume, chkMute), txtStatus, lblCapture, cmbCapture, outputsPanel,
-                Row(btnTest, btnNext, lblTest), lblMic, Row(cmbMic, btnMeasure), more, advanced });
+            InitSetup();
+            tests.Controls.AddRange(new Control[] { Row(btnTest, btnNext), lblTest, map });
+            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure) });
+            txtStatus.Height = 62;
+            root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, setup, refresh), Row(lblPreset, cmbPreset), lblVolume,
+                Row(trkVolume, chkMute), txtStatus, wizard, lblCapture, cmbCapture, outputsPanel, tests, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
             btnStart.Click += (s, e) => Toggle();
             retryTimer.Tick += (s, e) => Retry();
             trkVolume.ValueChanged += (s, e) =>
             {
+                CancelSignals();
                 runtime?.Engine.SetVolumeDb(Volume);
                 settings.CinemaDb = Volume;
                 settings.Save();
                 ShowVolume();
             };
-            chkMute.CheckedChanged += (s, e) => runtime?.Engine.SetMute(chkMute.Checked);
+            chkMute.CheckedChanged += (s, e) =>
+            {
+                runtime?.Engine.SetMute(chkMute.Checked);
+                CancelSignals();
+                SetupTexts();
+            };
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
             btnLoad.Click += (s, e) => LoadFromFile();
             btnTest.Click += (s, e) => ToggleTest();
@@ -135,7 +148,9 @@ namespace WireSnd.App.WinForms
             testTimer.Tick += (s, e) => ShowTest();
             btnSave.Click += (s, e) => SaveToFile();
 
-            profile = LoadSaved(out string loadNote) ?? DefaultProfiles.OwnerSetup();
+            profile = LoadSaved(out string loadNote);
+            protectOriginal = profile == null && loadNote != null;
+            if (profile == null) profile = new HomeCinemaProfile { Sound = FactoryPresets.Get(FactoryPresets.Universal) };
             SelectPreset();
             chkAllPresets.CheckedChanged += (s, e) => FillPresets();
             ApplyTexts();
@@ -188,7 +203,7 @@ namespace WireSnd.App.WinForms
             btnProbe.Text = L.T("hc.probe");
             btnRouter.Text = L.T("hc.router.open");
             lblMic.Text = L.T("hc.mic");
-            btnMeasure.Text = L.T("hc.measure");
+            btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
             if (router != null && !router.IsDisposed) router.ApplyTexts();
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
@@ -207,24 +222,40 @@ namespace WireSnd.App.WinForms
                 Fill(cmbMic, mics, mics.FirstOrDefault(m => m.IsDefault)?.Id);
             }
             catch (Exception e) { Status(DeviceError(e)); }
-            outputsPanel.Controls.Clear();
+            ClearControls(outputsPanel);
+            map.SetLayout(profile);
             cmbOutputs.Clear();
             lblOutputs.Clear();
             numLatency.Clear();
             lblLatency.Clear();
             foreach (var d in profile.Hardware.Devices)
             {
-                var lbl = new Label { AutoSize = true };
+                var lbl = Caption("");
                 var cmb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
                 Fill(cmb, devices, d.EndpointId);
+                cmb.Width = ScaleWidth(320);
+                cmb.AccessibleName = d.Name;
+                cmb.SelectionChangeCommitted += (s, e) =>
+                {
+                    if (!(cmb.SelectedItem is AudioDeviceInfo output)) return;
+                    try
+                    {
+                        if (WasapiMultichannelLoopbackCapture.MixChannels(output.Id) == d.Channels) return;
+                        Status(L.T("hc.setup.changed"));
+                    }
+                    catch (Exception ex) { Status(DeviceError(ex)); }
+                    Fill(cmb, devices, d.EndpointId);
+                };
                 // the device's own delay (TV processing, Bluetooth…): the engine delays the other devices to match it
-                var num = new NumericUpDown { Minimum = 0, Maximum = 500, DecimalPlaces = 0, Width = 70,
-                    Value = (decimal)Math.Max(0, Math.Min(500, d.LatencyMs)) };
+                var num = new NumericUpDown { Minimum = 0, Maximum = 1970, DecimalPlaces = 1, Width = ScaleWidth(80),
+                    Value = (decimal)Math.Max(0, Math.Min(1970, d.LatencyMs)) };
                 var dev = d;
                 num.ValueChanged += (s, e) => ChangeLatency(dev, (double)num.Value);
                 var latLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
                 var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false };
                 row.Controls.AddRange(new Control[] { cmb, latLbl, num });
+                row.WrapContents = true;
+                row.MaximumSize = new Size(ScaleWidth(680), 0);
                 lblOutputs.Add(lbl);
                 cmbOutputs.Add(cmb);
                 numLatency.Add(num);
@@ -248,6 +279,8 @@ namespace WireSnd.App.WinForms
             cmbPreset.Items.Clear();
             foreach (var p in FactoryPresets.All())
                 if (chkAllPresets.Checked || FactoryPresets.Basic.Contains(p.Id)) cmbPreset.Items.Add(new PresetItem(p));
+            if (profile.Sound != null && FactoryPresets.Get(profile.Sound.Id) == null)
+                cmbPreset.Items.Add(new PresetItem(profile.Sound));
             cmbPreset.EndUpdate();
             foreach (PresetItem p in cmbPreset.Items)
                 if (p.Preset.Id == profile.Sound?.Id) { cmbPreset.SelectedItem = p; return; }
@@ -257,8 +290,7 @@ namespace WireSnd.App.WinForms
         void SelectPreset()
         {
             if (profile.Sound == null) profile.Sound = FactoryPresets.Get(FactoryPresets.Universal);
-            string now = FactoryPresets.ReplacementFor(profile.Sound.Id);
-            if (now != null) profile.Sound = FactoryPresets.Get(now);
+            // Keep imported preset parameters, including older factory variants.
             if (!FactoryPresets.Basic.Contains(profile.Sound.Id) && FactoryPresets.Get(profile.Sound.Id) != null) chkAllPresets.Checked = true;
             FillPresets();
         }
@@ -327,21 +359,24 @@ namespace WireSnd.App.WinForms
         /// </summary>
         void StartMeasurement()
         {
-            if (!Running) { Status(L.T("hc.measureNeedsRun")); return; }
-            if (calibration != null) return;
+            if (calibration != null) { EndMeasurement(L.T("hc.stopped")); return; }
+            if (step == 4 && !Active) StartRuntime();
+            if (!Running) { if (step == 0) Status(L.T("hc.measureNeedsRun")); return; }
+            if (runtime.Test != null || chkMute.Checked) return;
             if (!(cmbMic.SelectedItem is AudioDeviceInfo mic)) { Status(L.T("hc.noDevice")); return; }
             try
             {
-                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs);
+                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume));
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
                 cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
-                cap.Failed += e => BeginInvokeSafe(() => EndMeasurement(DeviceError(e)));
+                cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal) EndMeasurement(DeviceError(e)); });
                 calibration = cal;
                 micCapture = cap;
                 cap.Start();
                 measureDoneAt = DateTime.MinValue;
                 measureTimer.Start();
-                btnMeasure.Enabled = false;
+                measurementDeadline = DateTime.UtcNow.AddSeconds(5 + cal.TotalFrames / 48000.0);
+                SetupTexts();
                 Status(L.T("hc.measuring"));
             }
             catch (Exception e) { EndMeasurement(DeviceError(e)); }
@@ -351,6 +386,7 @@ namespace WireSnd.App.WinForms
         {
             var cal = calibration;
             if (cal == null || !Running) { EndMeasurement(null); return; }
+            if (DateTime.UtcNow > measurementDeadline) { EndMeasurement(L.T("hc.timeout")); return; }
             // the microphone runs a moment before the sweeps start, so that the first one is recorded whole
             if (runtime.Test == null && cal.RecordedFrames > 0 && measureDoneAt == DateTime.MinValue && !cal.Done) { runtime.Test = cal; return; }
             if (!cal.Done) return;
@@ -374,7 +410,7 @@ namespace WireSnd.App.WinForms
                     foreach (var r in results)
                     {
                         profile.Hardware.Devices[r.Device].LatencyMs = r.LatencyMs;
-                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(500, r.LatencyMs));
+                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(1970, r.LatencyMs));
                     }
                 }
                 finally { settingLatency = false; }
@@ -382,7 +418,7 @@ namespace WireSnd.App.WinForms
                 lines.Insert(0, L.T("hc.measureApplied"));
             }
             EndMeasurement(string.Join(Environment.NewLine, lines));
-            if (results.All(r => r.Heard) && Running) { var keep = txtStatus.Text; StopRuntime(null); StartRuntime(); Status(keep); }
+            if (step == 0 && results.All(r => r.Heard) && Running) { var keep = txtStatus.Text; StopRuntime(null); StartRuntime(); Status(keep); }
         }
 
         void EndMeasurement(string message)
@@ -393,29 +429,39 @@ namespace WireSnd.App.WinForms
             micCapture = null;
             calibration = null;
             try { cap?.Dispose(); } catch (Exception) { }
-            btnMeasure.Enabled = true;
+            SetupTexts();
             if (message != null) Status(message);
+        }
+
+        void CancelSignals()
+        {
+            if (calibration != null) EndMeasurement(L.T("hc.stopped"));
+            if (runtime?.Test is ChannelTest) { runtime.Test = null; ShowTest(); ApplyTexts(); }
         }
 
         void StartRuntime()
         {
+            if (Running) return;
             if (multiroomBusy()) { Status(L.T("hc.multiroomBusy")); return; }
             var capture = cmbCapture.SelectedItem as AudioDeviceInfo;
             var outs = cmbOutputs.Select(c => c.SelectedItem as AudioDeviceInfo).ToList();
-            if (capture == null || outs.Any(o => o == null)) { Status(L.T("hc.noDevice")); return; }
+            if (capture == null || outs.Count == 0 || outs.Any(o => o == null)) { Status(L.T("hc.noDevice")); return; }
             if (outs.Any(o => o.Id == capture.Id)) { Status(L.T("hc.loopback")); return; }
             if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Status(L.T("hc.sameOutput")); return; }
-            profile.Hardware.CaptureEndpointId = capture.Id;
-            for (int i = 0; i < outs.Count; i++) profile.Hardware.Devices[i].EndpointId = outs[i].Id;
-            Save();
+            // Persist the selection only after opening all outputs.
 
             var made = new List<IMultichannelOutput>();
             IMultichannelCapture cap = null;
             try
             {
+                for (int d = 0; d < outs.Count; d++)
+                {
+                    if (WasapiMultichannelLoopbackCapture.MixChannels(outs[d].Id) != profile.Hardware.Devices[d].Channels)
+                    { StopRuntime(L.T("hc.setup.changed")); return; }
+                }
                 foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
                 cap = MakeCapture(capture.Id);
-                var rt = runtime = new HomeCinemaRuntime(profile, cap, made);
+                var rt = runtime = new HomeCinemaRuntime(profile, cap, made) { AuditionOnly = step != 0 };
                 opened = false;
                 // both devices can fail at once: a late report of the old runtime must not stop the new one
                 rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(DeviceError(e)); });
@@ -433,6 +479,9 @@ namespace WireSnd.App.WinForms
                 return;
             }
             if (made.Any(m => m.SampleRate == 0)) { ApplyTexts(); return; }   // not opened: the reason comes through Failed
+            profile.Hardware.CaptureEndpointId = capture.Id;
+            for (int i = 0; i < outs.Count; i++) profile.Hardware.Devices[i].EndpointId = outs[i].Id;
+            if (!waitingForDevice) Save();
             opened = true;
             waitingForDevice = false;
             retryTimer.Stop();
@@ -440,7 +489,8 @@ namespace WireSnd.App.WinForms
             for (int d = 0; d < made.Count; d++)
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
                     lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
-            Status(string.Join(Environment.NewLine, lines));
+            AppLog.Write(string.Join(Environment.NewLine, lines));
+            Status(lines[1]);
             if (runtime.Engine.Warnings.Count > 0) AppLog.Write("Home Cinema notes: " + string.Join("; ", runtime.Engine.Warnings));
             AppLog.Write("Home Cinema started: " + string.Join(", ", made.Select(m => m.DeviceId + " " + m.Channels + "ch " + m.SampleRate + "Hz")));
             ApplyTexts();
@@ -468,9 +518,11 @@ namespace WireSnd.App.WinForms
         /// window, but never above −20 dBFS.</summary>
         void ToggleTest()
         {
-            if (!Running) { Status(L.T("hc.testNeedsRun")); return; }
+            if (step == 3 && !Active) StartRuntime();
+            if (!Running) { if (step == 0) Status(L.T("hc.testNeedsRun")); return; }
+            if (calibration != null || chkMute.Checked) return;
             if (runtime.Test != null) { runtime.Test = null; }
-            else runtime.Test = new ChannelTest(profile.Hardware, 48000, Math.Min(-20, trkVolume.Value));
+            else runtime.Test = new ChannelTest(profile.Hardware, 48000, Math.Min(-30, trkVolume.Value));
             ShowTest();
             ApplyTexts();
         }
@@ -481,11 +533,13 @@ namespace WireSnd.App.WinForms
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
             testTimer.Enabled = t != null;
             btnNext.Enabled = t != null;
-            if (t == null) { lblTest.Text = ""; return; }
+            if (t == null) { lblTest.Text = ""; map.Highlight(null); return; }
             var (d, c) = t.Current;
             if (d < 0) return; // the last burst may have ended since the timer checked Done
             var dev = profile.Hardware.Devices[d];
-            string chName = c < dev.ChannelNames.Count ? dev.ChannelNames[c] : (c + 1).ToString();
+            string role = Speakers.Describe(profile, dev)[c];
+            map.Highlight(role);
+            string chName = (c + 1) + " · " + role;
             lblTest.Text = L.T("hc.testNow", dev.Name, chName);
         }
 
@@ -550,40 +604,59 @@ namespace WireSnd.App.WinForms
             {
                 if (!File.Exists(ProfilePath)) return null;
                 var r = ProfileJson.Read(File.ReadAllText(ProfilePath));
-                if (r.Profile == null) { note = L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)); return null; }
-                if (r.Warnings.Count > 0) note = string.Join(Environment.NewLine, r.Warnings);
+                if (r.Profile == null) { AppLog.Write(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); note = L.T("hc.invalid"); return null; }
+                if (r.Warnings.Count > 0) AppLog.Write(string.Join(Environment.NewLine, r.Warnings));
+                if (!ValidProfile(r.Profile)) { note = L.T("hc.invalid"); return null; }
                 return r.Profile;
             }
             catch (Exception e) { note = DeviceError(e); return null; }
         }
 
+        static bool ValidProfile(HomeCinemaProfile candidate)
+        {
+            try { _ = new HomeCinemaEngine(candidate, 48000, ChannelLayout.Stereo); return true; }
+            catch (Exception e) { AppLog.Write(e.Message); return false; }
+        }
+
         void Save()
         {
+            if (step != 0 || protectOriginal || profile.Hardware.Devices.Count == 0) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(ProfilePath));
-                File.WriteAllText(ProfilePath, ProfileJson.Write(profile));
+                var temp = ProfilePath + ".tmp";
+                File.WriteAllText(temp, ProfileJson.Write(profile));
+                if (File.Exists(ProfilePath))
+                    File.Replace(temp, ProfilePath, File.Exists(ProfilePath + ".bak") ? null : ProfilePath + ".bak");
+                else File.Move(temp, ProfilePath);
             }
-            catch (Exception e) { Status(DeviceError(e)); }
+            catch (Exception e) { AppLog.Write(e.Message); Status(L.T("hc.saveError")); }
         }
 
         void LoadFromFile()
         {
-            if (Active) StopRuntime(null);
             using (var dlg = new OpenFileDialog { Filter = "JSON (*.json)|*.json" })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 ProfileImport r;
                 try { r = ProfileJson.Read(File.ReadAllText(dlg.FileName)); }
                 catch (Exception e) { Status(DeviceError(e)); return; }
-                if (r.Profile == null) { Status(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); return; }
+                if (r.Profile == null || !ValidProfile(r.Profile))
+                {
+                    AppLog.Write(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)));
+                    Status(L.T("hc.invalid"));
+                    return;
+                }
+                if (Active) StopRuntime(null);
+                protectOriginal = false;
                 profile = r.Profile;
                 if (router != null && !router.IsDisposed) router.Dispose();
                 BuildDeviceControls();
                 SelectPreset();
                 ApplyTexts();
                 Save();
-                Status(string.Join(Environment.NewLine, r.Warnings));
+                if (r.Warnings.Count > 0) AppLog.Write(string.Join(Environment.NewLine, r.Warnings));
+                style(this);
             }
         }
 

@@ -12,6 +12,26 @@ namespace WireSnd.Core.HomeCinema
         public static readonly string[] Roles = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "-" };
         const double Fold = -3.0103;
 
+        public static bool SameAssignments(HomeCinemaProfile profile, HardwareProfile draft) =>
+            profile.Hardware.Devices.Count == draft.Devices.Count &&
+            profile.Hardware.Devices.Zip(draft.Devices, (old, proposed) =>
+                old.EndpointId == proposed.EndpointId && old.Channels == proposed.Channels &&
+                Describe(profile, old).SequenceEqual(proposed.Assignments)).All(equal => equal);
+
+        public static bool Fits(SpeakerScheme scheme, int channels)
+        {
+            switch (scheme)
+            {
+                case SpeakerScheme.Center:
+                case SpeakerScheme.Custom: return channels >= 1;
+                case SpeakerScheme.StereoSub: return channels >= 3;
+                case SpeakerScheme.Quad: return channels >= 4;
+                case SpeakerScheme.Surround51: return channels >= 6;
+                case SpeakerScheme.Surround71: return channels >= 8;
+                default: return channels >= 2;
+            }
+        }
+
         public static List<string> Layout(SpeakerScheme scheme, int channels)
         {
             if (channels < 1 || channels > 32) throw new ArgumentOutOfRangeException(nameof(channels));

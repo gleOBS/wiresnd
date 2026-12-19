@@ -65,6 +65,11 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(new[] { "FC", "FC" }, Speakers.Describe(migrated, migrated.Hardware.Devices[1]));
             Assert.Equal(new[] { "FL", "FR", "SL", "SR" }, Speakers.Describe(migrated, migrated.Hardware.Devices[0]));
             Assert.Equal(current, ProfileJson.Write(migrated));
+            var draft = ProfileJson.Read(current).Profile.Hardware;
+            foreach (var d in draft.Devices) d.Assignments = Speakers.Describe(migrated, d);
+            Assert.True(Speakers.SameAssignments(migrated, draft));
+            draft.Devices[1].Assignments[0] = "FL";
+            Assert.False(Speakers.SameAssignments(migrated, draft));
         }
 
         [Fact]
