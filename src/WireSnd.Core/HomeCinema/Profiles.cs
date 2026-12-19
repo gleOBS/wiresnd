@@ -18,6 +18,8 @@ namespace WireSnd.Core.HomeCinema
         public string EndpointId;
         public int Channels = 2;
         public List<string> ChannelNames = new List<string>();
+        // Optional v1 extension. Empty means the saved route graph is authoritative.
+        public List<string> Assignments = new List<string>();
         public double LatencyMs;
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
         public bool Verified;

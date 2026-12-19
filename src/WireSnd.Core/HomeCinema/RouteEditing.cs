@@ -60,7 +60,13 @@ namespace WireSnd.Core.HomeCinema
                 for (int c = 0; c < d.Channels; c++)
                 {
                     string id = d.OutputId(c), name = c < d.ChannelNames.Count ? d.ChannelNames[c] : "";
-                    if (copy.Node(id) == null || name == "LFE") continue;
+                    if (copy.Node(id) == null || name == "LFE" || name == "-") continue;
+                    if (d.Assignments.Count == d.Channels && name != "FC")
+                    {
+                        copy.Send(name.EndsWith("L", StringComparison.Ordinal) ? "FL" : "FR", id,
+                            name.StartsWith("F", StringComparison.Ordinal) ? 0 : rearGainDb);
+                        continue;
+                    }
                     if (name == "FC" || name == "C" || (c == d.Channels - 1 && c % 2 == 0)) { copy.Send("FL", id, -6.0206); copy.Send("FR", id, -6.0206); }
                     else copy.Send(c % 2 == 0 ? "FL" : "FR", id, c >= 2 ? rearGainDb : 0);
                 }

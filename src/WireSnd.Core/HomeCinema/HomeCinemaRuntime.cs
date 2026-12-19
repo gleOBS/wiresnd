@@ -41,6 +41,7 @@ namespace WireSnd.Core.HomeCinema
                 devices.Add(new OutputDevice
                 {
                     Key = x.Key, Name = x.Name, EndpointId = x.EndpointId, Channels = x.Channels,
+                    Assignments = new List<string>(x.Assignments),
                     ChannelNames = new List<string>(x.ChannelNames ?? new List<string>()),
                     LatencyMs = x.LatencyMs + (d == 0 ? 0 : bridgeMs), Verified = x.Verified,
                 });

@@ -1,0 +1,109 @@
+using System;
+using System.Linq;
+using WireSnd.Core.HomeCinema;
+using Xunit;
+
+namespace WireSnd.Tests.HomeCinema
+{
+    public class SpeakerTests
+    {
+        static OutputDevice Device(string id, params string[] roles) => new OutputDevice
+        {
+            EndpointId = id, Key = id, Channels = roles.Length, Assignments = roles.ToList()
+        };
+
+        static HardwareProfile Hardware(params OutputDevice[] devices) =>
+            new HardwareProfile { CaptureEndpointId = "source", Devices = devices.ToList() };
+
+        [Theory]
+        [InlineData(0x33, "FL FR BL BR")]
+        [InlineData(0xB, "FL FR LFE")]
+        [InlineData(0x3F, "FL FR FC LFE BL BR")]
+        [InlineData(0x60F, "FL FR FC LFE SL SR")]
+        [InlineData(0x63F, "FL FR FC LFE BL BR SL SR")]
+        public void MasksFollowPhysicalBitOrder(int mask, string expected)
+        {
+            Assert.Equal(expected.Split(' '), Speakers.Suggest((uint)mask, expected.Split(' ').Length, out bool confirmed));
+            Assert.True(confirmed);
+            Assert.Equal(new[] { "FL", "FR", "-" }, Speakers.Suggest(0x803, 3, out confirmed));
+            Assert.False(confirmed);
+            Assert.Equal(new[] { "FL", "FR" }, Speakers.Suggest(0, 2, out confirmed));
+            Assert.False(confirmed);
+        }
+
+        [Fact]
+        public void AllSchemesCompileForAllBasicPresets()
+        {
+            foreach (SpeakerScheme scheme in Enum.GetValues(typeof(SpeakerScheme)))
+            {
+                if (scheme == SpeakerScheme.Custom) continue;
+                var d = Device("box", Speakers.Layout(scheme, 8).ToArray());
+                var profile = Speakers.Build(Hardware(d));
+                foreach (var preset in FactoryPresets.Basic)
+                {
+                    profile.Sound = FactoryPresets.Get(preset);
+                    var engine = new HomeCinemaEngine(profile, 48000, ChannelLayout.Surround71);
+                    Assert.Equal(8, engine.Routing.OutputIds.Count);
+                }
+                Assert.Equal(d.Assignments, ProfileJson.Read(ProfileJson.Write(profile)).Profile.Hardware.Devices.Single().Assignments);
+            }
+            Assert.Throws<ArgumentException>(() => Speakers.Layout(SpeakerScheme.Quad, 2));
+        }
+
+        [Fact]
+        public void LegacyProfileKeepsCustomGraphLabelsDelaysAndEndpoints()
+        {
+            var original = DefaultProfiles.OwnerSetup();
+            original.Hardware.CaptureEndpointId = "test-source";
+            original.Hardware.Devices[1].LatencyMs = 71.5;
+            original.Hardware.Devices[1].EndpointId = "test-screen";
+            original.Routing.Links[0].DelayMs = 3.25;
+            string current = ProfileJson.Write(original);
+            var legacy = System.Text.Json.Nodes.JsonNode.Parse(current);
+            foreach (var device in legacy["hardware"]["devices"].AsArray()) device.AsObject().Remove("assignments");
+            var migrated = ProfileJson.Read(legacy.ToJsonString()).Profile;
+            Assert.Equal(new[] { "FC", "FC" }, Speakers.Describe(migrated, migrated.Hardware.Devices[1]));
+            Assert.Equal(new[] { "FL", "FR", "SL", "SR" }, Speakers.Describe(migrated, migrated.Hardware.Devices[0]));
+            Assert.Equal(current, ProfileJson.Write(migrated));
+        }
+
+        [Fact]
+        public void RoutesOwnerAndCustomChannelsWithoutHardcodedKeys()
+        {
+            var p = Speakers.Build(Hardware(Device("card", "FL", "FR", "BL", "BR"), Device("screen", "FC", "FC")));
+            Assert.Equal(2, p.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith("screen")));
+            Assert.Contains(p.Routing.Links, l => l.From == "SL" && l.To == "card:2");
+            Assert.Equal(2, p.Bass.Destinations.Count);
+            var custom = Speakers.Build(Hardware(Device("box", "FR", "FL", "-", "LFE")));
+            Assert.Equal("box:3", custom.Bass.Destinations.Single().OutputId);
+            var stereo = RouteEditing.StereoEverywhere(custom.Routing, custom.Hardware.Devices);
+            Assert.Contains(stereo.Links, l => l.From == "FR" && l.To == "box:0");
+            Assert.DoesNotContain(stereo.Links, l => l.To == "box:2");
+            Assert.Contains(custom.Routing.Links, l => l.From == "FC" && l.To == "box:0");
+        }
+
+        [Fact]
+        public void RejectsFeedbackDuplicateAndEmptyAssignments()
+        {
+            Assert.Equal(SetupError.Feedback, Speakers.Validate(Hardware(Device("SOURCE", "FL"))));
+            Assert.Equal(SetupError.Duplicate, Speakers.Validate(Hardware(Device("a", "FL"), Device("A", "FR"))));
+            Assert.Equal(SetupError.Missing, Speakers.Validate(Hardware()));
+            Assert.Equal(SetupError.Channels, Speakers.Validate(Hardware(Device("a", "-"))));
+            Assert.Equal(SetupError.Channels, Speakers.Validate(Hardware(Device("a", "bad"))));
+            var many = Hardware(Enumerable.Range(0, 20).Select(i => Device("pair" + i, "FL", "FR")).ToArray());
+            Assert.Equal(40, new HomeCinemaEngine(Speakers.Build(many), 48000, ChannelLayout.Stereo).Routing.OutputIds.Count);
+        }
+
+        [Fact]
+        public void ModeSwitchIncludesWaitingCinemaAndBothMultiroomRoles()
+        {
+            const PlaybackMode c = PlaybackMode.Cinema, m = PlaybackMode.Multiroom;
+            Assert.False(PlaybackRules.CanStart(c, m, false, false, false));
+            Assert.False(PlaybackRules.CanStart(m, m, false, false, true));
+            Assert.False(PlaybackRules.CanStart(c, c, true, false, false));
+            Assert.False(PlaybackRules.CanStart(c, c, false, true, false));
+            Assert.True(PlaybackRules.CanStart(c, c, false, false, false));
+            Assert.True(PlaybackRules.CanStart(m, m, true, false, false));
+        }
+    }
+}
