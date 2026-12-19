@@ -220,7 +220,8 @@ namespace WireSnd.Core.Inputs
                 int generation = flushGeneration;
                 float[] src = data;
                 int n = frames, off = 0;
-                if (sampleRate != Rate)
+                if (sampleRate == Rate) resampler = null; // a later conversion starts a new segment
+                else
                 {
                     if (resampler == null || resamplerRate != sampleRate || resamplerGeneration != generation)
                     {

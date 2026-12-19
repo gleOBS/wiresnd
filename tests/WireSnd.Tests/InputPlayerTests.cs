@@ -120,6 +120,18 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void Native_rate_audio_breaks_the_previous_resampler_history()
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(InputService.Dlna, Dev());
+            // The filter has not emitted the first block yet. It must not reappear after the native segment.
+            Assert.True(session.Write(Const(16, 0.5f), 16, 44100));
+            Assert.True(session.Write(Const(Target, 0), Target, Rate));
+            Assert.True(session.Write(Const(240, 0), 240, 44100));
+            Assert.True(AllZero(Render(player, Target + 100)));
+        }
+
+        [Fact]
         public void Rate_44100_is_resampled_to_48000_with_the_same_pitch_and_length()
         {
             using (var p = new InputPlayer(OpenGate()))
