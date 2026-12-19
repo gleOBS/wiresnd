@@ -102,18 +102,18 @@ namespace WireSnd.Core.HomeCinema
             if (string.IsNullOrEmpty(hardware.CaptureEndpointId) || hardware.Devices.Count == 0) return SetupError.Missing;
             var endpoints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var keys = new HashSet<string>();
-            int nodes = 11;
             foreach (var d in hardware.Devices)
             {
                 if (string.IsNullOrEmpty(d.EndpointId)) return SetupError.Missing;
                 if (string.Equals(d.EndpointId, hardware.CaptureEndpointId, StringComparison.OrdinalIgnoreCase)) return SetupError.Feedback;
                 if (!endpoints.Add(d.EndpointId) || !keys.Add(d.Key)) return SetupError.Duplicate;
-                if (string.IsNullOrEmpty(d.Key) || d.Key.Contains(":") || d.Channels < 1 || d.Channels > 32 ||
+                if (string.IsNullOrEmpty(d.Key) || d.Key.Contains(":") ||
+                    d.Channels < 1 ||
                     d.Assignments.Count != d.Channels || !d.Assignments.All(Roles.Contains) ||
                     d.Assignments.All(x => x == "-")) return SetupError.Channels;
-                nodes += d.Channels;
+                if (d.Channels > 32) return SetupError.TooLarge;
             }
-            return nodes > RouteGraph.MaxNodes ? SetupError.TooLarge : SetupError.None;
+            return SetupError.None;
         }
 
         public static HomeCinemaProfile Build(HardwareProfile hardware, HomeCinemaProfile previous = null)

@@ -141,8 +141,26 @@ namespace WireSnd.Core.HomeCinema
         public GraphValidation Validate(double sampleRate)
         {
             var v = new GraphValidation();
-            if (Nodes.Count > MaxNodes) v.Errors.Add("too many nodes (" + Nodes.Count + " > " + MaxNodes + ")");
-            if (Links.Count > MaxLinks) v.Errors.Add("too many links (" + Links.Count + " > " + MaxLinks + ")");
+            // Identical terminal copies add physical channels, not new signal paths to analyse.
+            // Charge a distinct path once. Custom filters, delays, splits and buses always count.
+            var copies = new Dictionary<string, string>();
+            var representatives = new Dictionary<string, string>();
+            var incoming = Links.ToLookup(l => l.To);
+            int duplicateLinks = 0;
+            foreach (var o in Nodes)
+            {
+                if (string.IsNullOrEmpty(o.Id) || o.Kind != NodeKind.Output || o.Mute || o.Invert ||
+                    o.DelayMs != 0 || o.GainDb != 0 || o.Filters.Count != 0) continue;
+                var terminal = incoming[o.Id].ToArray();
+                if (terminal.Length > 8 || terminal.Any(l => l.Action != LinkAction.Send || l.Mute || l.Invert ||
+                    l.Solo || l.Bypass || l.DelayMs != 0 || l.Filters.Count > 0 || string.IsNullOrEmpty(l.From))) continue;
+                string path = string.Concat(terminal.Select(l => l.From.Length + ":" + l.From + "=" +
+                    l.GainDb.ToString("R", CultureInfo.InvariantCulture) + ";"));
+                if (!representatives.TryGetValue(path, out string first)) representatives[path] = o.Id;
+                else { copies[o.Id] = first; duplicateLinks += terminal.Length; }
+            }
+            if (Nodes.Count - copies.Count > MaxNodes) v.Errors.Add("too many distinct nodes (limit " + MaxNodes + ")");
+            if (Links.Count - duplicateLinks > MaxLinks) v.Errors.Add("too many distinct links (limit " + MaxLinks + ")");
             var ids = new HashSet<string>();
             foreach (var n in Nodes)
             {
@@ -196,9 +214,11 @@ namespace WireSnd.Core.HomeCinema
                 if (n.Kind == NodeKind.Output && !hasIn) v.Warnings.Add("output " + n.Id + " receives nothing");
                 if (n.Kind != NodeKind.Output && !hasOut) v.Warnings.Add(n.Kind.ToString().ToLowerInvariant() + " " + n.Id + " goes nowhere");
             }
+            var gains = new Dictionary<string, double>();
             foreach (var o in Nodes.Where(n => n.Kind == NodeKind.Output))
             {
-                double worst = WorstCaseGain(o.Id, sampleRate);
+                string id = copies.TryGetValue(o.Id, out string first) ? first : o.Id;
+                if (!gains.TryGetValue(id, out double worst)) gains[id] = worst = WorstCaseGain(id, sampleRate);
                 if (worst > 1.0001)
                     v.Warnings.Add("output " + o.Id + " can reach " + (20 * Math.Log10(worst)).ToString("+0.0", CultureInfo.InvariantCulture)
                         + " dBFS when every input is at full scale; the limiter will act");

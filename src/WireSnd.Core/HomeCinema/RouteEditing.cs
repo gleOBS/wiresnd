@@ -61,6 +61,12 @@ namespace WireSnd.Core.HomeCinema
                 {
                     string id = d.OutputId(c), name = c < d.ChannelNames.Count ? d.ChannelNames[c] : "";
                     if (copy.Node(id) == null || name == "LFE" || name == "-") continue;
+                    if (d.Assignments.Count == 2 && d.Assignments[0] == "FC" && d.Assignments[1] == "FC")
+                    {
+                        // A stereo TV used as the centre is still a pair in all-speaker stereo.
+                        copy.Send(c == 0 ? "FL" : "FR", id);
+                        continue;
+                    }
                     if (d.Assignments.Count == d.Channels && name != "FC")
                     {
                         copy.Send(name.EndsWith("L", StringComparison.Ordinal) ? "FL" : "FR", id,

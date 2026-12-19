@@ -79,6 +79,9 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(2, p.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith("screen")));
             Assert.Contains(p.Routing.Links, l => l.From == "SL" && l.To == "card:2");
             Assert.Equal(2, p.Bass.Destinations.Count);
+            var everywhere = RouteEditing.StereoEverywhere(p.Routing, p.Hardware.Devices);
+            Assert.Equal("FL", everywhere.Links.Single(l => l.To == "screen:0").From);
+            Assert.Equal("FR", everywhere.Links.Single(l => l.To == "screen:1").From);
             var custom = Speakers.Build(Hardware(Device("box", "FR", "FL", "-", "LFE")));
             Assert.Equal("box:3", custom.Bass.Destinations.Single().OutputId);
             var stereo = RouteEditing.StereoEverywhere(custom.Routing, custom.Hardware.Devices);
@@ -95,8 +98,36 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(SetupError.Missing, Speakers.Validate(Hardware()));
             Assert.Equal(SetupError.Channels, Speakers.Validate(Hardware(Device("a", "-"))));
             Assert.Equal(SetupError.Channels, Speakers.Validate(Hardware(Device("a", "bad"))));
-            var many = Hardware(Enumerable.Range(0, 20).Select(i => Device("pair" + i, "FL", "FR")).ToArray());
-            Assert.Equal(40, new HomeCinemaEngine(Speakers.Build(many), 48000, ChannelLayout.Stereo).Routing.OutputIds.Count);
+            var many = Hardware(Enumerable.Range(0, 65).Select(i => Device("pair" + i, "FL", "FR")).ToArray());
+            Assert.Equal(130, new HomeCinemaEngine(Speakers.Build(many), 48000, ChannelLayout.Stereo).Routing.OutputIds.Count);
+        }
+
+        [Fact]
+        public void TestAndCalibrationSkipDisconnectedChannels()
+        {
+            var hardware = Hardware(Device("pair", "-", "FR"));
+            var signal = new ChannelTest(hardware, 48000, -30);
+            Assert.Equal(1, signal.Count);
+            Assert.Equal((0, 1), signal.Current);
+            var cal = new LatencyCalibration(hardware, 48000, 30, leadSeconds: 0);
+            var buf = new float[9600];
+            cal.Fill(new[] { buf }, 4800);
+            Assert.All(buf.Where((_, i) => i % 2 == 0), x => Assert.Equal(0, x));
+            Assert.Contains(buf.Where((_, i) => i % 2 == 1), x => x > 0.01);
+        }
+
+        [Fact]
+        public void NativeSurroundReachesTheAssignedPhysicalOutputOnly()
+        {
+            var profile = Speakers.Build(Hardware(Device("a", "SR", "FL"), Device("b", "FR", "SL")));
+            var engine = new HomeCinemaEngine(profile, 48000, ChannelLayout.Surround51Side);
+            var source = new float[4800 * 6];
+            var outs = new[] { new float[9600], new float[9600] };
+            for (int i = 0; i < 4800; i++) source[6 * i + 5] = 0.25f;
+            engine.Process(source, 4800, outs);
+            Assert.InRange(outs[0][9598], 0.24f, 0.26f);
+            Assert.All(outs[0].Where((_, i) => i % 2 == 1), x => Assert.Equal(0, x));
+            Assert.All(outs[1], x => Assert.Equal(0, x));
         }
 
         [Fact]
