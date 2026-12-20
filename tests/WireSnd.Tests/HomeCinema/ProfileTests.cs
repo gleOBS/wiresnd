@@ -229,5 +229,42 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Contains("rl:1", lfe);
             Assert.DoesNotContain("tv:0", lfe);
         }
+
+        [Theory]
+        [InlineData("trim", "muted", "\"true\"")]
+        [InlineData("trim", "gainDb", "\"-24\"")]
+        [InlineData("trim", "delayMs", "null")]
+        [InlineData("link", "mute", "1")]
+        [InlineData("link", "bypass", "\"true\"")]
+        [InlineData("link", "solo", "[]")]
+        [InlineData("node", "mute", "null")]
+        [InlineData("node", "gainDb", "false")]
+        [InlineData("profile", "limiterThresholdDbfs", "\"-10\"")]
+        public void MalformedAudioControlsNeverFallBackToAnAudibleDefault(string section, string key, string value)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            p.Hardware.Devices[0].Trim(0).Muted = true;
+            var root = Json.Parse(ProfileJson.Write(p));
+            var target = section == "trim" ? root["hardware"]["devices"][0]["trims"][0] :
+                section == "node" ? root["routing"]["nodes"][0] :
+                section == "link" ? root["routing"]["links"][0] : root;
+            target.Set(key, Json.Parse(value));
+            var result = ProfileJson.Read(root.ToString());
+            Assert.Null(result.Profile);
+            Assert.Contains(result.Errors, error => error.Contains(key));
+        }
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("false")]
+        public void BadDeviceEntryCannotShiftTheClockMaster(string bad)
+        {
+            var root = Json.Parse(ProfileJson.Write(DefaultProfiles.OwnerSetup()));
+            var hardware = root["hardware"];
+            hardware.Set("devices", JsonValue.NewArray().Add(Json.Parse(bad)).Add(hardware["devices"][1]));
+            var result = ProfileJson.Read(root.ToString());
+            Assert.Null(result.Profile);
+            Assert.Contains(result.Errors, error => error.Contains("devices"));
+        }
     }
 }

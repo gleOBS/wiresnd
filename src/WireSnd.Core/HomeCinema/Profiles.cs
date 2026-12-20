@@ -411,7 +411,22 @@ namespace WireSnd.Core.HomeCinema
                 if (v.Type != JsonType.Object) return Wrong();
                 var target = def ?? Activator.CreateInstance(t);
                 foreach (var f in Fields(t))
-                    f.SetValue(target, ReadValue(v[JsonName(f)], f.FieldType, f.GetValue(target), path + "." + JsonName(f), warnings));
+                {
+                    string name = JsonName(f);
+                    var value = v[name];
+                    // Missing v1 controls retain their defaults. A malformed mute, gain or
+                    // limiter setting must never silently enable a route or raise its level.
+                    if (value != null && (t == typeof(ChannelTrim) || t == typeof(RouteNode) ||
+                        t == typeof(RouteLink) || t == typeof(HardwareProfile) || t == typeof(BassDestination) ||
+                        t == typeof(HomeCinemaProfile)) &&
+                        (f.FieldType == typeof(bool) && value.Type != JsonType.Bool ||
+                         f.FieldType == typeof(double) && value.Type != JsonType.Number))
+                        throw new FormatException(path + "." + name + ": invalid audio control");
+                    f.SetValue(target, ReadValue(value, f.FieldType, f.GetValue(target), path + "." + name, warnings));
+                }
+                if (target is HardwareProfile hardware && v["devices"] is JsonValue devices &&
+                    (devices.Type != JsonType.Array || devices.Count != hardware.Devices.Count))
+                    throw new FormatException(path + ".devices: invalid output list");
                 if (target is OutputDevice device)
                 {
                     // The generic list reader skips invalid entries. A skipped slot would move all subsequent speakers.
