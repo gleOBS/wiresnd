@@ -398,5 +398,43 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.False(cap.HasListeners);
             }
         }
+
+        [Theory]
+        [InlineData(48000)]
+        [InlineData(44100)]
+        public void QueuedAudioCallbacksAfterStopAreSilentAndDoNotAdvanceTheAudition(int rate)
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var master = new MockOutput("master", 4, rate);
+            var secondary = new MockOutput("other", 2, rate);
+            using var runtime = new HomeCinemaRuntime(profile, new MockCapture(), new[] { master, secondary });
+            runtime.Start();
+            var test = new ChannelTest(profile.Hardware, 48000, -30, 0.01, 0);
+            runtime.Test = test;
+            runtime.Dispose();
+            foreach (var output in new[] { master, secondary })
+            {
+                var data = Enumerable.Repeat(1f, 960 * output.Channels + 1).ToArray();
+                output.Source.Render(data, 960, output.Channels, 0);
+                Assert.DoesNotContain(data.Take(data.Length - 1), sample => sample != 0);
+                Assert.Equal(1, data.Last());
+            }
+            Assert.Equal(0, test.Index);
+        }
+
+        [Fact]
+        public void StopDuringRenderDiscardsTheInFlightBlock()
+        {
+            var master = new MockOutput("master", 4);
+            var secondary = new MockOutput("other", 2);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), new MockCapture(),
+                new[] { master, secondary });
+            runtime.Start();
+            runtime.Test = new InterleavedTest { DuringFill = runtime.Dispose };
+            master.Pull(480);
+            secondary.Pull(480);
+            Assert.DoesNotContain(master.Played, v => v != 0);
+            Assert.DoesNotContain(secondary.Played, v => v != 0);
+        }
     }
 }

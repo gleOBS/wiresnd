@@ -197,7 +197,7 @@ namespace WireSnd.Core.HomeCinema
 
         void OnCapture(float[] interleaved, int frames, int channels, long hostTimeNs, CaptureFlags flags)
         {
-            if (frames <= 0 || channels != srcChannels) return;
+            if (Volatile.Read(ref disposed) != 0 || frames <= 0 || channels != srcChannels) return;
             Observe(0, interleaved, frames * channels);
             if (capConv == null) { sourceBridge.Write(interleaved, frames); return; }
             for (int done = 0; done < frames;)
@@ -290,6 +290,23 @@ namespace WireSnd.Core.HomeCinema
             }
         }
 
+        // A driver may still have a queued callback while capture and outputs are closing.
+        // Never advance an audition after stop or publish a block that raced with shutdown.
+        void Render(int device, float[] samples, int frames, int channels)
+        {
+            if (Volatile.Read(ref disposed) == 0)
+            {
+                if (device == 0) RenderMaster(samples, frames, channels);
+                else RenderSecondary(device, samples, frames, channels);
+                if (Volatile.Read(ref disposed) == 0)
+                {
+                    ObserveOutput(device, samples, frames, channels);
+                    return;
+                }
+            }
+            Array.Clear(samples, 0, frames * channels);
+        }
+
         sealed class MasterSource : IMultichannelRenderSource
         {
             readonly HomeCinemaRuntime r;
@@ -297,8 +314,7 @@ namespace WireSnd.Core.HomeCinema
             public MasterSource(HomeCinemaRuntime r) { this.r = r; }
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
             {
-                r.RenderMaster(interleaved, frames, channels);
-                r.ObserveOutput(0, interleaved, frames, channels);
+                r.Render(0, interleaved, frames, channels);
             }
         }
 
@@ -310,8 +326,7 @@ namespace WireSnd.Core.HomeCinema
             public BridgeSource(HomeCinemaRuntime r, int d) { this.r = r; this.d = d; }
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
             {
-                r.RenderSecondary(d, interleaved, frames, channels);
-                r.ObserveOutput(d, interleaved, frames, channels);
+                r.Render(d, interleaved, frames, channels);
             }
         }
 
