@@ -335,12 +335,12 @@ namespace WireSnd.Core.HomeCinema
         public void Process(float[] interleavedSource, int frames, float[][] deviceInterleaved)
         {
             if (frames <= 0) return;
-            if (interleavedSource == null || interleavedSource.Length < frames * srcChannels)
+            if (interleavedSource == null || interleavedSource.Length < (long)frames * srcChannels)
                 throw new ArgumentException("source buffer is shorter than frames × source channels", nameof(interleavedSource));
             if (deviceInterleaved == null || deviceInterleaved.Length < devBuf.Length)
                 throw new ArgumentException("one output buffer per device is required", nameof(deviceInterleaved));
             for (int d = 0; d < devBuf.Length; d++)
-                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < frames * devChannels[d])
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d])
                     throw new ArgumentException("device buffer is shorter than frames × device channels", nameof(deviceInterleaved));
 
             for (int done = 0; done < frames;)

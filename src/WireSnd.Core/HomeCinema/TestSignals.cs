@@ -168,7 +168,7 @@ namespace WireSnd.Core.HomeCinema
             if (deviceInterleaved == null || deviceInterleaved.Length < devChannels.Length) throw new ArgumentException("one buffer per device is required");
             for (int d = 0; d < devChannels.Length; d++)
             {
-                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < frames * devChannels[d]) throw new ArgumentException("device buffer too short");
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d]) throw new ArgumentException("device buffer too short");
                 Array.Clear(deviceInterleaved[d], 0, frames * devChannels[d]);
             }
             int cycle = burst.Length + gapFrames;

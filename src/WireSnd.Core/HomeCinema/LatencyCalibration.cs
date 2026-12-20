@@ -85,6 +85,11 @@ namespace WireSnd.Core.HomeCinema
 
         public void Fill(float[][] deviceInterleaved, int frames)
         {
+            if (frames < 0 || deviceInterleaved == null || deviceInterleaved.Length < devChannels.Length)
+                throw new ArgumentException("invalid calibration buffer");
+            for (int d = 0; d < devChannels.Length; d++)
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d])
+                    throw new ArgumentException("device buffer too short");
             // where the microphone was when playback began: both run in real time, so sweep d is looked for after
             // recordedAtStart + ScheduledFrame(d) (the output and air delays come on top)
             if (pos == 0 && recordedAtStart < 0) recordedAtStart = RecordedFrames;
@@ -102,6 +107,8 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Microphone samples (any channel count; the first channel is used), from the capture thread.</summary>
         public void Record(float[] interleaved, int frames, int channels)
         {
+            if (channels <= 0 || frames < 0 || interleaved == null || interleaved.Length < (long)frames * channels)
+                throw new ArgumentException("invalid microphone buffer");
             int start = RecordedFrames;
             int n = Math.Min(frames, recording.Length - start);
             for (int i = 0; i < n; i++) recording[start + i] = interleaved[i * channels];
