@@ -78,5 +78,35 @@ namespace WireSnd.Tests.HomeCinema
             var (_, none) = RouteEditing.ResponseCurve(p.Routing, "FC", "rl:2", 48000);
             Assert.All(none, v => Assert.Equal(-120, v));
         }
+
+        [Theory]
+        [InlineData("!")]
+        [InlineData("!   ")]
+        [InlineData("hp 80 100")]
+        [InlineData("peq 1000 -3 lr4")]
+        [InlineData("bs 200 2000 q1")]
+        [InlineData("bp 200 2000 q1")]
+        [InlineData("ap NaN")]
+        [InlineData("hp 80 q1e900")]
+        public void IncompleteOrAmbiguousFilterIsReportedWithoutLosingAdjacentEntries(string bad)
+        {
+            var errors = new List<string>();
+            var filters = FilterText.Parse("hp 30; " + bad + "; lp 200", errors);
+            Assert.Single(errors);
+            Assert.Equal(2, filters.Count);
+        }
+
+        [Theory]
+        [InlineData("flat")]
+        [InlineData("!flat")]
+        [InlineData("peq 1200.123456 -3.0103 0.7071067811865476")]
+        [InlineData("bp 810.01234 q1.00002")]
+        public void FilterEditorPreservesFullRangeAndPreciseValues(string text)
+        {
+            var errors = new List<string>();
+            var filters = FilterText.Parse(text, errors);
+            Assert.Empty(errors);
+            Assert.Equal(text, FilterText.Format(filters));
+        }
     }
 }

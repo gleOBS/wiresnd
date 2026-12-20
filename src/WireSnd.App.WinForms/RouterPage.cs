@@ -192,14 +192,15 @@ namespace WireSnd.App.WinForms
             else if (built == null) txtResult.Text = L.T("hc.router.invalid");
         }
 
-        static string Num(double v) => v == 0 ? "" : v.ToString("0.##", CultureInfo.CurrentCulture);
+        static string Num(double v) => v == 0 ? "" : v.ToString("R", CultureInfo.CurrentCulture);
 
         static double Parse(object cell, string what, List<string> errors, int row)
         {
             var t = (cell as string ?? cell?.ToString() ?? "").Trim();
             if (t.Length == 0) return 0;
-            if (double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out double v) ||
-                double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return v;
+            if ((double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out double v) ||
+                double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) &&
+                !double.IsNaN(v) && !double.IsInfinity(v)) return v;
             errors.Add(L.T("hc.router.badNumber", row + 1, what, t));
             return 0;
         }
