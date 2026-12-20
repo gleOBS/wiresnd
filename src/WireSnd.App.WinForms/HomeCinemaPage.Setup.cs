@@ -141,7 +141,7 @@ namespace WireSnd.App.WinForms
                     var roles = Speakers.Suggest(mask, count, out _);
                     var old = draft.Devices.FirstOrDefault(d => d.EndpointId == info.Id && d.Channels == count);
                     bool unchanged = old != null && !RoomLayout.FormatChanged(old, count, mask);
-                    if (old != null) roles = Speakers.Describe(original, old);
+                    if (unchanged) roles = Speakers.Describe(original, old);
                     hardware.Devices.Add(new OutputDevice
                     {
                         Name = info.Name, EndpointId = info.Id, Key = old?.Key ?? Guid.NewGuid().ToString("N"),

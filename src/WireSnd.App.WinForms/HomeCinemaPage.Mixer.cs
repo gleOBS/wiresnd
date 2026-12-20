@@ -84,13 +84,22 @@ namespace WireSnd.App.WinForms
             Resize += (s, e) => FitCinema();
         }
 
+        static void FitRows(Control parent, int width)
+        {
+            foreach (Control c in parent.Controls)
+                if (c is FlowLayoutPanel panel)
+                {
+                    if (panel.FlowDirection == FlowDirection.LeftToRight && panel.MaximumSize.Width != width)
+                        panel.MaximumSize = new Size(width, 0);
+                    FitRows(panel, width);
+                }
+        }
+
         void FitCinema()
         {
-            if (ClientSize.Width < 1) return;
+            if (ClientSize.Width < 1 || map == null) return;
             int w = Math.Max(ScaleWidth(300), Math.Min(ScaleWidth(740), ClientSize.Width - ScaleWidth(68)));
-            foreach (Control c in root.Controls)
-                if (c is FlowLayoutPanel panel && panel.FlowDirection == FlowDirection.LeftToRight)
-                    panel.MaximumSize = new Size(w, 0);
+            FitRows(root, w);
             pathText.MaximumSize = hints.MaximumSize = new Size(w, 0);
             txtStatus.Width = w;
             map.Width = w >= ScaleWidth(615) ? w - ScaleWidth(279) : Math.Min(w - ScaleWidth(8), ScaleWidth(465));
@@ -127,10 +136,10 @@ namespace WireSnd.App.WinForms
 
         void UpdatePath()
         {
-            if (roomName == null) return;
+            if (roomName == null || step != 0) return;
             var rt = runtime;
             string source = rt == null ? L.T("hc.capture") : rt.SourceLayout.Name ?? rt.SourceLayout.Count.ToString();
-            string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") : cmbPreset.Text;
+            string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + cmbPreset.Text : cmbPreset.Text;
             pathText.Text = source + "   →   " + process + "   →   " + (roomName.Length == 0 ? L.T("hc.setup.custom") : roomName);
         }
 
@@ -205,7 +214,7 @@ namespace WireSnd.App.WinForms
                 bool mute = p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
                 bool missing = cmbOutputs[p.Device].SelectedItem == null;
                 int db = runtime?.TakeChannelDb(p.Device, p.Channel) ?? -90;
-                if (Choice == p)
+                if (Choice == p && step == 0)
                 {
                     selectedMeter.SetLevelDb(db);
                     speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("hc.silent") :
@@ -216,7 +225,7 @@ namespace WireSnd.App.WinForms
                 absent[i] |= missing;
             }
             map.UpdateLevels(roleLevels, off, absent);
-            UpdatePath();
+            if (step == 0) UpdatePath();
         }
     }
 }

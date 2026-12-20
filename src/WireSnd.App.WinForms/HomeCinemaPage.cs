@@ -209,6 +209,7 @@ namespace WireSnd.App.WinForms
                 contents.Controls[0].Text = L.T("hc.capture");
                 contents.Controls[2].Text = L.T("wiz.t.outputs");
             }
+            if (step == 3 && contents.Controls.Count > 0) contents.Controls[0].Text = L.T("hc.confirmChannels");
             if (step == 2)
             {
                 ClearControls(contents);
@@ -264,6 +265,7 @@ namespace WireSnd.App.WinForms
             ClearControls(outputsPanel);
             map.SetLayout(profile);
             meters.Clear();
+            outputTimes.Clear();
             cmbOutputs.Clear();
             lblOutputs.Clear();
             numLatency.Clear();
@@ -305,6 +307,7 @@ namespace WireSnd.App.WinForms
                 outputsPanel.Controls.Add(row);
                 var meter = new Ui.LevelMeter { Width = ScaleWidth(320), Height = ScaleWidth(10), AccessibleName = d.Name };
                 meters.Add(meter);
+                outputTimes.Add(0);
                 outputsPanel.Controls.Add(meter);
             }
             LoadMix();
@@ -617,9 +620,14 @@ namespace WireSnd.App.WinForms
             for (int i = 0; i < outs.Count; i++)
             {
                 var device = profile.Hardware.Devices[i];
-                if (device.EndpointId != outs[i].Id || device.ReportedMask == 0) device.Verified = false;
+                if (device.EndpointId != outs[i].Id) device.Verified = false;
                 device.EndpointId = outs[i].Id;
-                device.Name = outs[i].Name;
+                if (device.Name != outs[i].Name)
+                {
+                    device.Name = cmbOutputs[i].AccessibleName = meters[i].AccessibleName = outs[i].Name;
+                    foreach (var position in positions.Where(p => p.Device == i)) position.Name = device.Name;
+                    speaker.Refresh();
+                }
                 if (made[i].ChannelMask != 0) device.ReportedMask = (int)made[i].ChannelMask;
             }
             if (!waitingForDevice) Save();
@@ -705,6 +713,8 @@ namespace WireSnd.App.WinForms
 
         void StopRuntime(string message, bool log = true)
         {
+            lastPoll = runningSince = lastInput = lastOutput = 0;
+            for (int i = 0; i < outputTimes.Count; i++) outputTimes[i] = 0;
             var pending = opening;
             opening = null;
             pending?.Cancel();

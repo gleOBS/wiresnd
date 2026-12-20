@@ -732,3 +732,4 @@ section.start=Inicio y salida
 section.appearance=Apariencia e idioma
 section.group=Acceso al grupo
 section.receive=Relojes {0} · {1} ms · pérdidas {2:0.0}%
+hc.outputQuiet=No hay señal en «{0}». Puede que la pista esté en silencio. Revisa la asignación.

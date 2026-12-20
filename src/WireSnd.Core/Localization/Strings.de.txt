@@ -732,3 +732,4 @@ section.start=Start und Beenden
 section.appearance=Darstellung und Sprache
 section.group=Gruppenzugriff
 section.receive=Uhren {0} · {1} ms · Verlust {2:0.0}%
+hc.outputQuiet=Kein Signal an „{0}“. Der Kanal kann in der Aufnahme stumm sein. Zuordnung prüfen.
