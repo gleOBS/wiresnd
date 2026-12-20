@@ -155,6 +155,17 @@ namespace WireSnd.Core.HomeCinema
             index = items.Count - 1;
         }
 
+        /// <summary>Only move the cursor once the running engine accepts the new graph.</summary>
+        public string ApplyStep(bool undo, Func<RouteGraph, BassManagementSettings, string> apply)
+        {
+            if (undo ? !CanUndo : !CanRedo) throw new InvalidOperationException("no history entry");
+            int next = index + (undo ? -1 : 1);
+            var candidate = items[next];
+            string error = apply(candidate.Graph.Clone(), candidate.Bass?.Clone());
+            if (error == null) index = next;
+            return error;
+        }
+
         public (RouteGraph Graph, BassManagementSettings Bass) Undo()
         {
             if (!CanUndo) throw new InvalidOperationException("nothing to undo");

@@ -161,6 +161,7 @@ namespace WireSnd.App.WinForms
             txtSmall.Text = string.Join(" ", b.SmallChannels);
             btnUndo.Enabled = history.CanUndo;
             btnRedo.Enabled = history.CanRedo;
+            if (response != null && !response.IsDisposed) response.SetGraph(profile.Routing, false);
             txtResult.Text = "";
         }
 
@@ -168,10 +169,10 @@ namespace WireSnd.App.WinForms
         void Step(bool undo)
         {
             if (undo ? !history.CanUndo : !history.CanRedo) return;
-            var st = undo ? history.Undo() : history.Redo();
-            string msg = apply(st.Graph, st.Bass);
+            string msg = history.ApplyStep(undo, apply);
+            if (msg != null) { txtResult.Text = msg; return; }
             LoadRows();
-            txtResult.Text = msg ?? L.T("hc.router.applied");
+            txtResult.Text = L.T("hc.router.applied");
         }
 
         void ShowResponse()
@@ -264,7 +265,6 @@ namespace WireSnd.App.WinForms
                 history.Push(built.Value.Graph, built.Value.Bass);
                 lines.Insert(0, msg ?? L.T("hc.router.applied"));
                 LoadRows();
-                if (response != null && !response.IsDisposed) response.SetGraph(built.Value.Graph, false);
             }
             txtResult.Text = string.Join(Environment.NewLine, lines);
         }

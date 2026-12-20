@@ -108,5 +108,35 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Empty(errors);
             Assert.Equal(text, FilterText.Format(filters));
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RejectedHistoryStepCanBeRetriedWithoutChangingTheSavedGraph(bool undo)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var history = new RouteHistory();
+            p.Routing.Links[0].GainDb = -2;
+            history.Push(p.Routing, p.Bass);
+            p.Routing.Links[0].GainDb = -5;
+            history.Push(p.Routing, p.Bass);
+            if (!undo) history.Undo();
+            Assert.Equal("rejected", history.ApplyStep(undo, (g, bass) =>
+            {
+                g.Links.Clear();
+                bass.Destinations.Clear();
+                return "rejected";
+            }));
+            Assert.Equal(undo, history.CanUndo);
+            Assert.Equal(!undo, history.CanRedo);
+            Assert.Null(history.ApplyStep(undo, (g, bass) =>
+            {
+                Assert.Equal(undo ? -2 : -5, g.Links[0].GainDb);
+                Assert.NotEmpty(bass.Destinations);
+                return null;
+            }));
+            Assert.Equal(!undo, history.CanUndo);
+            Assert.Equal(undo, history.CanRedo);
+        }
     }
 }
