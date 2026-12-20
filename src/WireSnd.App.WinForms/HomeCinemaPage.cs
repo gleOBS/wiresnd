@@ -205,7 +205,7 @@ namespace WireSnd.App.WinForms
             if (step == 2)
             {
                 ClearControls(contents);
-                foreach (var d in draft.Devices) AddLayout(d);
+                BuildAssignments();
                 style(contents);
             }
         }
@@ -271,7 +271,8 @@ namespace WireSnd.App.WinForms
                     if (!(cmb.SelectedItem is AudioDeviceInfo output)) return;
                     try
                     {
-                        if (WasapiMultichannelLoopbackCapture.MixChannels(output.Id) == d.Channels) return;
+                        int channels = WasapiMultichannelLoopbackCapture.OutputFormat(output.Id, out uint mask);
+                        if (!RoomLayout.FormatChanged(d, channels, mask)) return;
                         Status(L.T("hc.setup.changed"));
                     }
                     catch (Exception ex) { Status(DeviceError(ex)); }
@@ -518,7 +519,8 @@ namespace WireSnd.App.WinForms
             {
                 for (int d = 0; d < outs.Count; d++)
                 {
-                    if (WasapiMultichannelLoopbackCapture.MixChannels(outs[d].Id) != profile.Hardware.Devices[d].Channels)
+                    int channels = WasapiMultichannelLoopbackCapture.OutputFormat(outs[d].Id, out uint mask);
+                    if (RoomLayout.FormatChanged(profile.Hardware.Devices[d], channels, mask))
                     { StopRuntime(L.T("hc.setup.changed")); return; }
                 }
                 foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
@@ -551,7 +553,14 @@ namespace WireSnd.App.WinForms
         void CaptureStarted(AudioDeviceInfo capture, List<AudioDeviceInfo> outs, List<IMultichannelOutput> made)
         {
             profile.Hardware.CaptureEndpointId = capture.Id;
-            for (int i = 0; i < outs.Count; i++) profile.Hardware.Devices[i].EndpointId = outs[i].Id;
+            for (int i = 0; i < outs.Count; i++)
+            {
+                var device = profile.Hardware.Devices[i];
+                if (device.EndpointId != outs[i].Id || device.ReportedMask == 0) device.Verified = false;
+                device.EndpointId = outs[i].Id;
+                device.Name = outs[i].Name;
+                if (made[i].ChannelMask != 0) device.ReportedMask = (int)made[i].ChannelMask;
+            }
             if (!waitingForDevice) Save();
             opened = true;
             waitingForDevice = false;

@@ -102,9 +102,18 @@ namespace WireSnd.App.WinForms
                 }
                 catch (Exception e) { Status(DeviceError(e)); }
             }
-            if (step == 2)
-                foreach (var d in draft.Devices) AddLayout(d);
+            if (step == 2) BuildAssignments();
             if (step == 3 || step == 4) BuildDeviceControls();
+            if (step == 3)
+            {
+                var verified = new CheckBox { AutoSize = true, Text = L.T("hc.confirmChannels"),
+                    Checked = profile.Hardware.Devices.All(x => x.Verified) };
+                verified.CheckedChanged += (s, e) =>
+                {
+                    foreach (var device in profile.Hardware.Devices.Concat(draft.Devices)) device.Verified = verified.Checked;
+                };
+                contents.Controls.Add(verified);
+            }
             if (step == 5)
                 foreach (var d in profile.Hardware.Devices)
                     contents.Controls.Add(Caption(d.Name + "   " + string.Join(" · ", Speakers.Describe(profile, d)) + "   " + d.LatencyMs + " ms"));
@@ -127,13 +136,14 @@ namespace WireSnd.App.WinForms
                 {
                     if (source.Id == info.Id) { Status(L.T("hc.loopback")); return false; }
                     int count = WasapiMultichannelLoopbackCapture.OutputFormat(info.Id, out uint mask);
-                    var roles = Speakers.Suggest(mask, count, out bool confirmed);
+                    var roles = Speakers.Suggest(mask, count, out _);
                     var old = draft.Devices.FirstOrDefault(d => d.EndpointId == info.Id && d.Channels == count);
+                    bool unchanged = old != null && !RoomLayout.FormatChanged(old, count, mask);
                     if (old != null) roles = Speakers.Describe(original, old);
                     hardware.Devices.Add(new OutputDevice
                     {
                         Name = info.Name, EndpointId = info.Id, Key = old?.Key ?? Guid.NewGuid().ToString("N"),
-                        Channels = count, Assignments = roles, LatencyMs = old?.LatencyMs ?? 0, Verified = confirmed
+                        Channels = count, Assignments = roles, LatencyMs = old?.LatencyMs ?? 0, ReportedMask = (int)mask, Verified = unchanged && old.Verified && old.ReportedMask != 0
                     });
                 }
             }
@@ -142,7 +152,26 @@ namespace WireSnd.App.WinForms
             return true;
         }
 
-        void AddLayout(OutputDevice device)
+        void BuildAssignments()
+        {
+            var layout = new ComboBox { Width = ScaleWidth(120), DropDownStyle = ComboBoxStyle.DropDownList,
+                AccessibleName = L.T("hc.roomLayout") };
+            foreach (var name in RoomLayout.Names)
+                if (RoomLayout.Fits(draft, name)) layout.Items.Add(name);
+            if (layout.Items.Count > 0)
+            {
+                layout.SelectionChangeCommitted += (s, e) =>
+                {
+                    RoomLayout.Assign(draft, (string)layout.SelectedItem);
+                    ShowStep(2);
+                };
+                layout.SelectedItem = RoomLayout.Describe(new HomeCinemaProfile { Hardware = draft });
+                contents.Controls.Add(Row(Caption(L.T("hc.roomLayout")), layout));
+            }
+            foreach (var d in draft.Devices) AddLayout(d, layout);
+        }
+
+        void AddLayout(OutputDevice device, ComboBox layout)
         {
             var scheme = new ComboBox { Width = ScaleWidth(185), DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = device.Name };
             var schemes = new List<SpeakerScheme>();
@@ -166,6 +195,8 @@ namespace WireSnd.App.WinForms
                 role.SelectedItem = device.Assignments[c];
                 role.SelectionChangeCommitted += (s, e) =>
                 {
+                    device.Verified = false;
+                    layout.SelectedIndex = -1;
                     device.Assignments[channel] = (string)role.SelectedItem;
                     scheme.SelectedIndex = schemes.IndexOf(SpeakerScheme.Custom);
                 };
@@ -178,12 +209,14 @@ namespace WireSnd.App.WinForms
             {
                 var chosen = schemes[scheme.SelectedIndex];
                 if (chosen == SpeakerScheme.Custom) return;
+                device.Verified = false;
+                layout.SelectedIndex = -1;
                 device.Assignments = Speakers.Layout(chosen, device.Channels);
                 for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
             };
             contents.Controls.Add(Caption(device.Name));
             contents.Controls.Add(scheme);
-            if (!device.Verified) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
+            if (device.ReportedMask == 0) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
             contents.Controls.Add(fields);
         }
 
