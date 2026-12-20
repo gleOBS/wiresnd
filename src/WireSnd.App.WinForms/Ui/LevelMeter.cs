@@ -49,7 +49,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             if (modern)
             {
-                green.Color = Color.FromArgb(76, 175, 80);
+                green.Color = Theme.Signal;
                 yellow.Color = Color.FromArgb(255, 193, 7);
                 back.Color = Theme.NavSelected;
                 border.Color = Theme.Divider;

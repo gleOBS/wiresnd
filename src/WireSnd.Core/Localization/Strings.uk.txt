@@ -701,3 +701,4 @@ hc.router.redirect=Перенести
 hc.router.suppress=Прибрати
 hc.roomLayout=Призначити схему всієї кімнати
 hc.confirmChannels=Я перевірив порядок усіх колонок
+hc.speaker=Колонка

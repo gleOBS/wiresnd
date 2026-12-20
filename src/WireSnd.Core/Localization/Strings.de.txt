@@ -701,3 +701,4 @@ hc.router.redirect=Umleiten
 hc.router.suppress=Entfernen
 hc.roomLayout=Gesamten Raum zuweisen
 hc.confirmChannels=Ich habe die Reihenfolge aller Lautsprecher geprüft
+hc.speaker=Lautsprecher

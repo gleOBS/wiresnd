@@ -701,3 +701,4 @@ hc.router.redirect=Redirect
 hc.router.suppress=Suppress
 hc.roomLayout=Assign the entire room
 hc.confirmChannels=I checked the order of all speakers
+hc.speaker=Speaker

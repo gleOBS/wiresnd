@@ -222,6 +222,11 @@ namespace WireSnd.App.WinForms
             content.Controls.Add(lblPageTitle, 0, 0);
             content.Controls.Add(pagesHost, 0, 1);
 
+            body.Resize += (s, e) =>
+            {
+                int width = body.ClientSize.Width < Dp(940) ? Dp(186) : Dp(NavWidth);
+                if (body.ColumnStyles[0].Width != width) body.ColumnStyles[0].Width = width;
+            };
             body.Controls.Add(navPanel, 0, 0);
             body.Controls.Add(content, 1, 0);
             root.Controls.Add(body, 0, 0);
@@ -559,10 +564,11 @@ namespace WireSnd.App.WinForms
                         b.FlatAppearance.MouseDownBackColor = Theme.Blend(Theme.Action, Color.Black, 0.15f);
                         b.ForeColor = Color.White;
                     }
-                    b.Cursor = Cursors.Default;
+                    b.Cursor = Cursors.Hand;
                 }
                 else
                 {
+                    b.Cursor = Cursors.Default;
                     b.FlatStyle = FlatStyle.Standard;
                     b.UseVisualStyleBackColor = true;
                     b.ResetBackColor();
