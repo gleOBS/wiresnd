@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WireSnd.Core.HomeCinema
+{
+    /// <summary>A room is a set of logical positions, independent of endpoint boundaries.</summary>
+    public static class RoomLayout
+    {
+        public static readonly IReadOnlyList<string> Names = Array.AsReadOnly(new[]
+            { "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "7.0", "7.1" });
+
+        static string[] Roles(string name)
+        {
+            if (!Names.Contains(name)) throw new ArgumentException(nameof(name));
+            int count = name[0] - '0';
+            var roles = new List<string> { "FL", "FR" };
+            if (count % 2 == 1) roles.Add("FC");
+            if (name[2] == '1') roles.Add("LFE");
+            if (count == 4 || count == 7) roles.AddRange(new[] { "BL", "BR" });
+            if (count >= 5) roles.AddRange(new[] { "SL", "SR" });
+            return roles.ToArray();
+        }
+
+        public static string Describe(HomeCinemaProfile profile)
+        {
+            var roles = new HashSet<string>(profile.Hardware.Devices.SelectMany(d => Speakers.Describe(profile, d)));
+            roles.Remove("-");
+            foreach (var name in Names)
+            {
+                var target = Roles(name);
+                if (roles.SetEquals(target)) return name;
+                if (target.Contains("SL") != target.Contains("BL") &&
+                    roles.SetEquals(target.Select(x => x[0] == 'B' ? "S" + x[1] : x[0] == 'S' ? "B" + x[1] : x)))
+                    return name;
+            }
+            return null;
+        }
+
+        public static bool Fits(HardwareProfile hardware, string name) =>
+            hardware.Devices.Sum(x => x.Channels) >= Roles(name).Length && hardware.Devices.Count <= Roles(name).Length;
+
+        // First keep positions reported by Windows. Then distribute the missing roles in physical order.
+        // Reserve at least one position per selected device. This only modifies the wizard's draft.
+        public static void Assign(HardwareProfile hardware, string name)
+        {
+            if (!Fits(hardware, name)) throw new ArgumentException(nameof(name));
+            var remaining = Roles(name).ToList();
+            int left = hardware.Devices.Count;
+            foreach (var d in hardware.Devices)
+            {
+                int count = Math.Min(d.Channels, remaining.Count - --left);
+                var suggested = Speakers.Suggest((uint)d.ReportedMask, d.Channels, out bool known);
+                var result = Enumerable.Repeat("-", d.Channels).ToList();
+                if (known)
+                    for (int c = 0; c < d.Channels && count > 0; c++)
+                        if (remaining.Remove(suggested[c])) { result[c] = suggested[c]; count--; }
+                for (int c = 0; c < d.Channels && count > 0; c++)
+                    if (result[c] == "-") { result[c] = remaining[0]; remaining.RemoveAt(0); count--; }
+                if (!result.SequenceEqual(d.Assignments)) d.Verified = false;
+                d.Assignments = result;
+            }
+        }
+
+        public static bool FormatChanged(OutputDevice device, int channels, uint mask) =>
+            channels != device.Channels || device.ReportedMask != 0 && mask != 0 && (uint)device.ReportedMask != mask;
+    }
+}

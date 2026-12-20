@@ -134,7 +134,11 @@ namespace WireSnd.Core.HomeCinema
                 var copy = previous.Hardware.Clone();
                 copy.CaptureEndpointId = hardware.CaptureEndpointId;
                 for (int i = 0; i < copy.Devices.Count; i++)
+                {
                     copy.Devices[i].LatencyMs = hardware.Devices[i].LatencyMs;
+                    copy.Devices[i].ReportedMask = hardware.Devices[i].ReportedMask;
+                    copy.Devices[i].Verified = hardware.Devices[i].Verified;
+                }
                 return new HomeCinemaProfile
                 {
                     Name = previous.Name, Hardware = copy, Sound = previous.Sound.Clone(),

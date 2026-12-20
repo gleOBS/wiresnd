@@ -32,5 +32,32 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(0, cal.RecordedFrames);
             Assert.Equal(1f, data[0][0]);
         }
+
+        [Fact]
+        public void WholeRoomPresetsCompileAndRoundTrip()
+        {
+            foreach (string name in RoomLayout.Names)
+            {
+                var hardware = Hardware(8);
+                RoomLayout.Assign(hardware, name);
+                var p = ProfileJson.Read(ProfileJson.Write(Speakers.Build(hardware))).Profile;
+                Assert.Equal(name, RoomLayout.Describe(p));
+                _ = new HomeCinemaEngine(p, 48000, ChannelLayout.Surround71);
+            }
+        }
+
+        [Fact]
+        public void FourPairsCanMakeOneRoomAndAChangedMaskRequiresReview()
+        {
+            var hw = Hardware(2, 2, 2, 2);
+            RoomLayout.Assign(hw, "7.1");
+            Assert.Equal("FL FR FC LFE BL BR SL SR", string.Join(" ", hw.Devices.SelectMany(d => d.Assignments)));
+            Assert.False(RoomLayout.Fits(Hardware(4, 2), "7.1"));
+            var d = Hardware(6).Devices[0];
+            d.ReportedMask = 0x3f;
+            Assert.True(RoomLayout.FormatChanged(d, 6, 0x60f));
+            Assert.False(RoomLayout.FormatChanged(d, 6, 0));
+            Assert.False(RoomLayout.FormatChanged(d, 6, 0x3f));
+        }
     }
 }

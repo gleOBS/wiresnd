@@ -23,6 +23,8 @@ namespace WireSnd.Core.HomeCinema
         public double LatencyMs;
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
         public bool Verified;
+        // Zero in legacy profiles or when Windows did not report a speaker mask.
+        public int ReportedMask;
 
         public OutputDevice Clone()
         {
