@@ -59,5 +59,87 @@ namespace WireSnd.Tests.HomeCinema
             Assert.False(RoomLayout.FormatChanged(d, 6, 0));
             Assert.False(RoomLayout.FormatChanged(d, 6, 0x3f));
         }
+
+        static HomeCinemaProfile DirectGraph()
+        {
+            var p = Speakers.Build(Hardware(8));
+            p.Routing = new RouteGraph();
+            p.Bass = null;
+            var d = p.Hardware.Devices[0];
+            for (int i = 0; i < 8; i++)
+            {
+                p.Routing.AddNode(d.Assignments[i], NodeKind.Input);
+                p.Routing.AddNode(d.OutputId(i), NodeKind.Output);
+                p.Routing.Send(d.Assignments[i], d.OutputId(i), 0);
+            }
+            return p;
+        }
+
+        static float[] Render(HomeCinemaProfile p, ChannelLayout layout, int channel)
+        {
+            var engine = new HomeCinemaEngine(p, 48000, layout);
+            var buf = new float[layout.Count * 4800];
+            var output = new float[8 * 4800];
+            for (int i = channel; i < buf.Length; i += layout.Count) buf[i] = 0.25f;
+            // Let the master fade-in settle before comparing individual path gains.
+            var silence = new float[buf.Length];
+            for (int i = 0; i < 3; i++) engine.Process(silence, 4800, new[] { output });
+            engine.Process(buf, 4800, new[] { output });
+            return output.Skip(output.Length - 8).ToArray();
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
+        public void EightDiscreteChannelsStayIndependent(int input)
+        {
+            var output = Render(DirectGraph(), ChannelLayout.Surround71, input);
+            for (int i = 0; i < 8; i++) Assert.Equal(i == input ? 0.25f : 0f, output[i], 5);
+        }
+
+        [Theory]
+        [InlineData(false, 100)]
+        [InlineData(true, 100)]
+        [InlineData(true, 50)]
+        [InlineData(false, 0)]
+        public void FiveOneExpansionPreservesSurroundPower(bool side, int amount)
+        {
+            var p = DirectGraph();
+            p.Hardware.SurroundFill = amount;
+            var output = Render(p, side ? ChannelLayout.Surround51Side : ChannelLayout.Surround51Back, 4);
+            float main = output[side ? 6 : 4], other = output[side ? 4 : 6];
+            Assert.Equal(0.0625f, main * main + other * other, 5);
+            Assert.Equal(amount / 100f, other / main, 5);
+        }
+
+        [Fact]
+        public void SpeakerGainDelayAndMuteAreIndependentAndValidated()
+        {
+            var p = DirectGraph();
+            var d = p.Hardware.Devices[0];
+            d.Trim(0).GainDb = -6;
+            d.Trim(0).DelayMs = 10;
+            d.Trim(1).Muted = true;
+            var engine = new HomeCinemaEngine(p, 48000, ChannelLayout.Surround71);
+            var buf = new float[8 * 4800];
+            buf[3000 * 8] = buf[3000 * 8 + 1] = 0.25f;
+            var output = new float[buf.Length];
+            // Let the master fade-in settle before comparing individual path gains.
+            var silence = new float[buf.Length];
+            for (int i = 0; i < 3; i++) engine.Process(silence, 4800, new[] { output });
+            engine.Process(buf, 4800, new[] { output });
+            Assert.InRange(output[3480 * 8], 0.125f, 0.126f);
+            Assert.Single(output, v => v != 0);
+            var profile = Speakers.Build(p.Hardware);
+            Assert.True(ProfileJson.Read(ProfileJson.Write(profile)).Profile.Hardware.Devices[0].Trim(1).Muted);
+            profile.Hardware.Devices[0].Trim(0).GainDb = 90;
+            Assert.Null(ProfileJson.Read(ProfileJson.Write(profile)).Profile);
+        }
     }
 }

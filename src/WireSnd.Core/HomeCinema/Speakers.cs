@@ -137,6 +137,7 @@ namespace WireSnd.Core.HomeCinema
                 {
                     copy.Devices[i].LatencyMs = hardware.Devices[i].LatencyMs;
                     copy.Devices[i].ReportedMask = hardware.Devices[i].ReportedMask;
+                    copy.Devices[i].Trims = hardware.Devices[i].Clone().Trims;
                     copy.Devices[i].Verified = hardware.Devices[i].Verified;
                 }
                 return new HomeCinemaProfile

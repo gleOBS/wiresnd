@@ -10,6 +10,15 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>What to do with content that is already multichannel (5.1/7.1).</summary>
     public enum NativeSurroundPolicy { Original, DownmixToStereoAndUpmix }
 
+    public sealed class ChannelTrim
+    {
+        public double GainDb;
+        public double DelayMs;
+        public bool Muted;
+        public ChannelTrim Clone() => (ChannelTrim)MemberwiseClone();
+        public bool Valid => GainDb >= -60 && GainDb <= 6 && DelayMs >= 0 && DelayMs <= 2000;
+    }
+
     /// <summary>One physical endpoint. Its output nodes in the routing graph are <c>Key + ":" + channelIndex</c>.</summary>
     public sealed class OutputDevice
     {
@@ -25,11 +34,19 @@ namespace WireSnd.Core.HomeCinema
         public bool Verified;
         // Zero in legacy profiles or when Windows did not report a speaker mask.
         public int ReportedMask;
+        public List<ChannelTrim> Trims = new List<ChannelTrim>();
+        public ChannelTrim Trim(int channel)
+        {
+            if (channel < 0 || channel >= Channels) throw new ArgumentOutOfRangeException(nameof(channel));
+            while (Trims.Count <= channel) Trims.Add(new ChannelTrim());
+            return Trims[channel];
+        }
 
         public OutputDevice Clone()
         {
             var copy = (OutputDevice)MemberwiseClone();
             copy.ChannelNames = ChannelNames?.ToList() ?? new List<string>();
+            copy.Trims = Trims.Select(t => t.Clone()).ToList();
             copy.Assignments = Assignments.ToList();
             return copy;
         }
@@ -40,6 +57,11 @@ namespace WireSnd.Core.HomeCinema
     public sealed class HardwareProfile
     {
         public string Name;
+        public int SurroundFill = 100;
+        public double DialogDb, BassDb, SurroundDb;
+        public bool ValidMix => SurroundFill >= 0 && SurroundFill <= 100 &&
+            DialogDb >= -24 && DialogDb <= 6 && BassDb >= -24 && BassDb <= 6 && SurroundDb >= -24 && SurroundDb <= 6;
+
         public List<OutputDevice> Devices = new List<OutputDevice>();
         /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
         public string CaptureEndpointId;
@@ -392,6 +414,10 @@ namespace WireSnd.Core.HomeCinema
                 if (target is OutputDevice device)
                 {
                     // The generic list reader skips invalid entries. A skipped slot would move all subsequent speakers.
+                    var trims = v["trims"];
+                    if (device.Trims.Count > device.Channels || device.Trims.Any(tune => !tune.Valid) ||
+                        trims != null && (trims.Type != JsonType.Array || trims.Count != device.Trims.Count))
+                        throw new FormatException(path + ": invalid channel trims");
                     var raw = v["assignments"];
                     if (!Speakers.ValidAssignments(device) || raw != null &&
                         (raw.Type != JsonType.Array || raw.Count != device.Assignments.Count))

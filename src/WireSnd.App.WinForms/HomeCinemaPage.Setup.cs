@@ -129,7 +129,9 @@ namespace WireSnd.App.WinForms
         {
             if (!(sourceChoice?.SelectedItem is AudioDeviceInfo source) || choices == null || choices.CheckedItems.Count == 0)
             { Status(L.T("hc.noDevice")); return false; }
-            var hardware = new HardwareProfile { Name = draft.Name, CaptureEndpointId = source.Id };
+            var hardware = draft.Clone();
+            hardware.Devices.Clear();
+            hardware.CaptureEndpointId = source.Id;
             try
             {
                 foreach (AudioDeviceInfo info in choices.CheckedItems)
@@ -143,6 +145,7 @@ namespace WireSnd.App.WinForms
                     hardware.Devices.Add(new OutputDevice
                     {
                         Name = info.Name, EndpointId = info.Id, Key = old?.Key ?? Guid.NewGuid().ToString("N"),
+                        Trims = old?.Clone().Trims ?? new List<ChannelTrim>(),
                         Channels = count, Assignments = roles, LatencyMs = old?.LatencyMs ?? 0, ReportedMask = (int)mask, Verified = unchanged && old.Verified && old.ReportedMask != 0
                     });
                 }
