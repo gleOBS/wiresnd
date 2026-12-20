@@ -393,5 +393,35 @@ namespace WireSnd.Tests.HomeCinema
             Assert.False(cal.Apply(hw, results));
             Assert.All(hw.Devices, d => { Assert.Equal(0, d.LatencyMs); Assert.Empty(d.Trims); });
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void SharedCentreShowsTheLoudestAvailableUnmutedChannel(bool activeFirst)
+        {
+            var level = new SpeakerLevel();
+            if (activeFirst) level.Observe(-25, false, false);
+            level.Observe(-2, false, true);
+            level.Observe(-3, true, false);
+            if (!activeFirst) level.Observe(-25, false, false);
+            level.Observe(-41, false, false);
+            Assert.False(level.Muted);
+            Assert.False(level.Missing);
+            Assert.Equal(-25, level.Db);
+        }
+
+        [Fact]
+        public void MissingCentreAndMutedCentreHaveDistinctStates()
+        {
+            var level = new SpeakerLevel();
+            Assert.False(level.Missing);
+            level.Observe(-10, false, true);
+            Assert.True(level.Missing);
+            Assert.False(level.Muted);
+            level.Observe(-12, true, false);
+            Assert.False(level.Missing);
+            Assert.True(level.Muted);
+            Assert.Equal(-90, level.Db);
+        }
     }
 }

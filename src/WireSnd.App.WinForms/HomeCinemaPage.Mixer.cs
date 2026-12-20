@@ -34,8 +34,7 @@ namespace WireSnd.App.WinForms
         readonly NumericUpDown expansion = Number(0, 100);
         readonly Dictionary<string, Label> fields = new Dictionary<string, Label>();
         readonly List<Position> positions = new List<Position>();
-        readonly int[] roleLevels = new int[8];
-        readonly bool[] off = new bool[8], absent = new bool[8];
+        readonly SpeakerLevel[] roleLevels = new SpeakerLevel[8];
         bool editing;
         string roomName;
         Position Choice => speaker.SelectedItem as Position;
@@ -128,7 +127,8 @@ namespace WireSnd.App.WinForms
             pathText.Visible = strip.Visible = tuning.Visible = devicesOpen.Visible = delaysOpen.Visible = normal;
             devicesBox.Visible = normal && devicesOpen.Checked;
             delays.Visible = step == 4 || normal && delaysOpen.Checked;
-            strip.Enabled = tuning.Enabled = normal && calibration == null && !waitingForDevice && !Starting;
+            tuning.Enabled = normal && calibration == null && !waitingForDevice && !Starting;
+            strip.Enabled = tuning.Enabled && Choice != null;
             solo.Enabled = selected && !chkMute.Checked && Choice != null;
             if (runtime?.Test == null) map.Highlight(null);
             UpdatePath();
@@ -213,26 +213,26 @@ namespace WireSnd.App.WinForms
 
         void MonitorSpeakers()
         {
-            for (int i = 0; i < roleLevels.Length; i++) { roleLevels[i] = -90; off[i] = absent[i] = false; }
+            Array.Clear(roleLevels, 0, roleLevels.Length);
+            bool testing = runtime?.Test != null;
             foreach (var p in positions)
             {
                 int i = Array.IndexOf(Speakers.Roles, p.Role);
                 if (i < 0 || i >= 8) continue;
                 var d = profile.Hardware.Devices[p.Device];
-                bool mute = p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
+                bool mute = !testing && p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
                 bool missing = cmbOutputs[p.Device].SelectedItem == null;
                 int db = runtime?.TakeChannelDb(p.Device, p.Channel) ?? -90;
                 if (Choice == p && step == 0)
                 {
+                    if (missing || mute) db = -90;
                     selectedMeter.SetLevelDb(db);
-                    speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("hc.silent") :
+                    speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("common.mute") :
                         db > -90 ? db + " dBFS" : "—";
                 }
-                roleLevels[i] = Math.Max(db, roleLevels[i]);
-                off[i] |= mute;
-                absent[i] |= missing;
+                roleLevels[i].Observe(db, mute, missing);
             }
-            map.UpdateLevels(roleLevels, off, absent);
+            map.UpdateLevels(roleLevels);
             if (step == 0) UpdatePath();
         }
     }

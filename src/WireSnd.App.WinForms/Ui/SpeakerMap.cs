@@ -33,19 +33,20 @@ namespace WireSnd.App.WinForms.Ui
             foreach (var d in profile.Hardware.Devices) present.UnionWith(Speakers.Describe(profile, d));
             selected = Array.FindIndex(Speakers.Roles, x => x != "-" && present.Contains(x));
             Highlight(null);
-            UpdateLevels(null, null, null);
+            UpdateLevels(null);
         }
 
-        public void UpdateLevels(int[] db, bool[] off, bool[] unavailable)
+        public void UpdateLevels(SpeakerLevel[] readings)
         {
-            bool changed = db == null;
+            bool changed = readings == null;
             for (int i = 0; i < levels.Length; i++)
             {
-                int value = Math.Max(-60, Math.Min(0, db?[i] ?? -90));
-                changed |= levels[i] != value || muted[i] != (off?[i] ?? false) || missing[i] != (unavailable?[i] ?? false);
+                var reading = readings?[i] ?? default;
+                int value = Math.Max(-60, Math.Min(0, reading.Db));
+                changed |= levels[i] != value || muted[i] != reading.Muted || missing[i] != reading.Missing;
                 levels[i] = value;
-                muted[i] = off?[i] ?? false;
-                missing[i] = unavailable?[i] ?? false;
+                muted[i] = reading.Muted;
+                missing[i] = reading.Missing;
             }
             if (changed) Invalidate();
         }
