@@ -193,7 +193,7 @@ namespace WireSnd.App.WinForms
                     case "music": return L.T("hc.preset.music");
                     case "concert": return L.T("hc.preset.concert");
                     case "voice": return L.T("hc.preset.voice");
-                    default: return string.IsNullOrEmpty(Preset.Name) ? Preset.Id : Preset.Name;
+                    default: return string.IsNullOrEmpty(Preset.Name) ? Preset.Id ?? "?" : Preset.Name;   // ComboBox fails on null text
                 }
             }
         }
@@ -335,7 +335,8 @@ namespace WireSnd.App.WinForms
         /// <summary>Shows the preset of the profile (the window just opened or a profile was loaded).</summary>
         void SelectPreset()
         {
-            if (profile.Sound == null) profile.Sound = FactoryPresets.Get(FactoryPresets.Universal);
+            if (profile.Sound == null || string.IsNullOrEmpty(profile.Sound.Id))
+                profile.Sound = FactoryPresets.Get(FactoryPresets.Universal);   // a profile without a sound section has an empty preset
             // Keep imported preset parameters, including older factory variants.
             if (!FactoryPresets.Basic.Contains(profile.Sound.Id) && FactoryPresets.Get(profile.Sound.Id) != null) chkAllPresets.Checked = true;
             FillPresets();
