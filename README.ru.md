@@ -5,7 +5,7 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 724](https://img.shields.io/badge/tests-724-brightgreen)
+![Тесты: 753](https://img.shields.io/badge/tests-753-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)
@@ -134,7 +134,9 @@ flowchart LR
 - Для захвата выберите отдельный тихий выход. WireSnd не устанавливает виртуальное устройство.
 - Проверьте предложенную схему или назначьте каналы вручную. Например, подключите четыре колонки к Realtek,
   а телевизор по HDMI используйте как центр. Проверьте каналы по очереди и при желании измерьте задержки микрофоном.
-- Выберите «5.1 — объёмный звук», «Стерео на всех колонках» или «Ночь». Остальные пресеты, Frequency Router,
+- Соберите общую схему от 2.0 до 7.1 из одного или нескольких выходов. На карте видны цифровые уровни.
+  Выберите колонку для проверки, настройки уровня или задержки. Сохраните разные варианты в именованных профилях.
+- Выберите «Объёмный звук», «Стерео на всех колонках» или «Ночь». Остальные пресеты, Frequency Router,
   управление басом и график АЧХ доступны в «Дополнительно». Индикаторы на входе и выходах помогают найти причину тишины.
 
 Снимки выше и [результаты проверок на оборудовании](docs/home-cinema/HARDWARE-TESTS.md) относятся к прежней версии.

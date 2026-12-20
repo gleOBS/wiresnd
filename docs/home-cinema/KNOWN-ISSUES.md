@@ -14,9 +14,13 @@
   (32-tap windowed sinc, > 60 dB SNR in tests). The converter is prepared before the render client starts.
 - The reported WASAPI latency of each device is not added to the alignment automatically; "Measure delays" (microphone)
   or the "Device delay, ms" field sets it.
-- The calibration measures one channel per device (first assigned full-range channel when available).
-  An LFE-only device may need manual adjustment if it cannot reproduce the sweep. Calibration assumes the microphone and the outputs run in
-  real time from the moment the sweeps start (it looks for each sweep within −0.2…+1.3 s of its scheduled place).
+- Calibration defaults to one assigned channel per device. Per-speaker measurement is optional and replaces the
+  measured channels' delay trims only on complete detection. The 35–125 Hz LFE sweep may not be picked up by a
+  microphone with a high-pass filter. The default search window is −0.2…+1.3 s per sweep. Hardware validation is pending.
+- The room map measures digital output before the hardware controls. A shared hardware sub has no addressable LFE
+  output. Its bass control shapes the low frequencies of the satellite feeds. Verify on the actual speakers.
+- Opening outputs and polling endpoint levels run in the background. Device enumeration, explicit format inspection
+  and stopping active devices still depend on driver response. Exercise disconnects with the Windows checklist.
 - Found on the PC 2026-12-14: changing the format of an output in Windows (or losing the device) stopped Home Cinema with
   0x88890004 and it stayed stopped. Now the window waits and starts again by itself every 2 s until it works or Stop is
   pressed. Confirmed on the PC on 2026-12-16 (restarted by itself 2 s after 0x88890004).

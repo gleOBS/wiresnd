@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 724](https://img.shields.io/badge/tests-724-brightgreen)
+![Tests: 753](https://img.shields.io/badge/tests-753-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -132,7 +132,9 @@ Open **Set up speakers** to route one PC's sound to multiple local Windows outpu
 - Choose a separate, silent playback endpoint for loopback capture. WireSnd does not install a virtual device.
 - Check the suggested channel layout or assign individual speakers. For example, use four Realtek channels and an
   HDMI TV as the centre. Test the channels in turn and optionally measure device delays with a microphone.
-- Choose 5.1 surround, Stereo on all speakers or Night. Advanced settings include the other presets, Frequency Router,
+- Use one layout across multiple outputs, from 2.0 to 7.1. The room map shows digital peaks and lets you select,
+  test and adjust each physical speaker. Measure delays per device or per speaker and save named profiles.
+- Choose Surround, Stereo on all speakers or Night. Advanced settings include the other presets, Frequency Router,
   bass management and the response plot. The input and output meters help locate quiet or missing sound.
 
 The screenshots above and the [hardware results](docs/home-cinema/HARDWARE-TESTS.md) predate the unified window.
