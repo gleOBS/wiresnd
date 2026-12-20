@@ -18,6 +18,7 @@ namespace WireSnd.App.WinForms
         static string ProfilePath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WireSnd", "homecinema.json");
 
+        readonly Control ui;
         readonly Func<bool> multiroomBusy;
         HomeCinemaProfile profile;
         HomeCinemaRuntime runtime;
@@ -69,7 +70,7 @@ namespace WireSnd.App.WinForms
         readonly Action<string> journal;
         bool initialized, selected, protectOriginal;
         DateTime measurementDeadline;
-        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Running ? "in.running" : "hc.stopped");
+        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : !Running ? "hc.stopped" : opened ? "in.running" : "in.starting");
         public int Volume { get => trkVolume.Value; set => trkVolume.Value = value; }
 
         static FlowLayoutPanel Column() => new FlowLayoutPanel
@@ -110,8 +111,9 @@ namespace WireSnd.App.WinForms
             style(this);
         }
 
-        public HomeCinemaPage(Func<bool> multiroomBusy, Settings settings, Action<Control> style, Action<string> journal)
+        public HomeCinemaPage(Control ui, Func<bool> multiroomBusy, Settings settings, Action<Control> style, Action<string> journal)
         {
+            this.ui = ui;
             this.style = style;
             this.journal = journal;
             this.multiroomBusy = multiroomBusy;
@@ -510,7 +512,7 @@ namespace WireSnd.App.WinForms
             if (capture == null || outs.Count == 0 || outs.Any(o => o == null)) { Status(L.T("hc.noDevice")); return; }
             if (outs.Any(o => o.Id == capture.Id)) { Status(L.T("hc.loopback")); return; }
             if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Status(L.T("hc.sameOutput")); return; }
-            // Persist the selection only after opening all outputs.
+            // Persist the selection only after both the outputs and the asynchronous capture start.
 
             var made = new List<IMultichannelOutput>();
             IMultichannelCapture cap = null;
@@ -522,14 +524,20 @@ namespace WireSnd.App.WinForms
                     { StopRuntime(L.T("hc.setup.changed")); return; }
                 }
                 foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
-                cap = MakeCapture(capture.Id);
-                var rt = runtime = new HomeCinemaRuntime(profile, cap, made) { AuditionOnly = step != 0 };
+                HomeCinemaRuntime rt = null;
+                cap = MakeCapture(capture.Id, () => BeginInvokeSafe(() =>
+                {
+                    if (runtime == rt && rt != null) CaptureStarted(capture, outs, made);
+                }));
+                rt = runtime = new HomeCinemaRuntime(profile, cap, made) { AuditionOnly = step != 0 };
                 opened = false;
                 // both devices can fail at once: a late report of the old runtime must not stop the new one
                 rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(DeviceError(e)); });
                 runtime.Engine.SetVolumeDb(trkVolume.Value);
                 runtime.Engine.SetMute(chkMute.Checked);
                 runtime.Start();
+                Status(L.T("in.starting"));
+                ApplyTexts();
             }
             catch (Exception e)
             {
@@ -540,6 +548,10 @@ namespace WireSnd.App.WinForms
                 ApplyTexts();
                 return;
             }
+        }
+
+        void CaptureStarted(AudioDeviceInfo capture, List<AudioDeviceInfo> outs, List<IMultichannelOutput> made)
+        {
             profile.Hardware.CaptureEndpointId = capture.Id;
             for (int i = 0; i < outs.Count; i++) profile.Hardware.Devices[i].EndpointId = outs[i].Id;
             if (!waitingForDevice) Save();
@@ -551,7 +563,7 @@ namespace WireSnd.App.WinForms
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
                     lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
             journal(string.Join(Environment.NewLine, lines));
-            Status(lines[1]);
+            if (calibration == null && runtime.Test == null) Status(lines[1]);
             if (runtime.Engine.Warnings.Count > 0) journal(L.T("nav.cinema") + " · " + string.Join("; ", runtime.Engine.Warnings));
             journal(string.Join(", ", made.Select((m, d) => outs[d].Name + " · " + m.Channels + " ch · " + m.SampleRate + " Hz")));
             ApplyTexts();
@@ -608,11 +620,17 @@ namespace WireSnd.App.WinForms
         /// A source with more than two channels is captured as it is (5.1/7.1 stay 5.1/7.1; the runtime converts its rate
         /// if needed); a stereo or mono source goes through the existing stereo capture.
         /// </summary>
-        static IMultichannelCapture MakeCapture(string id)
+        static IMultichannelCapture MakeCapture(string id, Action started)
         {
             if (WasapiMultichannelLoopbackCapture.MixChannels(id) > 2)
-                return new WasapiMultichannelLoopbackCapture(id);
-            return new StereoCaptureAdapter(new WasapiLoopbackCapture(id));
+            {
+                var multichannel = new WasapiMultichannelLoopbackCapture(id);
+                multichannel.Started += started;
+                return multichannel;
+            }
+            var stereo = new WasapiLoopbackCapture(id);
+            stereo.Started += started;
+            return new StereoCaptureAdapter(stereo);
         }
 
         void StopRuntime(string message, bool log = true)
@@ -648,7 +666,8 @@ namespace WireSnd.App.WinForms
         void BeginInvokeSafe(Action a)
         {
             if (IsDisposed) return;
-            try { BeginInvoke(a); } catch (InvalidOperationException) { }
+            // The page can be hidden or detached during a tray start or a layout change.
+            try { ui.BeginInvoke(a); } catch (InvalidOperationException) { }
         }
 
         string DeviceError(Exception e)

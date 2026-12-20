@@ -26,6 +26,8 @@ namespace WireSnd.Platform.Windows
 
         public event MultichannelCaptureCallback Data;
         public event Action<Exception> Failed;
+        /// <summary>Raised once on the capture thread after the client actually starts.</summary>
+        public event Action Started;
         public string DeviceId => deviceId;
         public ChannelLayout Layout { get; }
         public int SampleRate { get; }
@@ -120,6 +122,7 @@ namespace WireSnd.Platform.Windows
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
                 client.Start();
+                Started?.Invoke();
                 stage = L.T("wasapi.st.capture");
                 while (!stop)
                 {
