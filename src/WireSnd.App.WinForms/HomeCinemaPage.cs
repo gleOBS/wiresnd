@@ -63,7 +63,7 @@ namespace WireSnd.App.WinForms
         public int OutputCount => profile.Hardware.Devices.Count;
         public bool Running => runtime != null;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
-        public bool Active => Running || waitingForDevice;
+        public bool Active => Starting || Running || waitingForDevice;
 
         readonly FlowLayoutPanel root = Column(), advanced = Column();
         readonly CheckBox more = new CheckBox { AutoSize = true, Tag = "bold" };
@@ -71,7 +71,7 @@ namespace WireSnd.App.WinForms
         readonly Action<string> journal;
         bool initialized, selected, protectOriginal;
         DateTime measurementDeadline;
-        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : !Running ? "hc.stopped" : opened ? "in.running" : "in.starting");
+        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Starting ? "in.starting" : !Running ? "hc.stopped" : opened ? "in.running" : "in.starting");
         public int Volume { get => trkVolume.Value; set => trkVolume.Value = value; }
 
         static FlowLayoutPanel Column() => new FlowLayoutPanel
@@ -407,7 +407,7 @@ namespace WireSnd.App.WinForms
         void StartMeasurement()
         {
             if (calibration != null) { EndMeasurement(L.T("hc.stopped")); return; }
-            if (step == 4 && !Active) StartRuntime();
+            if (step == 4 && !Active) { StartRuntime(afterStart: StartMeasurement); return; }
             if (!Running) { if (step == 0) Status(L.T("hc.measureNeedsRun")); return; }
             if (runtime.Test != null || chkMute.Checked) return;
             if (!(cmbMic.SelectedItem is AudioDeviceInfo mic)) { Status(L.T("hc.noDevice")); return; }
@@ -489,7 +489,7 @@ namespace WireSnd.App.WinForms
         void EndMeasurement(string message)
         {
             measureTimer.Stop();
-            if (runtime != null && runtime.Test is LatencyCalibration) runtime.Test = null;
+            if (runtime?.Test is LatencyCalibration) runtime.Test = null;
             analysis?.Cancel();
             analysis = null;
             calibration = null;
@@ -511,51 +511,102 @@ namespace WireSnd.App.WinForms
             if (runtime?.Test is ChannelTest) { runtime.Test = null; ShowTest(); ApplyTexts(); }
         }
 
-        void StartRuntime(bool keepMeasurement = false)
+        CancellationTokenSource opening;
+        bool Starting => opening != null;
+
+        async void StartRuntime(bool keepMeasurement = false, Action afterStart = null)
         {
-            if (Running) return;
+            if (Running || Starting) return;
             if (multiroomBusy()) { Status(L.T("hc.multiroomBusy")); return; }
             var capture = cmbCapture.SelectedItem as AudioDeviceInfo;
             var outs = cmbOutputs.Select(c => c.SelectedItem as AudioDeviceInfo).ToList();
             if (capture == null || outs.Count == 0 || outs.Any(o => o == null)) { Status(L.T("hc.noDevice")); return; }
             if (outs.Any(o => o.Id == capture.Id)) { Status(L.T("hc.loopback")); return; }
             if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Status(L.T("hc.sameOutput")); return; }
-            // Persist the selection only after both the outputs and the asynchronous capture start.
 
-            var made = new List<IMultichannelOutput>();
-            IMultichannelCapture cap = null;
-            try
+            // Freeze the draft and keep the renderer silent until the UI accepts this exact attempt.
+            var snapshot = new HomeCinemaProfile
             {
-                for (int d = 0; d < outs.Count; d++)
-                {
-                    int channels = WasapiMultichannelLoopbackCapture.OutputFormat(outs[d].Id, out uint mask);
-                    if (RoomLayout.FormatChanged(profile.Hardware.Devices[d], channels, mask))
-                    { StopRuntime(L.T("hc.setup.changed")); return; }
-                }
-                foreach (var o in outs) made.Add(new WasapiMultichannelRender(o.Id));
-                HomeCinemaRuntime rt = null;
-                cap = MakeCapture(capture.Id, () => BeginInvokeSafe(() =>
-                {
-                    if (runtime == rt && rt != null) CaptureStarted(capture, outs, made);
-                }));
-                rt = runtime = new HomeCinemaRuntime(profile, cap, made) { AuditionOnly = step != 0 };
+                Hardware = profile.Hardware.Clone(), Sound = profile.Sound.Clone(), Routing = profile.Routing.Clone(),
+                Bass = profile.Bass?.Clone(), LimiterThresholdDbfs = profile.LimiterThresholdDbfs
+            };
+            var made = new List<IMultichannelOutput>();
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            HomeCinemaRuntime rt = null;
+            IMultichannelCapture cap = null;
+            Exception failure = null;
+            bool changed = false;
+            using (var pending = new CancellationTokenSource())
+            {
+                opening = pending;
+                var token = pending.Token;
                 opened = false;
-                // both devices can fail at once: a late report of the old runtime must not stop the new one
-                rt.Failed += e => BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(DeviceError(e)); });
-                runtime.Engine.SetVolumeDb(trkVolume.Value);
-                runtime.Engine.SetMute(chkMute.Checked);
-                runtime.Start();
                 if (!keepMeasurement) Status(L.T("in.starting"), starting: true);
                 ApplyTexts();
-            }
-            catch (Exception e)
-            {
-                if (runtime != null) runtime.Dispose();
-                else { cap?.Dispose(); foreach (var m in made) m.Dispose(); }
-                runtime = null;
-                Status(DeviceError(e) + (waitingForDevice ? Environment.NewLine + L.T("hc.waitDevice") : ""));
-                ApplyTexts();
-                return;
+                try
+                {
+                    await Task.Run(async () =>
+                    {
+                        for (int d = 0; d < outs.Count; d++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            int count = WasapiMultichannelLoopbackCapture.OutputFormat(outs[d].Id, out uint mask);
+                            if (RoomLayout.FormatChanged(snapshot.Hardware.Devices[d], count, mask))
+                            {
+                                changed = true;
+                                return;
+                            }
+                        }
+                        foreach (var output in outs) made.Add(new WasapiMultichannelRender(output.Id));
+                        cap = MakeCapture(capture.Id, () => ready.TrySetResult(true));
+                        rt = new HomeCinemaRuntime(snapshot, cap, made) { AuditionOnly = true };
+                        rt.Failed += e =>
+                        {
+                            System.Threading.Interlocked.CompareExchange(ref failure, e, null);
+                            ready.TrySetResult(false);
+                            BeginInvokeSafe(() => { if (runtime == rt) DeviceFailed(DeviceError(e)); });
+                        };
+                        rt.Start(token);
+                        for (int i = 0; i < made.Count; i++)
+                            if (RoomLayout.FormatChanged(snapshot.Hardware.Devices[i], made[i].Channels, made[i].ChannelMask))
+                            {
+                                changed = true;
+                                return;
+                            }
+                        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+                        {
+                            timeout.CancelAfter(5000);
+                            using (timeout.Token.Register(() => ready.TrySetResult(false)))
+                                if (!await ready.Task.ConfigureAwait(false))
+                                    throw failure ?? new TimeoutException("WASAPI capture startup timed out");
+                        }
+                    }, token);
+                    if (opening != pending || IsDisposed) return;
+                    opening = null;
+                    if (changed) { StopRuntime(L.T("hc.setup.changed")); return; }
+                    if (multiroomBusy() || !selected) { StopRuntime(L.T("hc.multiroomBusy")); return; }
+                    var error = System.Threading.Volatile.Read(ref failure);
+                    if (error != null) throw error;
+                    runtime = rt;
+                    rt.Engine.SetVolumeDb(Volume);
+                    rt.Engine.SetMute(chkMute.Checked);
+                    rt.AuditionOnly = step != 0;
+                    CaptureStarted(capture, outs, made);
+                    afterStart?.Invoke();
+                }
+                catch (Exception e)
+                {
+                    if (token.IsCancellationRequested || IsDisposed) return;
+                    opening = null;
+                    runtime = null;
+                    DeviceFailed(DeviceError(e));
+                }
+                finally
+                {
+                    if (opening == pending) opening = null;
+                    if (rt == null) { cap?.Dispose(); foreach (var m in made) m.Dispose(); }
+                    else if (runtime != rt) rt.Dispose();
+                }
             }
         }
 
@@ -599,6 +650,7 @@ namespace WireSnd.App.WinForms
 
         void Retry()
         {
+            if (Starting) return;
             if (!waitingForDevice || Running) { retryTimer.Stop(); return; }
             if (multiroomBusy()) { StopRuntime(L.T("hc.multiroomBusy")); return; }
             StartRuntime();
@@ -608,7 +660,7 @@ namespace WireSnd.App.WinForms
         /// window, but never above −30 dBFS.</summary>
         void ToggleTest()
         {
-            if (step == 3 && !Active) StartRuntime();
+            if (step == 3 && !Active) { StartRuntime(afterStart: ToggleTest); return; }
             if (!Running) { if (step == 0) Status(L.T("hc.testNeedsRun")); return; }
             if (calibration != null || chkMute.Checked) return;
             if (runtime.Test != null) { runtime.Test = null; }
@@ -652,6 +704,9 @@ namespace WireSnd.App.WinForms
 
         void StopRuntime(string message, bool log = true)
         {
+            var pending = opening;
+            opening = null;
+            pending?.Cancel();
             waitingForDevice = false;
             retryTimer.Stop();
             if (calibration != null) EndMeasurement(null);

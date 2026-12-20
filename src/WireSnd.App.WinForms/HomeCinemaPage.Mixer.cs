@@ -119,7 +119,7 @@ namespace WireSnd.App.WinForms
             pathText.Visible = strip.Visible = tuning.Visible = devicesOpen.Visible = delaysOpen.Visible = normal;
             devicesBox.Visible = normal && devicesOpen.Checked;
             delays.Visible = step == 4 || normal && delaysOpen.Checked;
-            strip.Enabled = tuning.Enabled = normal && calibration == null && !waitingForDevice;
+            strip.Enabled = tuning.Enabled = normal && calibration == null && !waitingForDevice && !Starting;
             solo.Enabled = selected && !chkMute.Checked && Choice != null;
             if (runtime?.Test == null) map.Highlight(null);
             UpdatePath();

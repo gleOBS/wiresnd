@@ -62,7 +62,8 @@ namespace WireSnd.Core.HomeCinema
             if (overall > Volatile.Read(ref peaks[device + 1])) Volatile.Write(ref peaks[device + 1], overall);
         }
 
-        public bool AuditionOnly { get; set; }
+        volatile bool auditionOnly;
+        public bool AuditionOnly { get => auditionOnly; set => auditionOnly = value; }
         public int TakeSourceDb() => TakeDb(0);
         public int TakeOutputDb(int device) => TakeDb(device + 1);
 
@@ -166,7 +167,9 @@ namespace WireSnd.Core.HomeCinema
         public int ConvertedRate(int d) => outConv[d]?.OutRate ?? 0;
 
         /// <summary>Starts devices (master last, so the bridges have readers) and then the capture.</summary>
-        public void Start()
+        public void Start() => Start(CancellationToken.None);
+
+        public void Start(CancellationToken cancellation)
         {
             if (Volatile.Read(ref disposed) != 0) throw new ObjectDisposedException(nameof(HomeCinemaRuntime));
             if (Interlocked.Exchange(ref started, 1) != 0) throw new InvalidOperationException("already started");
@@ -176,9 +179,11 @@ namespace WireSnd.Core.HomeCinema
                 capture.Data += OnCapture;
                 for (int d = outputs.Count - 1; d >= 0; d--)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     outputs[d].Failed += OnFailed;
                     outputs[d].Start(d == 0 ? (IMultichannelRenderSource)new MasterSource(this) : new BridgeSource(this, d));
                 }
+                cancellation.ThrowIfCancellationRequested();
                 capture.Start();
             }
             catch

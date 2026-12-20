@@ -358,5 +358,19 @@ namespace WireSnd.Tests.HomeCinema
                 for (int c = 0; c < 4; c++) Assert.True(Hc.TailRms(rl.Channel(c)) < 1e-3, "rl " + c + ": " + Hc.TailRms(rl.Channel(c)));
             }
         }
+
+        [Fact]
+        public void CancelledStartupNeverReachesCaptureOrOpensAnOutput()
+        {
+            var cap = new MockCapture();
+            var a = new MockOutput("a", 4);
+            var b = new MockOutput("b", 2);
+            using var rt = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), cap, new[] { a, b });
+            Assert.Throws<OperationCanceledException>(() => rt.Start(new System.Threading.CancellationToken(true)));
+            Assert.False(cap.Started || cap.HasListeners);
+            Assert.Null(a.Source);
+            Assert.Null(b.Source);
+            Assert.True(a.Disposed && b.Disposed && cap.Disposed);
+        }
     }
 }
