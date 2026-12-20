@@ -124,11 +124,16 @@ namespace WireSnd.App.WinForms
             advanced.Visible = false;
             more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
             InitSetup();
-            tests.Controls.AddRange(new Control[] { Row(btnTest, btnNext), lblTest, map });
-            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure) });
+            InitMixer();
+            advanced.Controls.Add(tuning);
+            advanced.Controls.SetChildIndex(tuning, 0);
+            devicesBox.Controls.AddRange(new Control[] { lblCapture, cmbCapture, input, outputsPanel });
+            tests.Controls.AddRange(new Control[] { Row(map, strip), Row(btnTest, btnNext), lblTest });
+            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), perChannel });
             txtStatus.Height = 62;
-            root.Controls.AddRange(new Control[] { lblNote, Row(btnStart, setup, refresh), Row(lblPreset, cmbPreset), lblVolume,
-                Row(trkVolume, chkMute), saveWarning, txtStatus, hints, wizard, lblCapture, cmbCapture, input, outputsPanel, tests, delays, more, advanced });
+            root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), pathText, lblNote,
+                Row(cmbPreset, lblVolume), Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
+                devicesOpen, devicesBox, delaysOpen, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
             btnStart.Click += (s, e) => Toggle();
@@ -145,7 +150,7 @@ namespace WireSnd.App.WinForms
             {
                 runtime?.Engine.SetMute(chkMute.Checked);
                 CancelSignals();
-                SetupTexts();
+                ApplyTexts();
             };
             cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
             btnLoad.Click += (s, e) => LoadFromFile();
@@ -220,6 +225,7 @@ namespace WireSnd.App.WinForms
             chkAllPresets.Text = L.T("hc.presetAll");
             FillPresets();   // the names are in the language of the window
             ShowVolume();
+            MixerTexts();
             cmbPreset.AccessibleName = lblPreset.Text;
             trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
@@ -298,6 +304,7 @@ namespace WireSnd.App.WinForms
                 meters.Add(meter);
                 outputsPanel.Controls.Add(meter);
             }
+            LoadMix();
         }
 
         static void Fill(ComboBox cmb, List<AudioDeviceInfo> devices, string selectedId)
@@ -403,7 +410,7 @@ namespace WireSnd.App.WinForms
             if (!(cmbMic.SelectedItem is AudioDeviceInfo mic)) { Status(L.T("hc.noDevice")); return; }
             try
             {
-                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume));
+                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume), perChannel: perChannel.Checked);
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
                 cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
                 cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal && micCapture == cap) EndMeasurement(DeviceError(e)); });
@@ -414,7 +421,7 @@ namespace WireSnd.App.WinForms
                 measureDoneAt = DateTime.MinValue;
                 measureTimer.Start();
                 measurementDeadline = DateTime.UtcNow.AddSeconds(5 + cal.TotalFrames / 48000.0);
-                SetupTexts();
+                ApplyTexts();
                 Status(L.T("hc.measuring"));
             }
             catch (Exception e) { EndMeasurement(DeviceError(e)); }
@@ -450,27 +457,26 @@ namespace WireSnd.App.WinForms
             var lines = new List<string>();
             foreach (var r in results)
             {
-                string name = profile.Hardware.Devices[r.Device].Name;
+                string name = profile.Hardware.Devices[r.Device].Name + (r.Channel < 0 ? "" : " · " + (r.Channel + 1));
                 lines.Add(r.Heard ? L.T("hc.measured", name, r.LatencyMs, Math.Round(r.Confidence, 1)) : L.T("hc.notHeard", name));
             }
-            if (results.All(r => r.Heard))
+            bool applied = cal.Apply(profile.Hardware, results);
+            if (applied)
             {
                 settingLatency = true;
                 try
                 {
-                    foreach (var r in results)
-                    {
-                        profile.Hardware.Devices[r.Device].LatencyMs = r.LatencyMs;
-                        if (step == 4) draft.Devices[r.Device].LatencyMs = r.LatencyMs;
-                        if (r.Device < numLatency.Count) numLatency[r.Device].Value = (decimal)Math.Max(0, Math.Min(2000, r.LatencyMs));
-                    }
+                    if (step == 4) cal.Apply(draft, results);
+                    for (int d = 0; d < numLatency.Count; d++)
+                        numLatency[d].Value = (decimal)profile.Hardware.Devices[d].LatencyMs;
+                    LoadMix();
                 }
                 finally { settingLatency = false; }
                 Save();
                 lines.Insert(0, L.T("hc.measureApplied"));
             }
             EndMeasurement(string.Join(Environment.NewLine, lines));
-            if (step == 0 && results.All(r => r.Heard) && Running)
+            if (step == 0 && applied && Running)
             {
                 StopRuntime(null);
                 StartRuntime(keepMeasurement: true);
@@ -485,7 +491,7 @@ namespace WireSnd.App.WinForms
             analysis = null;
             calibration = null;
             StopMicrophone();
-            SetupTexts();
+            ApplyTexts();
             if (message != null) Status(message);
         }
 
@@ -604,8 +610,8 @@ namespace WireSnd.App.WinForms
             if (calibration != null || chkMute.Checked) return;
             if (runtime.Test != null) { runtime.Test = null; }
             else runtime.Test = new ChannelTest(profile.Hardware, 48000, Math.Min(-30, trkVolume.Value));
-            ShowTest();
             ApplyTexts();
+            ShowTest();
         }
 
         void ShowTest()

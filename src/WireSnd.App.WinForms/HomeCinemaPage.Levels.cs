@@ -19,6 +19,7 @@ namespace WireSnd.App.WinForms
         public void UpdateLevels(long now)
         {
             if (!Visible || !initialized || step != 0) return;
+            MonitorSpeakers();
             int sourceDb = runtime?.TakeSourceDb() ?? -90;
             input.SetLevelDb(sourceDb);
             if (sourceDb > -60) lastInput = now;

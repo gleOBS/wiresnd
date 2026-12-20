@@ -104,7 +104,7 @@ namespace WireSnd.App.WinForms
             }
             if (step == 2) BuildAssignments();
             if (step == 3 || step == 4) BuildDeviceControls();
-            if (step == 3)
+            if (step == 3 && profile.Hardware.Devices.Count != 0)
             {
                 var verified = new CheckBox { AutoSize = true, Text = L.T("hc.confirmChannels"),
                     Checked = profile.Hardware.Devices.All(x => x.Verified) };
@@ -264,7 +264,7 @@ namespace WireSnd.App.WinForms
             input.Visible = hints.Visible = lblCapture.Visible = cmbCapture.Visible = outputsPanel.Visible = more.Visible = normal;
             advanced.Visible = normal && more.Checked;
             tests.Visible = normal && configured || step == 3;
-            delays.Visible = normal && configured || step == 4;
+            delays.Visible = normal && configured && delaysOpen.Checked || step == 4;
             btnTest.Enabled = selected && calibration == null && !chkMute.Checked;
             btnMeasure.Enabled = selected && !(runtime?.Test is ChannelTest) && !chkMute.Checked;
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
