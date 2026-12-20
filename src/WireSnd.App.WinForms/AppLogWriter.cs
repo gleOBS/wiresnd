@@ -189,9 +189,17 @@ namespace WireSnd.App.WinForms
             foreach (string f in Directory.GetFiles(folder, "wiresnd-*.log"))
             {
                 string n = Path.GetFileName(f);
-                if (n.Length < 21) continue;
+                if (n.Length < 22) continue;
                 if (!DateTime.TryParseExact(n.Substring(8, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
-                if (d < oldest) { try { File.Delete(f); } catch (Exception) { } }
+                if (d >= oldest) continue;
+                // A dated backup or export can also match the wildcard. Only remove
+                // names that this writer actually generates, including rotated parts.
+                int number = 1;
+                if (n.Length > 22 && (n.Length < 24 || n[18] != '.' ||
+                    !int.TryParse(n.Substring(19, n.Length - 23), NumberStyles.None, CultureInfo.InvariantCulture, out number)))
+                    continue;
+                if (string.Equals(n, Path.GetFileName(PathFor(d, number)), StringComparison.Ordinal))
+                    try { File.Delete(f); } catch (Exception) { }
             }
         }
     }

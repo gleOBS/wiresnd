@@ -137,5 +137,24 @@ namespace WireSnd.Tests
             Assert.True(File.Exists(Path.Combine(dir, "wiresnd-2026-11-12.2.log")));
             Assert.Contains("next day", File.ReadAllText(Path.Combine(dir, "wiresnd-2026-11-13.log")));
         }
+
+        [Theory]
+        [InlineData("wiresnd-2020-01-01-backup.log")]
+        [InlineData("wiresnd-2020-01-01.notes.log")]
+        [InlineData("wiresnd-2020-01-01.02.log")]
+        [InlineData("wiresnd-2020-01-01.1.log")]
+        public void CleanupOnlyRemovesFilesNamedByTheWriter(string name)
+        {
+            Directory.CreateDirectory(dir);
+            var other = Path.Combine(dir, name);
+            var rotated = Path.Combine(dir, "wiresnd-2020-01-01.12.log");
+            File.WriteAllText(other, "keep");
+            File.WriteAllText(rotated, "old");
+            var w = new AppLogWriter(dir, now: () => new DateTime(2026, 12, 1));
+            w.Start();
+            w.Stop();
+            Assert.False(File.Exists(rotated));
+            Assert.True(File.Exists(other));
+        }
     }
 }
