@@ -423,5 +423,29 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(level.Muted);
             Assert.Equal(-90, level.Db);
         }
+
+        [Theory]
+        [InlineData(-1, 1)]
+        [InlineData(0, -1)]
+        [InlineData(-2, -1)]
+        [InlineData(1, 0)]
+        [InlineData(0, 2)]
+        [InlineData(0, 1)]
+        public void InvalidSoloNeverTurnsIntoAnEmptyOrFullTest(int device, int channel)
+        {
+            var hw = Hardware(2);
+            hw.Devices[0].Assignments[1] = "-";
+            Assert.ThrowsAny<ArgumentException>(() => new ChannelTest(hw, 48000, device: device, channel: channel));
+        }
+
+        [Fact]
+        public void ChannelTestValidatesAllOutputsBeforeChangingAnySamples()
+        {
+            var signal = new ChannelTest(Hardware(2, 2), 48000);
+            var data = new[] { new[] { 1f, 1f }, new float[1] };
+            Assert.ThrowsAny<ArgumentException>(() => signal.Fill(data, 1));
+            Assert.Equal(new[] { 1f, 1f }, data[0]);
+            Assert.Equal((0, 0), signal.Current);
+        }
     }
 }

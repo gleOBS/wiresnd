@@ -125,6 +125,10 @@ namespace WireSnd.Core.HomeCinema
             if (!(levelDbfs <= 0 && levelDbfs >= -80)) throw new ArgumentException("level must be within −80…0 dBFS", nameof(levelDbfs));
             if (!(burstSeconds > 0) || !(gapSeconds >= 0) || !(fadeMs >= 0)) throw new ArgumentException("burst, gap and fade must be positive");
 
+            bool all = device == -1 && channel == -1;
+            if (!all && (device < 0 || channel < 0))
+                throw new ArgumentException("a single speaker requires both device and channel");
+
             LevelDbfs = levelDbfs;
             devChannels = new int[hardware.Devices.Count];
             var list = new List<(int, int)>();
@@ -132,9 +136,12 @@ namespace WireSnd.Core.HomeCinema
             {
                 devChannels[d] = hardware.Devices[d].Channels;
                 var roles = hardware.Devices[d].Assignments;
+                if (devChannels[d] < 1 || !Speakers.ValidAssignments(hardware.Devices[d]))
+                    throw new ArgumentException("invalid channel layout for testing", nameof(hardware));
                 for (int c = 0; c < devChannels[d]; c++)
-                    if ((device < 0 || d == device && c == channel) && (c >= roles.Count || roles[c] != "-")) list.Add((d, c));
+                    if ((all || d == device && c == channel) && (c >= roles.Count || roles[c] != "-")) list.Add((d, c));
             }
+            if (list.Count == 0) throw new ArgumentException("no assigned speaker at the requested position");
             order = list.ToArray();
 
             int n = Math.Max(1, (int)Math.Round(burstSeconds * sampleRate));
@@ -165,12 +172,12 @@ namespace WireSnd.Core.HomeCinema
         /// </summary>
         public void Fill(float[][] deviceInterleaved, int frames)
         {
-            if (deviceInterleaved == null || deviceInterleaved.Length < devChannels.Length) throw new ArgumentException("one buffer per device is required");
+            if (frames < 0 || deviceInterleaved == null || deviceInterleaved.Length < devChannels.Length) throw new ArgumentException("one buffer per device is required");
             for (int d = 0; d < devChannels.Length; d++)
-            {
-                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d]) throw new ArgumentException("device buffer too short");
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d])
+                    throw new ArgumentException("device buffer too short");
+            for (int d = 0; d < devChannels.Length; d++)
                 Array.Clear(deviceInterleaved[d], 0, frames * devChannels[d]);
-            }
             int cycle = burst.Length + gapFrames;
             for (int i = 0; i < frames; i++)
             {
