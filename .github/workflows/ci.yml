@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: windows-latest
@@ -18,10 +21,19 @@ jobs:
       # The net48 targeting pack is restored from NuGet (Microsoft.NETFramework.ReferenceAssemblies),
       # no Visual Studio / Developer Pack is needed.
       - name: Build
-        run: dotnet build -c Release
+        run: dotnet build WireSnd.slnx -c Release -warnaserror
 
       - name: Test
         run: dotnet test tests/WireSnd.Tests -c Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Verify test execution
+        shell: pwsh
+        run: |
+          $report = [xml](Get-Content -LiteralPath 'tests/WireSnd.Tests/TestResults/results.trx' -Raw -Encoding UTF8)
+          $counts = $report.TestRun.ResultSummary.Counters
+          if ([int]$counts.executed -lt 1) { throw 'No tests ran' }
+          if ([int]$counts.passed -ne [int]$counts.executed) { throw 'Some executed tests did not pass' }
+          Write-Host "Passed $($counts.passed) of $($counts.total) tests"
 
       - name: Upload test results
         if: always()
@@ -29,9 +41,11 @@ jobs:
         with:
           name: test-results
           path: tests/WireSnd.Tests/TestResults/*.trx
+          if-no-files-found: error
 
       - name: Upload WireSnd.exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WireSnd-exe
           path: src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe
+          if-no-files-found: error
