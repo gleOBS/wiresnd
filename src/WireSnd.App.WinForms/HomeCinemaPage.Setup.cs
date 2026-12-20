@@ -207,7 +207,7 @@ namespace WireSnd.App.WinForms
                 controls.Add(role);
                 fields.Controls.Add(Row(Caption((c + 1).ToString()), role));
             }
-            int match = schemes.FindIndex(x => Speakers.Layout(x, device.Channels).SequenceEqual(device.Assignments));
+            int match = schemes.FindIndex(x => RoomLayout.ForDevice(device, x).SequenceEqual(device.Assignments));
             scheme.SelectedIndex = match < 0 ? schemes.IndexOf(SpeakerScheme.Custom) : match;
             scheme.SelectionChangeCommitted += (s, e) =>
             {
@@ -215,7 +215,7 @@ namespace WireSnd.App.WinForms
                 if (chosen == SpeakerScheme.Custom) return;
                 device.Verified = false;
                 layout.SelectedIndex = -1;
-                device.Assignments = Speakers.Layout(chosen, device.Channels);
+                device.Assignments = RoomLayout.ForDevice(device, chosen);
                 for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
             };
             contents.Controls.Add(Caption(device.Name));

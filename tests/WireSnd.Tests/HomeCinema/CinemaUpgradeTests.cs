@@ -330,5 +330,45 @@ namespace WireSnd.Tests.HomeCinema
             cal.Record(mic.Skip(cut).ToArray(), mic.Length - cut, 1);
             Assert.True(cal.Analyze().Single().Heard);
         }
+
+        [Theory]
+        [InlineData(8, 0, "7.0", "FL FR FC - BL BR SL SR")]
+        [InlineData(8, 0, "2.1", "FL FR - LFE - - - -")]
+        [InlineData(6, 0x60f, "4.0", "FL FR - - SL SR")]
+        [InlineData(6, 0x3f, "5.1", "FL FR FC LFE BL BR")]
+        public void SmallerRoomUsesPhysicalSlotsWithoutSendingSurroundsToTheSub(int channels, int mask, string layout, string order)
+        {
+            var hw = Hardware(channels);
+            hw.Devices[0].ReportedMask = mask;
+            RoomLayout.Assign(hw, layout);
+            Assert.Equal(order, string.Join(" ", hw.Devices[0].Assignments));
+        }
+
+        [Theory]
+        [InlineData(0x3f, "FL FR FC LFE BL BR", "SL SR")]
+        [InlineData(0x60f, "FL FR FC LFE SL SR", "BL BR")]
+        public void StereoMasterDoesNotShiftCentreAndSubOnSixChannelCard(int mask, string card, string pair)
+        {
+            var hw = Hardware(2, 6);
+            var master = hw.Devices[0];
+            hw.Devices[1].ReportedMask = mask;
+            RoomLayout.Assign(hw, "7.1");
+            Assert.Same(master, hw.Devices[0]);
+            Assert.Equal(card, string.Join(" ", hw.Devices[1].Assignments));
+            Assert.Equal(pair, string.Join(" ", master.Assignments));
+        }
+
+        [Theory]
+        [InlineData(SpeakerScheme.Center, "- - FC - - - - -")]
+        [InlineData(SpeakerScheme.StereoSub, "FL FR - LFE - - - -")]
+        [InlineData(SpeakerScheme.Rear, "- - - - - - SL SR")]
+        [InlineData(SpeakerScheme.Quad, "FL FR - - BL BR - -")]
+        public void DevicePresetsUseTheSamePhysicalPositionsAsTheRoom(SpeakerScheme scheme, string order)
+        {
+            var d = Hardware(8).Devices[0];
+            d.ReportedMask = 0x63f;
+            Assert.Equal(order, string.Join(" ", RoomLayout.ForDevice(d, scheme)));
+            Assert.Equal(8, d.Assignments.Count(x => x != "-"));
+        }
     }
 }

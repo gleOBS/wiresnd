@@ -65,18 +65,49 @@ namespace WireSnd.Core.HomeCinema
                 }
             }
             int left = hardware.Devices.Count;
-            foreach (var d in hardware.Devices)
+            // Allocate the most constrained endpoint first without changing the clock master.
+            foreach (var d in hardware.Devices.OrderByDescending(d => d.Channels))
             {
                 int count = Math.Min(d.Channels, remaining.Count - --left);
-                var suggested = Speakers.Suggest((uint)d.ReportedMask, d.Channels, out bool known);
-                var result = Enumerable.Repeat("-", d.Channels).ToList();
-                if (known || d.Channels == 4 || d.Channels == 6)
-                    for (int c = 0; c < d.Channels && count > 0; c++)
-                        if (remaining.Remove(suggested[c])) { result[c] = suggested[c]; count--; }
-                for (int c = 0; c < d.Channels && count > 0; c++)
-                    if (result[c] == "-") { result[c] = remaining[0]; remaining.RemoveAt(0); count--; }
-                Set(d, result);
+                Set(d, Map(d, remaining, count, name[0] == '4' || name[0] == '5'));
             }
+        }
+
+        public static List<string> ForDevice(OutputDevice device, SpeakerScheme scheme)
+        {
+            var roles = Speakers.Layout(scheme, device.Channels).Where(x => x != "-").ToList();
+            if (scheme == SpeakerScheme.Center &&
+                Speakers.Suggest((uint)device.ReportedMask, device.Channels, out _).Contains("FC"))
+                roles = new List<string> { "FC" };
+            return Map(device, roles, roles.Count, scheme == SpeakerScheme.Quad ||
+                scheme == SpeakerScheme.Surround51 || scheme == SpeakerScheme.Rear);
+        }
+
+        static List<string> Map(OutputDevice device, List<string> remaining, int count, bool singleSurroundPair)
+        {
+            var slots = Speakers.Suggest((uint)device.ReportedMask, device.Channels, out _);
+            var result = Speakers.Layout(SpeakerScheme.Custom, device.Channels);
+            for (int c = 0; c < slots.Count && count > 0; c++)
+                if (remaining.Remove(slots[c])) { result[c] = slots[c]; count--; }
+
+            // A single surround pair may use either the side or the back mask.
+            if (singleSurroundPair)
+                for (int c = 0; c < slots.Count && count > 0; c++)
+                {
+                    string role = slots[c];
+                    if (result[c] != "-" || (role[0] != 'S' && role[0] != 'B')) continue;
+                    if (!remaining.Remove((role[0] == 'S' ? "B" : "S") + role[1])) continue;
+                    result[c] = role;
+                    count--;
+                }
+
+            foreach (int c in Enumerable.Range(0, slots.Count).Where(c => result[c] == "-")
+                .OrderBy(c => slots[c] == "LFE").Take(count))
+            {
+                result[c] = remaining[0];
+                remaining.RemoveAt(0);
+            }
+            return result;
         }
 
         static void Set(OutputDevice device, List<string> roles)
