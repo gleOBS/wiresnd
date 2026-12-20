@@ -1603,16 +1603,18 @@ namespace WireSnd.Core.Session
             if (disposed) return;
             if (!IsLocal) SendUnsubscribe();
             disposed = true;
+            Exception closeError = null;
             lock (outputGate)
             {
                 var o = output;
                 output = null;
-                o?.Dispose();
+                try { o?.Dispose(); } catch (Exception ex) { closeError = ex; }
             }
             lock (roomsGate) commandTimer?.Dispose();
             sock?.Close();
             discovery?.Close();
             clockClient?.Dispose();
+            if (closeError != null) Log?.Invoke(L.T("sink.outStopErr", closeError.Message));
         }
     }
 

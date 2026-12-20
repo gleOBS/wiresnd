@@ -24,7 +24,16 @@ namespace WireSnd.Tests
             public event Action<Exception> Failed { add { } remove { } }
             public void Start() { }
             public void Push(float[] s, int frames, long hostNs) => Data?.Invoke(s, frames, hostNs, CaptureFlags.None);
-            public void Dispose() { }
+            public bool FailOnClose;
+            public void Dispose() { if (FailOnClose) throw new InvalidOperationException("capture failed to close"); }
+        }
+
+        sealed class BrokenOutput : IAudioOutput
+        {
+            public string DeviceId => "fake";
+            public event Action<Exception> Failed { add { } remove { } }
+            public void Start(IRenderSource source) { }
+            public void Dispose() => throw new InvalidOperationException("output failed to close");
         }
 
         static NetConfig FreePorts()
@@ -207,6 +216,30 @@ namespace WireSnd.Tests
                 Assert.True(WaitFor(() => src.DelayMs == report.RecommendedDelayMs, 3000), $"source stayed at {src.DelayMs}");
                 Assert.True(WaitFor(() => sink.Playout.DelayMs == report.RecommendedDelayMs, 3000));
             }
+        }
+
+        [Fact]
+        public void CaptureCloseFailureStillReleasesBothSourcePorts()
+        {
+            var net = FreePorts();
+            var source = new SourceNode(new FakeCapture { FailOnClose = true }, "first", net);
+            string error = null;
+            source.Log += message => error = message;
+            source.Dispose();
+            source.Dispose();
+            using (var replacement = new SourceNode(new FakeCapture(), "second", net))
+                Assert.Contains("capture failed to close", error);
+        }
+
+        [Fact]
+        public void OutputCloseFailureDoesNotInterruptSinkShutdown()
+        {
+            var sink = SinkNode.Network(new BrokenOutput(), IPAddress.Loopback, FreePorts());
+            int errors = 0;
+            sink.Log += message => { if (message.Contains("output failed to close")) errors++; };
+            sink.Dispose();
+            sink.Dispose();
+            Assert.Equal(1, errors);
         }
     }
 }

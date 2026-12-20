@@ -1369,16 +1369,23 @@ namespace WireSnd.Core.Session
         {
             if (disposed) return;
             disposed = true;
+            Exception closeError = null;
             lock (captureSwap)
             {
                 var c = capture;
-                if (c != null) { c.Data -= captureHandler; capture = null; c.Dispose(); }
+                capture = null;
+                if (c != null)
+                {
+                    try { c.Data -= captureHandler; } catch (Exception ex) { closeError = ex; }
+                    try { c.Dispose(); } catch (Exception ex) { closeError = ex; }
+                }
             }
             probe.Dispose();
             try { mcastSock?.Close(); } catch (Exception) { }
             sock.Close();
             clockServer.Dispose();
             lock (peers) controlTimer?.Dispose();
+            if (closeError != null) Log?.Invoke(L.T("src.capStopErr", closeError.Message));
         }
     }
 }
