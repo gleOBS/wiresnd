@@ -75,6 +75,9 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(-90, rt.TakeOutputDb(0));
             rt.Engine.SetMute(false);
             master.Pull(480);
+            Assert.InRange(rt.TakeChannelDb(0, 0), -80, -30);
+            Assert.Equal(-90, rt.TakeChannelDb(0, 0));
+            Assert.Equal(-90, rt.TakeChannelDb(0, 1));
             Assert.InRange(rt.TakeOutputDb(0), -80, -30);
             Assert.Equal(-90, rt.TakeOutputDb(1));
         }

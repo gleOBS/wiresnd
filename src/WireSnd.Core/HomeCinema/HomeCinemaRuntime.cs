@@ -37,6 +37,31 @@ namespace WireSnd.Core.HomeCinema
 
         // One producer per meter. The UI consumes peaks independently of callback frequency.
         readonly float[] peaks;
+        readonly float[][] channelPeaks;
+        public int TakeChannelDb(int device, int channel)
+        {
+            float peak = Interlocked.Exchange(ref channelPeaks[device][channel], 0);
+            return peak > 0 ? (int)Math.Round(20 * Math.Log10(peak)) : -90;
+        }
+
+        void ObserveOutput(int device, float[] samples, int frames, int channels)
+        {
+            var levels = channelPeaks[device];
+            float overall = 0;
+            for (int c = 0; c < channels; c++)
+            {
+                float peak = 0;
+                for (int i = c; i < frames * channels; i += channels)
+                {
+                    float sample = Math.Abs(samples[i]);
+                    if (sample > peak && !float.IsInfinity(sample)) peak = sample;
+                }
+                if (c < levels.Length && peak > Volatile.Read(ref levels[c])) Volatile.Write(ref levels[c], peak);
+                if (peak > overall) overall = peak;
+            }
+            if (overall > Volatile.Read(ref peaks[device + 1])) Volatile.Write(ref peaks[device + 1], overall);
+        }
+
         public bool AuditionOnly { get; set; }
         public int TakeSourceDb() => TakeDb(0);
         public int TakeOutputDb(int device) => TakeDb(device + 1);
@@ -102,11 +127,13 @@ namespace WireSnd.Core.HomeCinema
             int n = outputs.Count;
             bridges = new DeviceClockBridge[n];
             peaks = new float[n + 1];
+            channelPeaks = new float[n][];
             devChannels = new int[n];
             dev = new float[n][];
             for (int d = 0; d < n; d++)
             {
                 devChannels[d] = profile.Hardware.Devices[d].Channels;
+                channelPeaks[d] = new float[devChannels[d]];
                 dev[d] = new float[MaxCallbackFrames * devChannels[d]];
                 if (d > 0) bridges[d] = new DeviceClockBridge(devChannels[d], sampleRate, target);
             }
@@ -266,7 +293,7 @@ namespace WireSnd.Core.HomeCinema
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
             {
                 r.RenderMaster(interleaved, frames, channels);
-                r.Observe(1, interleaved, frames * channels);
+                r.ObserveOutput(0, interleaved, frames, channels);
             }
         }
 
@@ -279,7 +306,7 @@ namespace WireSnd.Core.HomeCinema
             public void Render(float[] interleaved, int frames, int channels, long firstFramePlayNs)
             {
                 r.RenderSecondary(d, interleaved, frames, channels);
-                r.Observe(d + 1, interleaved, frames * channels);
+                r.ObserveOutput(d, interleaved, frames, channels);
             }
         }
 
