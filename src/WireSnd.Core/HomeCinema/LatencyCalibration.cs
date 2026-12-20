@@ -15,6 +15,7 @@ namespace WireSnd.Core.HomeCinema
     public sealed class DeviceLatencyResult
     {
         public int Device;
+        public int Channel = -1;
         /// <summary>The device's own delay relative to the fastest device, ready for <see cref="OutputDevice.LatencyMs"/>.</summary>
         public double LatencyMs;
         /// <summary>Correlation peak over its surroundings; below <see cref="LatencyCalibration.MinConfidence"/> the sweep was not heard.</summary>
@@ -32,7 +33,10 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
-        readonly int[] devChannels, sweepChannels;
+        readonly int[] devChannels;
+        readonly List<(int Device, int Channel, bool Sub)> targets = new List<(int, int, bool)>();
+        readonly float[] lowSweep;
+        public bool PerChannel { get; }
         readonly float[] sweep;
         readonly int lead, spacing, total;
         readonly double sampleRate, bridgeMs;
@@ -47,14 +51,14 @@ namespace WireSnd.Core.HomeCinema
         public int RecordedFrames => Volatile.Read(ref recorded);
 
         public LatencyCalibration(HardwareProfile hardware, double sampleRate, double bridgeMs, double levelDbfs = -12,
-            double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5)
+            double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5, bool perChannel = false)
         {
             if (hardware?.Devices == null || hardware.Devices.Count == 0) throw new ArgumentException("the hardware profile has no device", nameof(hardware));
             if (!(levelDbfs <= 0 && levelDbfs >= -60)) throw new ArgumentException("level must be within −60…0 dBFS", nameof(levelDbfs));
             this.sampleRate = sampleRate;
             this.bridgeMs = bridgeMs;
             devChannels = new int[hardware.Devices.Count];
-            sweepChannels = new int[devChannels.Length];
+            PerChannel = perChannel;
             for (int d = 0; d < devChannels.Length; d++)
             {
                 var device = hardware.Devices[d];
@@ -62,20 +66,29 @@ namespace WireSnd.Core.HomeCinema
                     throw new ArgumentException("invalid channel layout for calibration", nameof(hardware));
                 devChannels[d] = device.Channels;
                 int fullRange = device.Assignments.FindIndex(x => x != "-" && x != "LFE");
-                sweepChannels[d] = fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE"));
+                if (!perChannel)
+                    targets.Add((d, fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE")),
+                        fullRange < 0 && device.Assignments.Contains("LFE")));
+                else
+                    for (int c = 0; c < device.Channels; c++)
+                        if (device.Assignments.Count == 0 || device.Assignments[c] != "-")
+                            targets.Add((d, c, device.Assignments.Count != 0 && device.Assignments[c] == "LFE"));
             }
             int n = (int)Math.Round(sweepSeconds * sampleRate);
             sweep = TestSignals.LogSweep(300, Math.Min(8000, sampleRate * 0.4), sampleRate, n, Math.Pow(10, levelDbfs / 20));
+            lowSweep = TestSignals.LogSweep(35, 125, sampleRate, n, Math.Pow(10, levelDbfs / 20));
             int fade = Math.Min(n / 4, (int)(0.01 * sampleRate));
             for (int i = 0; i < fade; i++)
             {
                 float env = (float)(0.5 * (1 - Math.Cos(Math.PI * i / fade)));
+                lowSweep[i] *= env;
+                lowSweep[n - 1 - i] *= env;
                 sweep[i] *= env;
                 sweep[n - 1 - i] *= env;
             }
             lead = (int)Math.Round(leadSeconds * sampleRate);
             spacing = Math.Max(n + 1, (int)Math.Round(spacingSeconds * sampleRate));
-            total = checked(lead + spacing * devChannels.Length);
+            total = checked(lead + spacing * targets.Count);
             // One microphone writer. Allow startup and a trailing second, then stop growing.
             recording = new float[checked(total + (int)(sampleRate * 5))];
         }
@@ -100,7 +113,9 @@ namespace WireSnd.Core.HomeCinema
                 long rel = pos - lead;
                 int d = (int)(rel / spacing);
                 int k = (int)(rel % spacing);
-                if (k < sweep.Length) deviceInterleaved[d][i * devChannels[d] + sweepChannels[d]] = sweep[k];
+                var target = targets[d];
+                if (k < sweep.Length) deviceInterleaved[target.Device][i * devChannels[target.Device] + target.Channel] =
+                    target.Sub ? lowSweep[k] : sweep[k];
             }
         }
 
@@ -119,28 +134,56 @@ namespace WireSnd.Core.HomeCinema
         public List<DeviceLatencyResult> Analyze(CancellationToken cancellation = default)
         {
             cancellation.ThrowIfCancellationRequested();
-            var rec = new float[RecordedFrames];
-            Array.Copy(recording, rec, rec.Length);
-            var corr = Correlate(rec, sweep, cancellation);
-            var raw = new double[devChannels.Length];
+            var raw = new double[targets.Count];
             var results = new List<DeviceLatencyResult>();
             // sweep d is searched from a little before where it would be with no delay at all (the microphone's own
             // buffering can make it look early) to before the next sweep could begin
             int before = (int)(0.2 * sampleRate);
             int after = spacing - before;
-            for (int d = 0; d < devChannels.Length; d++)
+            for (int d = 0; d < targets.Count; d++)
             {
                 cancellation.ThrowIfCancellationRequested();
                 int expected = Math.Max(0, recordedAtStart) + ScheduledFrame(d);
-                var (peak, conf) = Peak(corr, expected - before, expected + after);
-                var r = new DeviceLatencyResult { Device = d, Confidence = conf, Heard = conf >= MinConfidence };
-                raw[d] = r.Heard ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (d == 0 ? 0 : bridgeMs) : double.NaN;
+                // Keep FFT working memory bounded even for a large number of speakers.
+                int start = Math.Min(RecordedFrames, Math.Max(0, expected - before));
+                int end = Math.Min(RecordedFrames, expected + after + sweep.Length);
+                var window = new float[Math.Max(0, end - start)];
+                Array.Copy(recording, start, window, 0, window.Length);
+                var target = targets[d];
+                var corr = Correlate(window, target.Sub ? lowSweep : sweep, cancellation);
+                var (peak, conf) = Peak(corr, 0, expected + after - start);
+                peak += start;
+                var r = new DeviceLatencyResult { Device = target.Device, Channel = PerChannel ? target.Channel : -1, Confidence = conf, Heard = conf >= MinConfidence };
+                raw[d] = r.Heard ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN;
                 results.Add(r);
             }
             double min = double.MaxValue;
             foreach (var v in raw) if (!double.IsNaN(v)) min = Math.Min(min, v);
-            foreach (var r in results) r.LatencyMs = r.Heard ? Math.Round(raw[r.Device] - min, 1) : 0;
+            for (int i = 0; i < results.Count; i++)
+                results[i].LatencyMs = results[i].Heard ? Math.Round(raw[i] - min, 1) : 0;
             return results;
+        }
+
+        public bool Apply(HardwareProfile hardware, IReadOnlyList<DeviceLatencyResult> results)
+        {
+            if (results.Count != targets.Count || hardware.Devices.Count != Devices) return false;
+            var slowest = new double[Devices];
+            for (int i = 0; i < results.Count; i++)
+            {
+                var r = results[i];
+                var target = targets[i];
+                if (!r.Heard || r.Device != target.Device || r.Channel != (PerChannel ? target.Channel : -1) ||
+                    hardware.Devices[r.Device].Channels != devChannels[r.Device] ||
+                    !(r.LatencyMs >= 0 && r.LatencyMs <= 2000)) return false;
+                slowest[r.Device] = Math.Max(slowest[r.Device], r.LatencyMs);
+            }
+            foreach (var r in results)
+            {
+                var device = hardware.Devices[r.Device];
+                device.LatencyMs = slowest[r.Device];
+                if (PerChannel) device.Trim(r.Channel).DelayMs = Math.Round(device.LatencyMs - r.LatencyMs, 1);
+            }
+            return true;
         }
 
         /// <summary>Peak of |corr| in [lo, hi) and its ratio to the RMS of the same range.</summary>
@@ -166,7 +209,9 @@ namespace WireSnd.Core.HomeCinema
         {
             cancellation.ThrowIfCancellationRequested();
             int n = 1;
-            while (n < x.Length + r.Length) n <<= 1;
+            long length = (long)x.Length + r.Length;
+            if (length > 1 << 29) throw new ArgumentException("correlation input too long");
+            while (n < length) n <<= 1;
             var xr = new double[n]; var xi = new double[n];
             var rr = new double[n]; var ri = new double[n];
             for (int i = 0; i < x.Length; i++) xr[i] = x[i];

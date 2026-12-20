@@ -118,7 +118,7 @@ namespace WireSnd.Core.HomeCinema
         }
 
         public ChannelTest(HardwareProfile hardware, double sampleRate, double levelDbfs = -20, double burstSeconds = 1,
-            double gapSeconds = 0.5, double fadeMs = 20, int seed = 1)
+            double gapSeconds = 0.5, double fadeMs = 20, int seed = 1, int device = -1, int channel = -1)
         {
             if (hardware?.Devices == null || hardware.Devices.Count == 0) throw new ArgumentException("the hardware profile has no device", nameof(hardware));
             if (!(sampleRate > 0)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
@@ -133,7 +133,7 @@ namespace WireSnd.Core.HomeCinema
                 devChannels[d] = hardware.Devices[d].Channels;
                 var roles = hardware.Devices[d].Assignments;
                 for (int c = 0; c < devChannels[d]; c++)
-                    if (c >= roles.Count || roles[c] != "-") list.Add((d, c));
+                    if ((device < 0 || d == device && c == channel) && (c >= roles.Count || roles[c] != "-")) list.Add((d, c));
             }
             order = list.ToArray();
 

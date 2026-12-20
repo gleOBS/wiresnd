@@ -141,5 +141,32 @@ namespace WireSnd.Tests.HomeCinema
             profile.Hardware.Devices[0].Trim(0).GainDb = 90;
             Assert.Null(ProfileJson.Read(ProfileJson.Write(profile)).Profile);
         }
+
+        [Fact]
+        public void IndividualSweepsAndSelectedChannelTestUsePhysicalIndices()
+        {
+            var hw = Hardware(3);
+            var test = new ChannelTest(hw, 48000, -30, device: 0, channel: 2);
+            Assert.Equal(1, test.Count);
+            Assert.Equal((0, 2), test.Current);
+            var cal = new LatencyCalibration(hw, 48000, 0, perChannel: true);
+            var data = new float[cal.TotalFrames * 3];
+            cal.Fill(new[] { data }, cal.TotalFrames);
+            var mic = new float[cal.TotalFrames];
+            for (int i = 0; i < mic.Length - 960; i++)
+                for (int c = 0; c < 3; c++) mic[i + c * 480] += data[3 * i + c];
+            cal.Record(mic, mic.Length, 1);
+            var results = cal.Analyze();
+            Assert.Equal(3, results.Count);
+            Assert.True(cal.Apply(hw, results));
+            Assert.Equal(20, hw.Devices[0].LatencyMs, 1);
+            Assert.Equal(20, hw.Devices[0].Trim(0).DelayMs, 1);
+            Assert.Equal(10, hw.Devices[0].Trim(1).DelayMs, 1);
+            Assert.Equal(0, hw.Devices[0].Trim(2).DelayMs, 1);
+            results[0].LatencyMs = 150;
+            results[2].Heard = false;
+            Assert.False(cal.Apply(hw, results));
+            Assert.Equal(20, hw.Devices[0].LatencyMs, 1);
+        }
     }
 }
