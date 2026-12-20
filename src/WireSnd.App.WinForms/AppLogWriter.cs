@@ -26,11 +26,10 @@ namespace WireSnd.App.WinForms
         readonly Func<DateTime> now;
         readonly object gate = new object();
         readonly List<string> queue = new List<string>();
-        readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly object writeGate = new object();
         Thread thread;
         bool started, stopping;
-        long lastTickMs = Environment.TickCount;
+        int lastTickMs = Environment.TickCount;
         string currentPath;
         DateTime currentDay;
         int part = 1;
@@ -75,9 +74,9 @@ namespace WireSnd.App.WinForms
                 if (!started || stopping) return;
                 if (queue.Count >= MaxQueued) queue.RemoveAt(0);
                 queue.Add(line);
-                stale = unchecked(Environment.TickCount - lastTickMs) > intervalMs * 3 + 1500;
+                stale = unchecked(Environment.TickCount - lastTickMs) > intervalMs * 3L + 1500;
+                Monitor.Pulse(gate);
             }
-            wake.Set();
             // the writer thread has not come round for a long time (starved or dead): do not wait for it
             if (stale && Interlocked.Exchange(ref rescue, 1) == 0)
                 ThreadPool.QueueUserWorkItem(_ => { try { Flush(); } finally { Interlocked.Exchange(ref rescue, 0); } });
@@ -92,8 +91,12 @@ namespace WireSnd.App.WinForms
         /// <summary>The end of the program: writes the rest.</summary>
         public void Stop()
         {
-            lock (gate) { if (!started) return; stopping = true; }
-            wake.Set();
+            lock (gate)
+            {
+                if (!started) return;
+                stopping = true;
+                Monitor.Pulse(gate);
+            }
             try { thread?.Join(2000); } catch (Exception) { }
             Flush();
         }
@@ -102,8 +105,12 @@ namespace WireSnd.App.WinForms
         {
             while (true)
             {
-                // a line is written within about one interval after it appears
-                wake.WaitOne(intervalMs);
+                // The queue is the wake-up condition. A write before the worker
+                // starts waiting must not be lost, even during shutdown.
+                lock (gate)
+                {
+                    if (queue.Count == 0 && !stopping) Monitor.Wait(gate, intervalMs);
+                }
                 Flush();
                 lock (gate) if (stopping) return;
                 // a burst of lines is written together: wait a little before the next round

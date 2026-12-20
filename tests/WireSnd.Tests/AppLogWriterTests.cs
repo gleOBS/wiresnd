@@ -156,5 +156,22 @@ namespace WireSnd.Tests
             Assert.False(File.Exists(rotated));
             Assert.True(File.Exists(other));
         }
+
+        [Fact]
+        public void StoppingDuringConcurrentWritesKeepsAcceptedLinesAndIgnoresLateWrites()
+        {
+            var w = new AppLogWriter(dir, 60000);
+            w.Start();
+            w.Write("accepted");
+            System.Threading.Tasks.Parallel.Invoke(
+                () => { for (int i = 0; i < 100; i++) w.Write("racing " + i); },
+                w.Stop);
+            w.Stop();
+            w.Write("after stop");
+            w.Flush();
+            string text = ReadShared(TheFile());
+            Assert.Contains("accepted", text);
+            Assert.DoesNotContain("after stop", text);
+        }
     }
 }
