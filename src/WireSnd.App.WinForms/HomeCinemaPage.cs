@@ -125,6 +125,7 @@ namespace WireSnd.App.WinForms
             more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
             InitSetup();
             InitMixer();
+            InitLibrary();
             advanced.Controls.Add(tuning);
             advanced.Controls.SetChildIndex(tuning, 0);
             devicesBox.Controls.AddRange(new Control[] { lblCapture, cmbCapture, input, outputsPanel });
@@ -226,6 +227,7 @@ namespace WireSnd.App.WinForms
             FillPresets();   // the names are in the language of the window
             ShowVolume();
             MixerTexts();
+            LibraryTexts();
             cmbPreset.AccessibleName = lblPreset.Text;
             trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
@@ -741,23 +743,29 @@ namespace WireSnd.App.WinForms
                 ProfileImport r;
                 try { r = ProfileJson.Read(File.ReadAllText(dlg.FileName)); }
                 catch (Exception e) { Status(DeviceError(e)); return; }
-                if (r.Profile == null || !ValidProfile(r.Profile))
-                {
-                    journal(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)));
-                    Status(L.T("hc.invalid"));
-                    return;
-                }
-                if (Active) StopRuntime(null);
-                protectOriginal = false;
-                profile = r.Profile;
-                if (router != null && !router.IsDisposed) router.Dispose();
-                BuildDeviceControls();
-                SelectPreset();
-                ApplyTexts();
-                Save();
-                if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
-                style(this);
+                UseProfile(r);
             }
+        }
+
+        void UseProfile(ProfileImport r)
+        {
+            if (r.Profile == null || !ValidProfile(r.Profile))
+            {
+                journal(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors)));
+                Status(L.T("hc.invalid"));
+                return;
+            }
+            if (Active) StopRuntime(null);
+            protectOriginal = false;
+            profile = r.Profile;
+            if (router != null && !router.IsDisposed) router.Dispose();
+            BuildDeviceControls();
+            SelectPreset();
+            ApplyTexts();
+            Save();
+            if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
+            style(this);
+            Status(L.T("hc.router.applied"));
         }
 
         void SaveToFile()

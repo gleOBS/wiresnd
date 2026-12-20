@@ -168,5 +168,33 @@ namespace WireSnd.Tests.HomeCinema
             Assert.False(cal.Apply(hw, results));
             Assert.Equal(20, hw.Devices[0].LatencyMs, 1);
         }
+
+        [Fact]
+        public void SnapshotsAreIndependentAndCannotEscapeTheLibrary()
+        {
+            string root = System.IO.Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
+            var library = new ProfileLibrary(root);
+            var p = Speakers.Build(Hardware(2));
+            Assert.Throws<ArgumentException>(() => library.Write("../test", p, false));
+            try
+            {
+                library.Write("A", p, false);
+                p.Hardware.Devices[0].Trim(1).Muted = true;
+                library.Write("B", p, false);
+                Assert.ThrowsAny<System.IO.IOException>(() => library.Write("A", p, false));
+                Assert.Equal(new[] { "A", "B" }, library.Names());
+                Assert.False(library.Read("A").Profile.Hardware.Devices[0].Trim(1).Muted);
+                library.Write("A", p, true);
+                Assert.True(library.Read("A").Profile.Hardware.Devices[0].Trim(1).Muted);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(root))
+                {
+                    foreach (var file in System.IO.Directory.GetFiles(root)) System.IO.File.Delete(file);
+                    System.IO.Directory.Delete(root);
+                }
+            }
+        }
     }
 }
