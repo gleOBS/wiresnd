@@ -372,5 +372,31 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Null(b.Source);
             Assert.True(a.Disposed && b.Disposed && cap.Disposed);
         }
+
+        [Fact]
+        public void ManyFailedAndSuccessfulStartsReleaseSubscriptionsAndKeepAuditionSilent()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            for (int i = 0; i < 50; i++)
+            {
+                var cap = new MockCapture();
+                var master = new MockOutput("master", 4) { RejectStart = i % 2 == 0 };
+                var other = new MockOutput("second", 2);
+                using (var rt = new HomeCinemaRuntime(profile, cap, new[] { master, other }) { AuditionOnly = true })
+                {
+                    if (master.RejectStart) Assert.Throws<InvalidOperationException>(rt.Start);
+                    else
+                    {
+                        rt.Start();
+                        var signal = Enumerable.Repeat(0.3f, 960).ToArray();
+                        for (int n = 0; n < 6; n++) { cap.Push(signal, 480); master.Pull(480); other.Pull(480); }
+                        Assert.Equal(-90, rt.TakeOutputDb(0));
+                        Assert.Equal(-90, rt.TakeOutputDb(1));
+                    }
+                }
+                Assert.True(master.Disposed && other.Disposed && cap.Disposed);
+                Assert.False(cap.HasListeners);
+            }
+        }
     }
 }

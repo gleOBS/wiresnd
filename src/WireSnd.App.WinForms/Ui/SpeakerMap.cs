@@ -148,7 +148,7 @@ namespace WireSnd.App.WinForms.Ui
                         g.DrawArc(level, ring, 130, (60 + levels[i]) * 4.6f);
                     }
                     string label = missing[i] ? role + "!" : muted[i] ? role + "×" : role;
-                    TextRenderer.DrawText(g, label, Font, bounds, active ? Color.White :
+                    TextRenderer.DrawText(g, label, Font, bounds, active ? (SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White) :
                         missing[i] || muted[i] ? Theme.Warn : Theme.Text,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     if (Focused && selected == i) ControlPaint.DrawFocusRectangle(g, bounds, Theme.Text, Theme.Nav);

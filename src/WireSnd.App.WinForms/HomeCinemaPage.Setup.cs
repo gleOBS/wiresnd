@@ -119,6 +119,7 @@ namespace WireSnd.App.WinForms
                     contents.Controls.Add(Caption(d.Name + "   " + string.Join(" · ", Speakers.Describe(profile, d)) + "   " + d.LatencyMs + " ms"));
             ApplyTexts();
             style(this);
+            FitCinema();
             AutoScrollPosition = Point.Empty;
         }
 
@@ -219,7 +220,8 @@ namespace WireSnd.App.WinForms
             };
             contents.Controls.Add(Caption(device.Name));
             contents.Controls.Add(scheme);
-            if (device.ReportedMask == 0) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
+            Speakers.Suggest((uint)device.ReportedMask, device.Channels, out bool maskKnown);
+            if (!maskKnown) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
             contents.Controls.Add(fields);
         }
 

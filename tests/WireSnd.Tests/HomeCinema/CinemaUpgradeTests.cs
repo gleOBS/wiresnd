@@ -235,5 +235,40 @@ namespace WireSnd.Tests.HomeCinema
             }));
             Assert.All(output, b => Assert.InRange(Hc.Peak(b), 0.00001f, 0.892f));
         }
+
+        [Fact]
+        public void OldRoomWithoutSoundOrTuningLoadsASelectableMode()
+        {
+            var original = DefaultProfiles.OwnerSetup();
+            var json = System.Text.Json.Nodes.JsonNode.Parse(ProfileJson.Write(original));
+            json.AsObject().Remove("sound");
+            var hardware = json["hardware"].AsObject();
+            foreach (var name in new[] { "surroundFill", "bassDb", "dialogDb", "surroundDb" }) hardware.Remove(name);
+            foreach (var device in hardware["devices"].AsArray())
+            {
+                device.AsObject().Remove("trims");
+                device.AsObject().Remove("reportedMask");
+            }
+            var p = ProfileJson.Read(json.ToJsonString()).Profile;
+            Assert.Equal(FactoryPresets.Universal, p.Sound.Id);
+            Assert.Equal(100, p.Hardware.SurroundFill);
+            Assert.Equal("5.0", RoomLayout.Describe(p));
+            Assert.All(p.Hardware.Devices, d => Assert.Empty(d.Trims));
+            _ = new HomeCinemaEngine(p, 48000, ChannelLayout.Surround71);
+        }
+
+        [Fact]
+        public void MutatingTheWizardPreviewCannotChangeSavedTrims()
+        {
+            var p = Speakers.Build(Hardware(8));
+            p.Hardware.Devices[0].Trim(2).DelayMs = 12;
+            var draft = p.Hardware.Clone();
+            draft.Devices[0].Trim(2).DelayMs = 17;
+            var preview = Speakers.Build(draft, p);
+            Assert.Equal(17, preview.Hardware.Devices[0].Trim(2).DelayMs);
+            preview.Hardware.Devices[0].Trim(2).DelayMs = 99;
+            Assert.Equal(17, draft.Devices[0].Trim(2).DelayMs);
+            Assert.Equal(12, p.Hardware.Devices[0].Trim(2).DelayMs);
+        }
     }
 }

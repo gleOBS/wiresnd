@@ -733,3 +733,4 @@ section.appearance=Appearance and language
 section.group=Group access
 section.receive=Clocks {0} · {1} ms · loss {2:0.0}%
 hc.outputQuiet={0} has no signal. The track may have a silent channel. Check its assignment.
+hc.estimated={0} (estimated)

@@ -111,7 +111,7 @@ namespace WireSnd.Core.HomeCinema
     public static class FactoryPresets
     {
         /// <summary>One preset for everything: voice on the centre, fronts stay wide, a little of the sound on the rears.
-        /// Real 5.1/7.1 is played as it is by every preset.</summary>
+        /// Discrete sources keep their positions in this preset. StereoAll explicitly folds down first.</summary>
         public const string Universal = "universal";
 
         /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
@@ -281,6 +281,7 @@ namespace WireSnd.Core.HomeCinema
                     return r;
                 }
                 var p = (HomeCinemaProfile)ReadValue(root, typeof(HomeCinemaProfile), new HomeCinemaProfile(), "profile", r.Warnings);
+                if (root["sound"] == null) p.Sound = FactoryPresets.Get(FactoryPresets.Universal);
                 CheckGains(p, r.Warnings);
                 r.Profile = p;
             }

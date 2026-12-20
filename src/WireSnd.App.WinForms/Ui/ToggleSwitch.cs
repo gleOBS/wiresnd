@@ -49,7 +49,7 @@ namespace WireSnd.App.WinForms.Ui
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (!modern) { base.OnPaint(e); return; }
+            if (!modern || SystemInformation.HighContrast) { base.OnPaint(e); return; }
 
             var g = e.Graphics;
             using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, ClientRectangle);

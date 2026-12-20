@@ -134,11 +134,19 @@ namespace WireSnd.App.WinForms
             UpdatePath();
         }
 
+        static string SourceText(ChannelLayout layout)
+        {
+            string name = layout.Equals(ChannelLayout.Mono) ? "1.0" : layout.Equals(ChannelLayout.Stereo) ? "2.0" :
+                layout.Equals(ChannelLayout.Quad) ? "4.0" :
+                layout.Equals(ChannelLayout.Surround51Side) || layout.Equals(ChannelLayout.Surround51Back) ? "5.1" : layout.Name;
+            return layout.MaskReported ? name : L.T("hc.estimated", name);
+        }
+
         void UpdatePath()
         {
             if (roomName == null || step != 0) return;
             var rt = runtime;
-            string source = rt == null ? L.T("hc.capture") : rt.SourceLayout.Name ?? rt.SourceLayout.Count.ToString();
+            string source = rt == null ? L.T(Starting ? "in.starting" : "hc.stopped") : SourceText(rt.SourceLayout);
             string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + cmbPreset.Text : cmbPreset.Text;
             pathText.Text = source + "   →   " + process + "   →   " + (roomName.Length == 0 ? L.T("hc.setup.custom") : roomName);
         }
