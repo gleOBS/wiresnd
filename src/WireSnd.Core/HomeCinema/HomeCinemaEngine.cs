@@ -76,6 +76,7 @@ namespace WireSnd.Core.HomeCinema
         readonly bool fillBackLeft, fillBackRight;
         readonly float mainScale, fillScale;
         readonly float[][] trimGains;
+        readonly BiquadCascade[][] bassShelves;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
         readonly RouteProcessor processor;
@@ -261,6 +262,8 @@ namespace WireSnd.Core.HomeCinema
             alignSamples = new int[nd];
             align = new DelayLine[nd][];
             trimGains = new float[nd][];
+            bassShelves = new BiquadCascade[nd][];
+            bool sharedBass = profile.Hardware.BassDb != 0 && !Devices.Any(d => Speakers.Describe(profile, d).Contains("LFE"));
             for (int d = 0; d < nd; d++)
             {
                 alignMs[d] = maxLat - EffectiveLatency(d);
@@ -268,6 +271,7 @@ namespace WireSnd.Core.HomeCinema
                 align[d] = new DelayLine[devChannels[d]];
                 var positions = Speakers.Describe(profile, Devices[d]);
                 trimGains[d] = new float[devChannels[d]];
+                bassShelves[d] = new BiquadCascade[devChannels[d]];
                 for (int c = 0; c < devChannels[d]; c++)
                 {
                     var trim = c < Devices[d].Trims.Count ? Devices[d].Trims[c] : new ChannelTrim();
@@ -275,6 +279,10 @@ namespace WireSnd.Core.HomeCinema
                     if (delay > 0) align[d][c] = new DelayLine(delay);
                     var hw = profile.Hardware;
                     string role = positions[c];
+                    // A shared sub has no addressable output. Shape the low band of its feeds only.
+                    if (sharedBass && (bass?.Destinations.Any(x => x.OutputId == Devices[d].OutputId(c)) ??
+                        (role == "FL" || role == "FR")))
+                        bassShelves[d][c] = new BiquadCascade(new[] { FilterDesign.LowShelf(sampleRate, 100, 0.707, hw.BassDb) });
                     double group = role == "FC" ? hw.DialogDb : role == "LFE" ? hw.BassDb :
                         role == "SL" || role == "SR" || role == "BL" || role == "BR" ? hw.SurroundDb : 0;
                     trimGains[d][c] = trim.Muted ? 0 : (float)Math.Pow(10, Math.Min(6, trim.GainDb + group) / 20);
@@ -402,6 +410,7 @@ namespace WireSnd.Core.HomeCinema
                 {
                     if (!devMapped[d][c]) Array.Clear(bufs[c], 0, n);
                     align[d][c]?.Process(bufs[c], n);
+                    bassShelves[d][c]?.Process(bufs[c], 0, n);
                     float gain = trimGains[d][c];
                     if (gain != 1)
                         for (int k = 0; k < n; k++) bufs[c][k] *= gain;

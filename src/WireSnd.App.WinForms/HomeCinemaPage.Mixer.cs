@@ -158,7 +158,7 @@ namespace WireSnd.App.WinForms
             subLevel.Value = (decimal)hw.BassDb;
             surroundLevel.Value = (decimal)hw.SurroundDb;
             expansion.Value = hw.SurroundFill;
-            subLevel.Enabled = positions.Any(p => p.Role == "LFE");
+            subLevel.Enabled = positions.Any(p => p.Role == "LFE") || profile.Bass == null || profile.Bass.Destinations.Count > 0;
             dialogLevel.Enabled = positions.Any(p => p.Role == "FC");
             expansion.Enabled = positions.Any(p => p.Role == "SL" || p.Role == "SR") && positions.Any(p => p.Role == "BL" || p.Role == "BR");
             FitCinema();

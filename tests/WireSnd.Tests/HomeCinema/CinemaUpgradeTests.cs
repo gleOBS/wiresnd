@@ -196,5 +196,44 @@ namespace WireSnd.Tests.HomeCinema
                 }
             }
         }
+
+        [Fact]
+        public void SharedBassTrimAffectsLowFrequenciesWithoutChangingTheOverallVolume()
+        {
+            double Level(double frequency, double gain)
+            {
+                var p = Speakers.Build(Hardware(2));
+                p.Hardware.BassDb = gain;
+                p.Sound = FactoryPresets.Get("pure-direct");
+                var engine = new HomeCinemaEngine(p, 48000, ChannelLayout.Stereo);
+                var source = new float[48000];
+                for (int i = 0; i < source.Length; i += 2) source[i] = (float)(0.1 * Math.Sin(Math.PI * i * frequency / 48000));
+                var output = new float[source.Length];
+                engine.Process(source, source.Length / 2, new[] { output });
+                return output.Skip(24000).Max();
+            }
+            Assert.InRange(Level(25, -6) / Level(25, 0), 0.48, 0.53);
+            Assert.InRange(Level(2000, -6) / Level(2000, 0), 0.99, 1.01);
+        }
+
+        [Fact]
+        public void ExpandedStereoToFourPairsStaysBoundedAndDoesNotAllocate()
+        {
+            var hw = Hardware(2, 2, 2, 2);
+            RoomLayout.Assign(hw, "7.1");
+            hw.SurroundFill = 50;
+            hw.SurroundDb = 6;
+            hw.Devices[0].Trim(0).DelayMs = 1.5;
+            var engine = new HomeCinemaEngine(Speakers.Build(hw), 48000, ChannelLayout.Stereo);
+            var input = TestSignals.WhiteNoise(960, 0.1);
+            var output = hw.Devices.Select(_ => new float[960]).ToArray();
+            for (int i = 0; i < 20; i++) engine.Process(input, 480, output);
+            Assert.InRange(Hc.Peak(output[2]) / Hc.Peak(output[3]), 0.49, 0.51);
+            Assert.Equal(0, Hc.AllocatedBytes(() =>
+            {
+                for (int i = 0; i < 100; i++) engine.Process(input, 480, output);
+            }));
+            Assert.All(output, b => Assert.InRange(Hc.Peak(b), 0.00001f, 0.892f));
+        }
     }
 }
