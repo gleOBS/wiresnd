@@ -15,6 +15,7 @@ namespace WireSnd.Tests.HomeCinema
             public bool Done => false;
             public void Fill(float[][] buffers, int frames)
             {
+                buffers[0][0] = 0.5f;
                 buffers[1][0] = 0.25f;
                 DuringFill(); // simulate the secondary callback before the master publishes this block
                 Assert.Equal(0.25f, buffers[1][0]);
@@ -435,6 +436,41 @@ namespace WireSnd.Tests.HomeCinema
             secondary.Pull(480);
             Assert.DoesNotContain(master.Played, v => v != 0);
             Assert.DoesNotContain(secondary.Played, v => v != 0);
+        }
+
+        [Theory]
+        [InlineData(48000, 48000, 48000)]
+        [InlineData(44100, 48000, 44100)]
+        [InlineData(96000, 44100, 48000)]
+        public void NativeCinemaCallbacksStayAllocationFreeAcrossSampleRates(int inputRate, int masterRate, int tvRate)
+        {
+            var capture = new MockSurroundCapture(ChannelLayout.Surround71, inputRate);
+            var master = new MockOutput("master", 4, masterRate);
+            var tv = new MockOutput("tv", 2, tvRate);
+            using var runtime = new HomeCinemaRuntime(DefaultProfiles.OwnerSetup(), capture, new[] { master, tv });
+            var input = new float[inputRate / 100 * 8];
+            for (int frame = 0; frame < inputRate / 100; frame++)
+            {
+                float value = (float)(0.1 * Math.Sin(2 * Math.PI * 1000 * frame / inputRate));
+                input[8 * frame] = value;
+                input[8 * frame + 2] = value;
+            }
+            var main = new float[masterRate / 100 * 4];
+            var other = new float[tvRate / 100 * 2];
+            runtime.Start();
+            void Pump()
+            {
+                for (int block = 0; block < 40; block++)
+                {
+                    capture.Push(input, inputRate / 100);
+                    master.Source.Render(main, masterRate / 100, 4, 0);
+                    tv.Source.Render(other, tvRate / 100, 2, 0);
+                }
+            }
+            Pump();
+            Assert.Equal(0, Hc.AllocatedBytes(Pump));
+            Assert.True(Hc.AllFinite(main) && Hc.AllFinite(other));
+            Assert.True(Hc.TailRms(main) > 0.01 && Hc.TailRms(other) > 0.01);
         }
     }
 }
