@@ -43,6 +43,30 @@ namespace WireSnd.Tests
             Assert.Throws<ArgumentException>(() => new ProbeReceiver(new IPEndPoint(IPAddress.Loopback, 0), prm));
         }
 
+        [Theory]
+        [InlineData("server --kee test")]
+        [InlineData("server -key test")]
+        [InlineData("server --key first --KEY second")]
+        [InlineData("server --key --unlimited")]
+        [InlineData("server --key test extra")]
+        [InlineData("selftest --duratio 5")]
+        public void ProbeOptionsRejectAmbiguousArgumentsBeforeOpeningAnything(string line)
+        {
+            Assert.Null(WireSnd.Probe.ProbeOptions.Parse(line.Split(' ')));
+        }
+
+        [Fact]
+        public void ProbeOptionsPreserveDeliberateOpenAndKeyedModes()
+        {
+            Assert.Empty(WireSnd.Probe.ProbeOptions.Parse(new[] { "server" }));
+            var keyed = WireSnd.Probe.ProbeOptions.Parse(new[] { "server", "--unlimited", "--KEY", "test value" });
+            Assert.Equal("test value", keyed["key"]);
+            Assert.True(keyed.ContainsKey("unlimited"));
+            var client = WireSnd.Probe.ProbeOptions.Parse(new[] { "client", "host", "--duration", "10", "--key", "test" });
+            Assert.Equal("10", client["duration"]);
+            Assert.Equal("test", client["key"]);
+        }
+
         sealed class Truth
         {
             public ProbeRecording Rec;

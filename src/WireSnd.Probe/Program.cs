@@ -24,7 +24,7 @@ namespace WireSnd.Probe
             Console.OutputEncoding = Encoding.UTF8;
             if (args.Length == 0) return Usage();
 
-            var opt = ParseOptions(args);
+            var opt = ProbeOptions.Parse(args);
             if (opt == null) return Usage();
             try
             {
@@ -67,19 +67,6 @@ namespace WireSnd.Probe
   WireSnd.Probe selftest
       Сервер и клиент на этом ПК (127.0.0.1), 10 с — проверка, что всё работает.");
             return 1;
-        }
-
-        static Dictionary<string, string> ParseOptions(string[] args)
-        {
-            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 1; i < args.Length; i++)
-                if (args[i].Equals("--unlimited", StringComparison.OrdinalIgnoreCase)) d["unlimited"] = "1";
-                else if (args[i].StartsWith("--"))
-                {
-                    if (i + 1 >= args.Length || args[i + 1].StartsWith("--") || string.IsNullOrWhiteSpace(args[i + 1])) return null;
-                    d[args[i].Substring(2)] = args[++i];
-                }
-            return d;
         }
 
         static int Int(Dictionary<string, string> o, string key, int def) =>

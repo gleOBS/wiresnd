@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\WireSnd.App.WinForms\AppLogWriter.cs" Link="AppLogWriter.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\StoredGroupKey.cs" Link="StoredGroupKey.cs" />
+    <Compile Include="..\..\src\WireSnd.Probe\ProbeOptions.cs" Link="ProbeOptions.cs" />
   </ItemGroup>
 
 </Project>
