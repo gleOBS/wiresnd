@@ -57,7 +57,7 @@ namespace WireSnd.App.WinForms
         /// <summary>After a running cinema lost a device (format changed, screen with HDMI audio off): tries to start again until
         /// it works or the user stops it.</summary>
         readonly Timer retryTimer = new Timer { Interval = 2000 };
-        bool waitingForDevice, opened;
+        bool waitingForDevice, opened, showingStartStatus;
 
         public bool NeedsSetup => step != 0 || profile.Hardware.Devices.Count == 0;
         public bool Running => runtime != null;
@@ -471,10 +471,8 @@ namespace WireSnd.App.WinForms
             EndMeasurement(string.Join(Environment.NewLine, lines));
             if (step == 0 && results.All(r => r.Heard) && Running)
             {
-                var keep = txtStatus.Text;
                 StopRuntime(null);
-                StartRuntime();
-                if (Running && opened) Status(keep);
+                StartRuntime(keepMeasurement: true);
             }
         }
 
@@ -503,7 +501,7 @@ namespace WireSnd.App.WinForms
             if (runtime?.Test is ChannelTest) { runtime.Test = null; ShowTest(); ApplyTexts(); }
         }
 
-        void StartRuntime()
+        void StartRuntime(bool keepMeasurement = false)
         {
             if (Running) return;
             if (multiroomBusy()) { Status(L.T("hc.multiroomBusy")); return; }
@@ -536,7 +534,7 @@ namespace WireSnd.App.WinForms
                 runtime.Engine.SetVolumeDb(trkVolume.Value);
                 runtime.Engine.SetMute(chkMute.Checked);
                 runtime.Start();
-                Status(L.T("in.starting"));
+                if (!keepMeasurement) Status(L.T("in.starting"), starting: true);
                 ApplyTexts();
             }
             catch (Exception e)
@@ -563,7 +561,8 @@ namespace WireSnd.App.WinForms
                 if (made[d].SampleRate != 0 && made[d].SampleRate != 48000)
                     lines.Add(L.T("hc.converted", profile.Hardware.Devices[d].Name, made[d].SampleRate));
             journal(string.Join(Environment.NewLine, lines));
-            if (calibration == null && runtime.Test == null) Status(lines[1]);
+            // Capture starts asynchronously. Keep the measurement result or any newer status.
+            if (showingStartStatus) Status(lines[1]);
             if (runtime.Engine.Warnings.Count > 0) journal(L.T("nav.cinema") + " · " + string.Join("; ", runtime.Engine.Warnings));
             journal(string.Join(", ", made.Select((m, d) => outs[d].Name + " · " + m.Channels + " ch · " + m.SampleRate + " Hz")));
             ApplyTexts();
@@ -676,7 +675,11 @@ namespace WireSnd.App.WinForms
             return L.T("hc.problem");
         }
 
-        void Status(string text) => txtStatus.Text = text;
+        void Status(string text, bool starting = false)
+        {
+            showingStartStatus = starting;
+            txtStatus.Text = text;
+        }
 
         HomeCinemaProfile LoadSaved(out string note)
         {
