@@ -250,7 +250,7 @@ namespace WireSnd.App.WinForms
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);
         }
 
-        void BuildDeviceControls()
+        void BuildDeviceControls(bool refreshOnly = false)
         {
             List<AudioDeviceInfo> devices;
             try { devices = WasapiDevices.RenderDevices(); }
@@ -310,7 +310,8 @@ namespace WireSnd.App.WinForms
                 outputTimes.Add(0);
                 outputsPanel.Controls.Add(meter);
             }
-            LoadMix();
+            if (refreshOnly) ChooseSpeaker();
+            else LoadMix();
         }
 
         static void Fill(ComboBox cmb, List<AudioDeviceInfo> devices, string selectedId)
@@ -473,10 +474,15 @@ namespace WireSnd.App.WinForms
                 settingLatency = true;
                 try
                 {
-                    if (step == 4) cal.Apply(draft, results);
                     for (int d = 0; d < numLatency.Count; d++)
                         numLatency[d].Value = (decimal)profile.Hardware.Devices[d].LatencyMs;
-                    LoadMix();
+                    // A measurement only replaces delays. Keep uncommitted levels and mute edits.
+                    if (cal.PerChannel)
+                    {
+                        foreach (var p in positions)
+                            p.Edit.DelayMs = profile.Hardware.Devices[p.Device].Trim(p.Channel).DelayMs;
+                        ChooseSpeaker();
+                    }
                 }
                 finally { settingLatency = false; }
                 Save();

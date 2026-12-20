@@ -26,7 +26,7 @@ namespace WireSnd.App.WinForms
         {
             wizard.Controls.AddRange(new Control[] { heading, contents, Row(back, next, cancel) });
             setup.Click += (s, e) => BeginSetup();
-            refresh.Click += (s, e) => { BuildDeviceControls(); ApplyTexts(); style(this); };
+            refresh.Click += (s, e) => { BuildDeviceControls(refreshOnly: true); ApplyTexts(); style(this); };
             cancel.Click += (s, e) => CloseSetup(false);
             next.Click += (s, e) => MoveStep(1);
             back.Click += (s, e) => MoveStep(-1);
@@ -72,6 +72,17 @@ namespace WireSnd.App.WinForms
                 if (step == 1 && !ReadSelection()) return;
                 if (step == 2 && !PrepareDraft()) return;
                 if (step == 5) { CloseSetup(true); return; }
+            }
+            if (step == 3 && direction < 0)
+            {
+                // Keep measured and manual delays when returning to the assignments page.
+                // Legacy previews may have empty assignments even when the draft has labels.
+                for (int i = 0; i < draft.Devices.Count; i++)
+                {
+                    var preview = profile.Hardware.Devices[i];
+                    draft.Devices[i].LatencyMs = preview.LatencyMs;
+                    draft.Devices[i].Trims = preview.Clone().Trims;
+                }
             }
             ShowStep(step + direction);
         }

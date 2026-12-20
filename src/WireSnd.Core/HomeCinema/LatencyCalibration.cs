@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace WireSnd.Core.HomeCinema
@@ -34,6 +35,7 @@ namespace WireSnd.Core.HomeCinema
     {
         public const double MinConfidence = 6;
         readonly int[] devChannels;
+        readonly (string Key, string Endpoint, int Mask, string[] Roles)[] measured;
         readonly List<(int Device, int Channel, bool Sub)> targets = new List<(int, int, bool)>();
         readonly float[] lowSweep;
         public bool PerChannel { get; }
@@ -58,6 +60,7 @@ namespace WireSnd.Core.HomeCinema
             this.sampleRate = sampleRate;
             this.bridgeMs = bridgeMs;
             devChannels = new int[hardware.Devices.Count];
+            measured = new (string, string, int, string[])[devChannels.Length];
             PerChannel = perChannel;
             for (int d = 0; d < devChannels.Length; d++)
             {
@@ -65,6 +68,7 @@ namespace WireSnd.Core.HomeCinema
                 if (device.Channels < 1 || !Speakers.ValidAssignments(device))
                     throw new ArgumentException("invalid channel layout for calibration", nameof(hardware));
                 devChannels[d] = device.Channels;
+                measured[d] = (device.Key, device.EndpointId, device.ReportedMask, device.Assignments.ToArray());
                 int fullRange = device.Assignments.FindIndex(x => x != "-" && x != "LFE");
                 if (!perChannel)
                     targets.Add((d, fullRange >= 0 ? fullRange : Math.Max(0, device.Assignments.IndexOf("LFE")),
@@ -188,13 +192,21 @@ namespace WireSnd.Core.HomeCinema
         public bool Apply(HardwareProfile hardware, IReadOnlyList<DeviceLatencyResult> results)
         {
             if (results.Count != targets.Count || hardware.Devices.Count != Devices) return false;
+            // The same channel counts can belong to a different endpoint or clock master.
+            for (int d = 0; d < Devices; d++)
+            {
+                var current = hardware.Devices[d];
+                var previous = measured[d];
+                if (current.Channels != devChannels[d] || current.Key != previous.Key ||
+                    current.EndpointId != previous.Endpoint || current.ReportedMask != previous.Mask ||
+                    current.Assignments == null || !previous.Roles.SequenceEqual(current.Assignments)) return false;
+            }
             var slowest = new double[Devices];
             for (int i = 0; i < results.Count; i++)
             {
                 var r = results[i];
                 var target = targets[i];
                 if (!r.Heard || r.Device != target.Device || r.Channel != (PerChannel ? target.Channel : -1) ||
-                    hardware.Devices[r.Device].Channels != devChannels[r.Device] ||
                     !(r.LatencyMs >= 0 && r.LatencyMs <= 2000)) return false;
                 slowest[r.Device] = Math.Max(slowest[r.Device], r.LatencyMs);
             }

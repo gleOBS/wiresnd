@@ -370,5 +370,28 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(order, string.Join(" ", RoomLayout.ForDevice(d, scheme)));
             Assert.Equal(8, d.Assignments.Count(x => x != "-"));
         }
+
+        [Theory]
+        [InlineData("order")]
+        [InlineData("endpoint")]
+        [InlineData("mask")]
+        [InlineData("roles")]
+        public void MeasurementCannotFollowAChangedOutput(string change)
+        {
+            var hw = Hardware(2, 2);
+            var cal = new LatencyCalibration(hw, 48000, 30, perChannel: true);
+            var results = Enumerable.Range(0, 4).Select(i => new DeviceLatencyResult
+                { Device = i / 2, Channel = i % 2, Heard = true, LatencyMs = i * 12 }).ToArray();
+            Assert.True(cal.Apply(hw.Clone(), results));
+            switch (change)
+            {
+                case "order": hw.Devices.Reverse(); break;
+                case "endpoint": hw.Devices[1].EndpointId = "another"; break;
+                case "mask": hw.Devices[1].ReportedMask = 0x30; break;
+                case "roles": hw.Devices[1].Assignments.Reverse(); break;
+            }
+            Assert.False(cal.Apply(hw, results));
+            Assert.All(hw.Devices, d => { Assert.Equal(0, d.LatencyMs); Assert.Empty(d.Trims); });
+        }
     }
 }
