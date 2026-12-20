@@ -151,8 +151,13 @@ namespace WireSnd.App.WinForms.Ui
 
             string text = !info.CanControl ? L.T("room.oldVersion")
                 : !info.CanTrim ? L.T("room.oldTrim")
-                : info.LossPermille > 0 ? L.T("room.loss", (info.LossPermille / 10.0).ToString("0.0", L.Culture))
-                : "";
+                : info.Pending ? L.T("stat.waiting")
+                : info.IsLocal ? ""
+                : L.T("room.loss", (info.LossPermille / 10.0).ToString("0.0", L.Culture));
+            r.Info.ForeColor = info.LossPermille > 20 ? (modern ? Theme.Warn : SystemColors.WindowText)
+                : modern ? Theme.TextSub : SystemColors.GrayText;
+            r.Info.AccessibleName = name + " " + text;
+            r.Meter.AccessibleName = name + " " + info.LevelDb + " dBFS";
             if (r.Info.Text != text) r.Info.Text = text;
         }
 
@@ -201,7 +206,7 @@ namespace WireSnd.App.WinForms.Ui
                     trimLbl.Visible = false;
                     r.Trim.Visible = false;
                     r.Meter.Margin = Padding.Empty;
-                    r.Meter.Width = Dp(180);
+                    r.Meter.Width = Dp(154);
                 }
                 p.Controls.Add(r.Name, 0, 0);
                 p.SetColumnSpan(r.Name, 2);

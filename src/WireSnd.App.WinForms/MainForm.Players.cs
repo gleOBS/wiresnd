@@ -472,6 +472,7 @@ namespace WireSnd.App.WinForms
             {
                 chk.Anchor = AnchorStyles.Left;
                 chk.Margin = new Padding(ml, LogicalToDeviceUnits(3), LogicalToDeviceUnits(16), LogicalToDeviceUnits(3));
+                status.Tag = "bold";
                 status.Anchor = AnchorStyles.Left;
                 status.Margin = new Padding(0, LogicalToDeviceUnits(3), 0, LogicalToDeviceUnits(3));
                 playersStatusWraps.Add(status);
@@ -484,7 +485,8 @@ namespace WireSnd.App.WinForms
             Service(chkBluetooth, lblBluetoothStatus);
             services.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             page.Controls.Add(services);
-            playersStatusLeft = LogicalToDeviceUnits(300);
+            playersStatusLeft = Math.Max(chkAirPlay.PreferredSize.Width, Math.Max(chkDlna.PreferredSize.Width,
+                chkBluetooth.PreferredSize.Width)) + ml + LogicalToDeviceUnits(16);
 
             lblPlayersHint.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             lblPlayersHint.Margin = new Padding(ml, LogicalToDeviceUnits(6), 0, 0);
@@ -620,7 +622,7 @@ namespace WireSnd.App.WinForms
                     if (l.MaximumSize.Width != w) l.MaximumSize = new Size(w, 0);
                 foreach (var l in playersStatusWraps)
                 {
-                    int sw = Math.Max((int)(100 * k), w - playersStatusLeft);
+                    int sw = Math.Max((int)(90 * k), w - playersStatusLeft);
                     if (l.MaximumSize.Width != sw) l.MaximumSize = new Size(sw, 0);
                 }
                 if (panelPlayersWarn.MaximumSize.Width != w) panelPlayersWarn.MaximumSize = new Size(w, 0);

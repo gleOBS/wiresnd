@@ -13,6 +13,9 @@ namespace WireSnd.App.WinForms
     // can be switched in place (ApplyView) without losing a value and without touching the audio.
     sealed partial class MainForm
     {
+        readonly Label sourceSignal = new Label { AutoSize = true, Tag = "bold" };
+        readonly Label receiveHealth = new Label { AutoSize = true, Tag = "bold" };
+
         const int NavWidth = 248;
 
         static string[] PageTitles => new[] { L.T("nav.rooms"), L.T("nav.source"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.cinema"), L.T("nav.app"), L.T("nav.log") };
@@ -102,6 +105,7 @@ namespace WireSnd.App.WinForms
         /// <summary>Every control that carries state or handlers and must survive a switch of the view.</summary>
         IEnumerable<Control> SharedControls()
         {
+            yield return sourceSignal; yield return receiveHealth;
             yield return chkSource; yield return cmbCapture; yield return cmbBitrate;
             yield return chkDelayAuto; yield return numDelay; yield return lblDelayHint;
             yield return lblHint; yield return lblWarn;
@@ -314,6 +318,11 @@ namespace WireSnd.App.WinForms
             {
                 case 1: // Трансляция
                     p.Toggle(chkSource);
+                    meterCapture.Width = S(236);
+                    meterCapture.Height = S(12);
+                    meterCapture.Modern = modern;
+                    p.Field(L.T("f.level"), p.Strip(meterCapture, sourceSignal));
+                    p.Heading(L.T("section.signal"));
                     cmbCapture.Width = S(340);
                     cmbCaptureMode.Width = S(340);
                     p.Field(L.T("f.captureMode"), cmbCaptureMode);
@@ -323,10 +332,6 @@ namespace WireSnd.App.WinForms
                     p.Field(L.T("f.quality"), cmbBitrate);
                     numDelay.Width = S(80);
                     p.Field(L.T("f.delay"), p.Strip(chkDelayAuto, numDelay, lblDelayHint));
-                    meterCapture.Width = S(200);
-                    meterCapture.Height = S(12);
-                    meterCapture.Modern = modern;
-                    p.Field(L.T("f.level"), meterCapture);
                     p.Note(lblHint);
                     break;
 
@@ -341,6 +346,7 @@ namespace WireSnd.App.WinForms
 
                 case 2: // Приём
                     p.Toggle(chkSink);
+                    p.Hint(receiveHealth);
                     p.Heading(L.T("h.outputs"));
                     p.Wide(outputsPanel);
                     lblOutputsNote.Margin = new Padding(0, S(4), 0, 0);
@@ -349,6 +355,7 @@ namespace WireSnd.App.WinForms
                     btnAddOutput.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                     btnAddOutput.Margin = new Padding(modern ? 0 : 3, S(8), 0, 0);
                     p.Hint(lblSinkRoomHint);
+                    p.Heading(L.T("section.network"));
                     txtSource.Width = S(160);
                     p.Field(L.T("f.sourceIp"), txtSource);
                     p.Field(L.T("f.netToSource"), p.Strip(btnCalibrate, lblSinkDelay));
@@ -366,12 +373,15 @@ namespace WireSnd.App.WinForms
                     break;
 
                 case 5: // Программа
+                    p.Heading(L.T("section.start"));
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
+                    p.Heading(L.T("section.appearance"));
                     p.Toggle(chkDark);
                     p.Toggle(chkLegacyUi);
                     cmbLanguage.Width = S(240);
                     p.Field(L.T("f.language"), cmbLanguage);
+                    p.Heading(L.T("section.group"));
                     txtGroupKey.Width = S(240);
                     p.Field(L.T("f.groupKey"), p.Strip(txtGroupKey, chkShowGroupKey));
                     p.Hint(lblGroupKeyHint);
@@ -487,7 +497,7 @@ namespace WireSnd.App.WinForms
             // fonts: everything else inherits the font of the window
             if (tag == "mono" || (modern && tag == "monoModern")) c.Font = Theme.Mono;
             else if (modern && tag == "title") c.Font = Theme.Title;
-            else if (tag == "bold") c.Font = modern ? Theme.Bold : new Font(Control.DefaultFont, FontStyle.Bold);
+            else if (tag == "bold") c.Font = modern ? Theme.Bold : Theme.ClassicBold;
             else if (tag == "monoModern") c.ResetFont();
 
             // colours
@@ -567,7 +577,7 @@ namespace WireSnd.App.WinForms
                         b.BackColor = b.FlatAppearance.BorderColor = Theme.Action;
                         b.FlatAppearance.MouseOverBackColor = Theme.Blend(Theme.Action, Color.White, 0.1f);
                         b.FlatAppearance.MouseDownBackColor = Theme.Blend(Theme.Action, Color.Black, 0.15f);
-                        b.ForeColor = Color.White;
+                        b.ForeColor = SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White;
                     }
                     b.Cursor = Cursors.Hand;
                 }

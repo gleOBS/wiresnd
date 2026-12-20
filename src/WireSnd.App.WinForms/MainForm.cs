@@ -257,7 +257,12 @@ namespace WireSnd.App.WinForms
                 : chkDelayAuto.Checked ? L.T("delay.waitMeasure") : "";
             meterCapture.SetLevelDb(source != null ? source.LevelDb : -90);
 
+            sourceSignal.Text = source == null ? L.T("st.stopped") : source.LevelDb <= -90 ? "—" : source.LevelDb + " dBFS";
             var net = NetSink();
+            receiveHealth.Text = net == null ? (AnySink() == null ? L.T("st.stopped") : L.T("st.direct")) :
+                net.Source == null ? L.T("st.waitSource") :
+                L.T("section.receive", L.T(!net.Clock.Valid ? "stat.clockNone" : net.Clock.Converged ? "stat.clockSync" : "stat.clockRough"),
+                    net.SourceDelayMs, net.LossPermille / 10.0);
             btnCalibrate.Enabled = net != null && net.Source != null && net.Clock.Valid && !calibrating;
             lblSinkDelay.Text = AnySink() == null ? ""
                 : net == null ? L.T("sinkdelay.direct")

@@ -44,7 +44,7 @@ namespace WireSnd.App.WinForms.Ui
         readonly RoomsList list;
         readonly Panel listHost = new Panel { Name = "panelTrayRooms", AutoScroll = true, Margin = Padding.Empty };
         readonly TableLayoutPanel root = new TableLayoutPanel { Name = "layoutTray", ColumnCount = 1, Dock = DockStyle.Fill, Margin = Padding.Empty };
-        readonly FlowLayoutPanel links = new FlowLayoutPanel { Name = "panelTrayLinks", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
+        readonly FlowLayoutPanel links = new FlowLayoutPanel { Name = "panelTrayLinks", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
         bool modern = true, fitting;
         bool atRight = true, growUp = true;
         Rectangle area;
@@ -68,6 +68,7 @@ namespace WireSnd.App.WinForms.Ui
             list.Dock = DockStyle.Top;
             listHost.Controls.Add(list);
             listHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            Play.Tag = "primary";
             quick.Controls.AddRange(new Control[] { Play, SwitchMode, Volume, level });
             quick.SetFlowBreak(SwitchMode, true);
             root.Controls.Add(quick, 0, 2);
@@ -166,7 +167,7 @@ namespace WireSnd.App.WinForms.Ui
             fitting = true;
             try
             {
-                int w = Dp(WidthDp), pad = Dp(12), inner = w - 2 * pad - 2;
+                int w = Math.Min(Dp(WidthDp), Math.Max(Dp(220), area.Width - Dp(16))), pad = Dp(12), inner = w - 2 * pad - 2;
                 if (root.Padding.All != pad) root.Padding = new Padding(pad);
                 LblNow.MaximumSize = new Size(inner, 0);
                 LblState.MaximumSize = new Size(inner, 0);
@@ -177,9 +178,10 @@ namespace WireSnd.App.WinForms.Ui
                 list.FitWidth(inner);
                 int listH = list.GetPreferredSize(new Size(inner, 0)).Height;
 
+                links.MaximumSize = new Size(inner, 0);
                 quick.MaximumSize = new Size(inner, 0);
                 Volume.Size = new Size(inner - Dp(85), Dp(30));
-                int others = quick.GetPreferredSize(new Size(inner, 0)).Height + pad * 2 + 2 + links.GetPreferredSize(Size.Empty).Height + links.Margin.Vertical
+                int others = quick.GetPreferredSize(new Size(inner, 0)).Height + pad * 2 + 2 + links.GetPreferredSize(new Size(inner, 0)).Height + links.Margin.Vertical
                     + (LblNow.Visible ? LblNow.GetPreferredSize(new Size(inner, 0)).Height + LblNow.Margin.Vertical : 0)
                     + LblState.GetPreferredSize(new Size(inner, 0)).Height + LblState.Margin.Vertical;
                 int maxList = Math.Max(Dp(80), (int)(area.Height * 0.8) - others - Dp(16));

@@ -27,6 +27,8 @@ namespace WireSnd.App.WinForms.Ui
 
         static readonly Color FallbackAccent = Color.FromArgb(0, 120, 215);   // #0078D7
         static Color? accent;
+        static Font classicBold;
+        public static Font ClassicBold => classicBold ?? (classicBold = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold));
         static Font body, bold, title, mono, nav, glyph;
         static bool glyphChecked;
 
@@ -35,6 +37,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             get
             {
+                if (SystemInformation.HighContrast) return SystemColors.HotTrack;
                 if (accent == null) accent = LoadAccent();
                 return Dark ? Color.FromArgb(116, 198, 255) : accent.Value;
             }
