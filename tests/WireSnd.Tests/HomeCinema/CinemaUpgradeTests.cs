@@ -290,5 +290,45 @@ namespace WireSnd.Tests.HomeCinema
             if (layout == "5.0")
                 Assert.Equal(2, profile.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith(pair.Key + ":")));
         }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        public void SilentChannelCannotBorrowTheFollowingSweep(int silent)
+        {
+            var hw = Hardware(8);
+            hw.Devices[0].LatencyMs = 45;
+            var cal = new LatencyCalibration(hw, 48000, 0, perChannel: true);
+            var data = new float[cal.TotalFrames * 8];
+            cal.Fill(new[] { data }, cal.TotalFrames);
+            var mic = new float[cal.TotalFrames];
+            for (int i = 0; i < mic.Length; i++)
+                for (int c = 0; c < 8; c++)
+                    if (c != silent) mic[i] += data[8 * i + c];
+            cal.Record(mic, mic.Length, 1);
+            var result = cal.Analyze();
+            Assert.False(result[silent].Heard, "confidence " + result[silent].Confidence);
+            Assert.Equal(7, result.Count(x => x.Heard));
+            Assert.False(cal.Apply(hw, result));
+            Assert.Equal(45, hw.Devices[0].LatencyMs);
+        }
+
+        [Fact]
+        public void CalibrationRejectsATruncatedRecordingButAcceptsALateInvertedSweep()
+        {
+            var hw = Hardware(1);
+            var cal = new LatencyCalibration(hw, 48000, 0);
+            var signal = new float[cal.TotalFrames];
+            cal.Fill(new[] { signal }, signal.Length);
+            var mic = new float[signal.Length + 57600];
+            for (int i = 0; i < signal.Length; i++) mic[i + 57600] = -0.01f * signal[i];
+            int cut = 57600 + cal.ScheduledFrame(0) + 12000;
+            cal.Record(mic, cut, 1);
+            Assert.False(cal.Analyze().Single().Heard);
+            cal.Record(mic.Skip(cut).ToArray(), mic.Length - cut, 1);
+            Assert.True(cal.Analyze().Single().Heard);
+        }
     }
 }

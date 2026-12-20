@@ -134,24 +134,29 @@ namespace WireSnd.Core.HomeCinema
         public List<DeviceLatencyResult> Analyze(CancellationToken cancellation = default)
         {
             cancellation.ThrowIfCancellationRequested();
+            int samples = RecordedFrames;
+            int before = Math.Min((int)(0.2 * sampleRate), spacing / 4);
             var raw = new double[targets.Count];
             var results = new List<DeviceLatencyResult>();
             // sweep d is searched from a little before where it would be with no delay at all (the microphone's own
             // buffering can make it look early) to before the next sweep could begin
-            int before = (int)(0.2 * sampleRate);
             int after = spacing - before;
             for (int d = 0; d < targets.Count; d++)
             {
                 cancellation.ThrowIfCancellationRequested();
                 int expected = Math.Max(0, recordedAtStart) + ScheduledFrame(d);
                 // Keep FFT working memory bounded even for a large number of speakers.
-                int start = Math.Min(RecordedFrames, Math.Max(0, expected - before));
-                int end = Math.Min(RecordedFrames, expected + after + sweep.Length);
+                int start = Math.Min(samples, Math.Max(0, expected - before));
+                int end = Math.Min(samples, expected + after + sweep.Length);
                 var window = new float[Math.Max(0, end - start)];
                 Array.Copy(recording, start, window, 0, window.Length);
                 var target = targets[d];
-                var corr = Correlate(window, target.Sub ? lowSweep : sweep, cancellation);
+                var reference = target.Sub ? lowSweep : sweep;
+                var corr = Correlate(window, reference, cancellation);
                 var (peak, conf) = Peak(corr, 0, expected + after - start);
+                // A short overlap with the next speaker can have a large peak-to-RMS
+                // ratio in an otherwise quiet window. Require a full, matching waveform.
+                if (conf >= MinConfidence && !Matches(window, peak, reference)) conf = 0;
                 peak += start;
                 var r = new DeviceLatencyResult { Device = target.Device, Channel = PerChannel ? target.Channel : -1, Confidence = conf, Heard = conf >= MinConfidence };
                 raw[d] = r.Heard ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN;
@@ -162,6 +167,22 @@ namespace WireSnd.Core.HomeCinema
             for (int i = 0; i < results.Count; i++)
                 results[i].LatencyMs = results[i].Heard ? Math.Round(raw[i] - min, 1) : 0;
             return results;
+        }
+
+        static bool Matches(float[] observed, int offset, float[] reference)
+        {
+            if (offset < 0 || offset > observed.Length - reference.Length) return false;
+            double xy = 0, xx = 0, yy = 0;
+            for (int i = 0; i < reference.Length; i++)
+            {
+                double x = observed[offset + i], y = reference[i];
+                xx += x * x;
+                yy += y * y;
+                xy += x * y;
+            }
+            // Normalised correlation is independent of microphone gain and polarity.
+            const double minMatch = 0.05;
+            return xx > 0 && yy > 0 && Math.Abs(xy) >= minMatch * Math.Sqrt(xx * yy);
         }
 
         public bool Apply(HardwareProfile hardware, IReadOnlyList<DeviceLatencyResult> results)
