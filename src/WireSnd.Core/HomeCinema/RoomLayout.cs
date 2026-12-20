@@ -46,20 +46,43 @@ namespace WireSnd.Core.HomeCinema
         {
             if (!Fits(hardware, name)) throw new ArgumentException(nameof(name));
             var remaining = Roles(name).ToList();
+            // A quad plus a stereo TV is common. Keep the four satellites together even if
+            // the TV is the master. Two speakers sharing FC receive the existing fold gain.
+            var quad = hardware.Devices.FirstOrDefault(x => x.Channels == 4);
+            if (quad != null && hardware.Devices.Count == 2 && (name == "5.0" || name == "5.1"))
+            {
+                var pair = hardware.Devices.First(d => d != quad);
+                if (pair.Channels == 2)
+                {
+                    var satellites = Speakers.Suggest((uint)quad.ReportedMask, 4, out _);
+                    if (!satellites.Contains("FL") || !satellites.Contains("FR") ||
+                        !(satellites.Contains("SL") && satellites.Contains("SR") ||
+                          satellites.Contains("BL") && satellites.Contains("BR")))
+                        satellites = Speakers.Layout(SpeakerScheme.Quad, 4);
+                    Set(quad, satellites);
+                    Set(pair, new List<string> { "FC", name == "5.0" ? "FC" : "LFE" });
+                    return;
+                }
+            }
             int left = hardware.Devices.Count;
             foreach (var d in hardware.Devices)
             {
                 int count = Math.Min(d.Channels, remaining.Count - --left);
                 var suggested = Speakers.Suggest((uint)d.ReportedMask, d.Channels, out bool known);
                 var result = Enumerable.Repeat("-", d.Channels).ToList();
-                if (known)
+                if (known || d.Channels == 4 || d.Channels == 6)
                     for (int c = 0; c < d.Channels && count > 0; c++)
                         if (remaining.Remove(suggested[c])) { result[c] = suggested[c]; count--; }
                 for (int c = 0; c < d.Channels && count > 0; c++)
                     if (result[c] == "-") { result[c] = remaining[0]; remaining.RemoveAt(0); count--; }
-                if (!result.SequenceEqual(d.Assignments)) d.Verified = false;
-                d.Assignments = result;
+                Set(d, result);
             }
+        }
+
+        static void Set(OutputDevice device, List<string> roles)
+        {
+            if (!roles.SequenceEqual(device.Assignments)) device.Verified = false;
+            device.Assignments = roles;
         }
 
         public static bool FormatChanged(OutputDevice device, int channels, uint mask) =>

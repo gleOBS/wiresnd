@@ -270,5 +270,25 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(17, draft.Devices[0].Trim(2).DelayMs);
             Assert.Equal(12, p.Hardware.Devices[0].Trim(2).DelayMs);
         }
+
+        [Theory]
+        [InlineData(true, "5.0")]
+        [InlineData(false, "5.0")]
+        [InlineData(true, "5.1")]
+        [InlineData(false, "5.1")]
+        public void QuadAndTvKeepSatellitesTogetherRegardlessOfMaster(bool tvFirst, string layout)
+        {
+            var hardware = tvFirst ? Hardware(2, 4) : Hardware(4, 2);
+            RoomLayout.Assign(hardware, layout);
+            var quad = hardware.Devices.Single(d => d.Channels == 4);
+            var pair = hardware.Devices.Single(d => d.Channels == 2);
+            Assert.Equal(new[] { "FL", "FR", "BL", "BR" }, quad.Assignments);
+            Assert.Equal(new[] { "FC", layout == "5.0" ? "FC" : "LFE" }, pair.Assignments);
+            var profile = Speakers.Build(hardware);
+            Assert.Equal(layout, RoomLayout.Describe(profile));
+            Assert.Equal(layout == "5.0", profile.Bass.SharedHardwareSubwoofer);
+            if (layout == "5.0")
+                Assert.Equal(2, profile.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith(pair.Key + ":")));
+        }
     }
 }
