@@ -15,6 +15,36 @@ namespace WireSnd.App.WinForms
     {
         const long StatsEveryMs = 60_000;
 
+        readonly Core.JournalHistory history = new Core.JournalHistory();
+        readonly Label searchLabel = new Label { AutoSize = true };
+        readonly TextBox searchLog = new TextBox { MaxLength = 128 };
+        readonly CheckBox errorsOnly = new CheckBox { AutoSize = true };
+        readonly Button clearLog = new Button { AutoSize = true }, exportSummary = new Button { AutoSize = true };
+
+        void RenderHistory()
+        {
+            log.Text = string.Join(Environment.NewLine, history.Filter(searchLog.Text, errorsOnly.Checked));
+            if (log.TextLength > 0) log.AppendText(Environment.NewLine);
+        }
+
+        void ExportSummary()
+        {
+            using (var dlg = new SaveFileDialog { FileName = "WireSnd.txt", DefaultExt = "txt" })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    var sink = NetSink();
+                    File.WriteAllText(dlg.FileName, history.Diagnostics(typeof(MainForm).Assembly.GetName().Version,
+                        settings.CinemaMode, settings.CinemaMode ? homeCinema.OutputCount : outputs.Count,
+                        sink?.SourceDelayMs, sink?.LossPermille));
+                }
+                catch (Exception ex) { LogError(L.T("log.exportFailed", ex.Message)); }
+            }
+        }
+
+        void LogError(string m) => Log("! " + m);
+
         readonly object logGate = new object();
         readonly LogCollapser collapser = new LogCollapser();
         readonly List<string> uiLines = new List<string>();
@@ -30,7 +60,8 @@ namespace WireSnd.App.WinForms
                 foreach (var line in collapser.Add(m, NowMs))
                 {
                     AppLog.Write(line);
-                    uiLines.Add(DateTime.Now.ToString("HH:mm:ss ") + line);
+                    uiLines.Add((line.StartsWith("! ", StringComparison.Ordinal) ? "! " : "") +
+                        DateTime.Now.ToString("HH:mm:ss ") + (line.StartsWith("! ", StringComparison.Ordinal) ? line.Substring(2) : line));
                 }
                 if (uiDrainPosted) return;
                 if (IsDisposed || !IsHandleCreated) return;   // drained by the timer once there is a window
@@ -41,7 +72,7 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>For the error handlers of Program (any thread).</summary>
-        public void LogAny(string m) => Log(m);
+        public void LogAny(string m) => LogError(m);
 
         /// <summary>UI thread: lines into the window; the summary of a message that has stopped repeating.</summary>
         void DrainLog(long now)
@@ -60,8 +91,10 @@ namespace WireSnd.App.WinForms
                 lines = uiLines.ToArray();
                 uiLines.Clear();
             }
-            if (log.TextLength > 200_000) log.Clear();
-            log.AppendText(string.Join(Environment.NewLine, lines) + Environment.NewLine);
+            bool refresh = errorsOnly.Checked || searchLog.TextLength != 0;
+            foreach (var line in lines) refresh |= history.Add(line);
+            if (refresh) RenderHistory();
+            else log.AppendText(string.Join(Environment.NewLine, lines) + Environment.NewLine);
         }
 
         static string WindowsName()
@@ -144,7 +177,7 @@ namespace WireSnd.App.WinForms
                 Directory.CreateDirectory(AppLog.Folder);
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + AppLog.Folder + "\"") { UseShellExecute = true });
             }
-            catch (Exception ex) { Log(L.T("log.openFail", ex.Message)); }
+            catch (Exception ex) { LogError(L.T("log.openFail", ex.Message)); }
         }
 
         void CopyLog()
@@ -154,7 +187,7 @@ namespace WireSnd.App.WinForms
                 if (log.TextLength == 0) return;
                 Clipboard.SetText(log.Text);
             }
-            catch (Exception ex) { Log(L.T("log.copyFail", ex.Message)); }
+            catch (Exception ex) { LogError(L.T("log.copyFail", ex.Message)); }
         }
     }
 }

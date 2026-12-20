@@ -106,6 +106,7 @@ namespace WireSnd.App.WinForms
             yield return chkDelayAuto; yield return numDelay; yield return lblDelayHint;
             yield return lblHint; yield return lblWarn;
             yield return roomsPage; yield return lblRoomsHint; yield return lblSinkRoomHint; yield return btnRoomsMenu;
+            yield return searchLabel; yield return searchLog; yield return errorsOnly; yield return clearLog; yield return exportSummary;
             yield return btnOpenLogs; yield return btnCopyLog;
             yield return cmbCaptureMode; yield return lblCaptureHint; yield return meterCapture;
             yield return groupPage; yield return lblSyncHint;
@@ -399,9 +400,13 @@ namespace WireSnd.App.WinForms
                         t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                         lblStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                         t.Controls.Add(lblStatus, 0, 0);
-                        var logButtons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, S(8)), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+                        var logButtons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new Padding(0, 0, 0, S(8)), Anchor = AnchorStyles.Top | AnchorStyles.Left };
                         btnOpenLogs.Margin = new Padding(0, 0, S(8), 0);
                         btnCopyLog.Margin = Padding.Empty;
+                        searchLog.Width = S(168);
+                        logButtons.Controls.AddRange(new Control[] { searchLabel, searchLog, errorsOnly, clearLog, exportSummary });
+                        logButtons.SetFlowBreak(clearLog, true);
+                        t.Resize += (s, e) => logButtons.MaximumSize = new Size(Math.Max(Dp(180), t.ClientSize.Width - t.Padding.Horizontal), 0);
                         logButtons.Controls.Add(btnOpenLogs);
                         logButtons.Controls.Add(btnCopyLog);
                         t.Controls.Add(logButtons, 0, 1);

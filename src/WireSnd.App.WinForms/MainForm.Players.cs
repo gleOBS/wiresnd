@@ -118,7 +118,7 @@ namespace WireSnd.App.WinForms
                 foreach (var d in WasapiDevices.RenderDevices())
                     cmbInputOutput.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log(L.T("pl.listFail", ex.Message)); }
+            catch (Exception ex) { LogError(L.T("pl.listFail", ex.Message)); }
             Select(cmbInputOutput, inputs.OutputId);
             txtSpeakerName.Text = inputs.SpeakerName;
             playersSyncing = false;

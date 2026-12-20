@@ -65,7 +65,7 @@ namespace WireSnd.App.WinForms
                 deviceList = WasapiDevices.RenderDevices();
                 foreach (var d in deviceList) cmbCapture.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log(L.T("dev.listFail", ex.Message)); }
+            catch (Exception ex) { LogError(L.T("dev.listFail", ex.Message)); }
             Select(cmbCapture, settings.CaptureId, true);
         }
 
@@ -385,7 +385,7 @@ namespace WireSnd.App.WinForms
             string ip = txtSource.Text.Trim();
             if (ip.Length == 0) return null;
             if (IPAddress.TryParse(ip, out var manual)) return manual;
-            if (log) Log(L.T("ip.invalid", ip));
+            if (log) LogError(L.T("ip.invalid", ip));
             return null;
         }
 
@@ -419,7 +419,7 @@ namespace WireSnd.App.WinForms
             }
             catch (Exception ex)
             {
-                Log(L.T("out.startFail", Quoted(r), ex.Message));
+                LogError(L.T("out.startFail", Quoted(r), ex.Message));
                 r.Sink = null;
                 r.Render = null;
                 if (s != null) { try { source?.DetachLocal(s); s.Dispose(); } catch (Exception) { } }

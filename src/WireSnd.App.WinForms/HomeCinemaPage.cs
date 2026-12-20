@@ -60,6 +60,7 @@ namespace WireSnd.App.WinForms
         bool waitingForDevice, opened, showingStartStatus;
 
         public bool NeedsSetup => step != 0 || profile.Hardware.Devices.Count == 0;
+        public int OutputCount => profile.Hardware.Devices.Count;
         public bool Running => runtime != null;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
         public bool Active => Running || waitingForDevice;
@@ -688,7 +689,7 @@ namespace WireSnd.App.WinForms
 
         string DeviceError(Exception e)
         {
-            journal(L.T("hc.failed", e.Message));
+            journal("! " + L.T("hc.failed", e.Message));
             return L.T("hc.problem");
         }
 
@@ -705,7 +706,7 @@ namespace WireSnd.App.WinForms
             {
                 if (!File.Exists(ProfilePath)) return null;
                 var r = ProfileJson.Read(File.ReadAllText(ProfilePath));
-                if (r.Profile == null) { journal(L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); note = L.T("hc.invalid"); return null; }
+                if (r.Profile == null) { journal("! " + L.T("hc.importErrors", string.Join(Environment.NewLine, r.Errors))); note = L.T("hc.invalid"); return null; }
                 if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
                 if (!ValidProfile(r.Profile)) { note = L.T("hc.invalid"); return null; }
                 return r.Profile;

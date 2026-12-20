@@ -115,6 +115,10 @@ namespace WireSnd.App.WinForms
             chkLegacyUi.Text = L.T("app.classic");
             chkDelayAuto.Text = L.T("common.auto");
             btnCalibrate.Text = L.T("btn.calibrate");
+            searchLabel.Text = searchLog.AccessibleName = L.T("log.search");
+            errorsOnly.Text = L.T("log.errors");
+            clearLog.Text = L.T("log.clear");
+            exportSummary.Text = L.T("log.export");
             btnOpenLogs.Text = L.T("btn.openLogs");
             btnCopyLog.Text = L.T("btn.copyLog");
             btnWizard.Text = L.T("app.wizard");

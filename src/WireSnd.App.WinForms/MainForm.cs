@@ -144,6 +144,10 @@ namespace WireSnd.App.WinForms
             chkDelayAuto.CheckedChanged += (s, e) => DelayChanged();
             numDelay.ValueChanged += (s, e) => DelayChanged();
             btnOpenLogs.Click += (s, e) => OpenLogFolder();
+            searchLog.TextChanged += (s, e) => RenderHistory();
+            errorsOnly.CheckedChanged += (s, e) => RenderHistory();
+            clearLog.Click += (s, e) => { DrainLog(NowMs); history.Clear(); log.Clear(); };
+            exportSummary.Click += (s, e) => ExportSummary();
             btnCopyLog.Click += (s, e) => CopyLog();
             btnCalibrate.Click += (s, e) => Calibrate(5000);
             timer.Tick += (s, e) => Tick();
@@ -301,7 +305,7 @@ namespace WireSnd.App.WinForms
         {
             calibrating = false;
             if (!IsMine(s)) return;   // roles were restarted meanwhile
-            if (r == null) { Log(L.T("cal.fail", error)); return; }
+            if (r == null) { LogError(L.T("cal.fail", error)); return; }
             Log(L.T("cal.result",
                 r.RttP50Ms, r.RttP95Ms, r.VarP99Ms, r.VarMaxMs, r.LossPct,
                 r.MaxBurst > 1 ? L.T("cal.bursts", r.MaxBurst) : ""));
