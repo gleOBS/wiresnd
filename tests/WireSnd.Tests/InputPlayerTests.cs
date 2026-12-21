@@ -390,29 +390,6 @@ namespace WireSnd.Tests
             }
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void RevocationUsesTheIdentityAtOpenEvenIfDeviceDetailsChange(bool editNowPlaying)
-        {
-            var gate = OpenGate();
-            using var player = new InputPlayer(gate);
-            var sender = Dev();
-            string original = sender.Id;
-            using var session = player.Open(InputService.AirPlay, sender);
-            Assert.NotNull(session);
-            Assert.True(session.Write(Const(Target, 0.25f), Target, Rate));
-
-            var editable = editNowPlaying ? player.NowPlaying.Device : sender;
-            editable.Id = "mac:BB"; // another allowed sender
-            gate.SetRule(original, DeviceRule.Blocked);
-
-            Assert.True(session.Closed);
-            Assert.False(session.Write(Const(1, 0.25f), 1, Rate));
-            Assert.Null(player.NowPlaying);
-            Assert.True(AllZero(Render(player, 480)));
-        }
-
         [Fact]
         public void Open_is_refused_when_the_gate_says_no()
         {
@@ -562,6 +539,29 @@ namespace WireSnd.Tests
                 Assert.Null(p.Open(InputService.AirPlay, Dev()));
                 Assert.False(p.HasSession);
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RevocationUsesTheIdentityAtOpenEvenIfDeviceDetailsChange(bool editNowPlaying)
+        {
+            var gate = OpenGate();
+            using var player = new InputPlayer(gate);
+            var sender = Dev();
+            string original = sender.Id;
+            using var session = player.Open(InputService.AirPlay, sender);
+            Assert.NotNull(session);
+            Assert.True(session.Write(Const(Target, 0.25f), Target, Rate));
+
+            var editable = editNowPlaying ? player.NowPlaying.Device : sender;
+            editable.Id = "mac:BB"; // another allowed sender
+            gate.SetRule(original, DeviceRule.Blocked);
+
+            Assert.True(session.Closed);
+            Assert.False(session.Write(Const(1, 0.25f), 1, Rate));
+            Assert.Null(player.NowPlaying);
+            Assert.True(AllZero(Render(player, 480)));
         }
     }
 }
