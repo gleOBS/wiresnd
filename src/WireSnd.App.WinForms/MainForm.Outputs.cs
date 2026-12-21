@@ -353,7 +353,7 @@ namespace WireSnd.App.WinForms
             if (loading || roomsSyncing) return;
             r.UserAtMs = NowMs;
             r.Sink?.SetVolume(r.Volume.Value * 10, r.Mute.Checked);
-            SaveSettings();
+            SaveSettings(soon: true);
         }
 
         void OutputTrimChanged(OutputRow r)
@@ -361,7 +361,7 @@ namespace WireSnd.App.WinForms
             if (loading || roomsSyncing) return;
             r.UserAtMs = NowMs;
             if (r.Sink != null) r.Sink.TrimMs = (int)r.Trim.Value;
-            SaveSettings();
+            SaveSettings(soon: true);
         }
 
         void OutputEnabledChanged(OutputRow r)
@@ -549,7 +549,7 @@ namespace WireSnd.App.WinForms
             if (c.Volume != v || c.Muted != muted || c.TrimMs != trim)
             {
                 c.Volume = v; c.Muted = muted; c.TrimMs = trim;
-                settings.Save();
+                settings.SaveSoon();
             }
         }
 

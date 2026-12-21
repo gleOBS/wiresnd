@@ -96,5 +96,34 @@ namespace WireSnd.Tests
             Assert.Equal(SettingsSource.Backup, SettingsFile.Read(Main, out var lines));
             Assert.Equal("GroupKeyDpapi=", Assert.Single(lines));
         }
+
+        [Fact]
+        public void DamagedFileIsKeptAsideAndNoLongerBlocksSaving()
+        {
+            File.WriteAllText(Main + ".damaged", "older");
+            File.WriteAllText(Main, "\0\0");
+            Assert.True(SettingsFile.SetAside(Main));
+            Assert.Equal("\0\0", File.ReadAllText(Main + ".damaged"));
+            SettingsFile.Write(Main, ["Volume=3"]);
+            Assert.Equal(SettingsSource.Main, SettingsFile.Read(Main, out _));
+        }
+
+        [Fact]
+        public void SliderChangesAreWrittenOnceAfterTheyRest()
+        {
+            long now = 0;
+            var save = new SettledSave(() => now, 500);
+            int writes = 0;
+            for (; now < 3000; now += 100)
+            {
+                if (now < 1000) save.Start();
+                if (save.Take()) writes++;
+            }
+            Assert.Equal(1, writes);
+            save.Start();
+            save.Cancel();   // an immediate save has already written it
+            now += 1000;
+            Assert.False(save.Take());
+        }
     }
 }

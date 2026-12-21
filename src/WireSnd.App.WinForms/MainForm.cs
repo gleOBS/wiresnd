@@ -207,7 +207,7 @@ namespace WireSnd.App.WinForms
 
         static string SelectedId(ComboBox cmb) => (cmb.SelectedItem as DeviceChoice)?.Id;
 
-        void SaveSettings()
+        void SaveSettings(bool soon = false)
         {
             settings.Source = chkSource.Checked;
             settings.Sink = chkSink.Checked;
@@ -217,7 +217,8 @@ namespace WireSnd.App.WinForms
             settings.Bitrate = (cmbBitrate.SelectedItem as BitrateChoice)?.Bitrate ?? 160_000;
             settings.DelayAuto = chkDelayAuto.Checked;
             if (!chkDelayAuto.Checked) settings.DelayMs = (int)numDelay.Value;
-            settings.Save();
+            if (soon) settings.SaveSoon();
+            else settings.Save();
         }
 
         void DelayChanged()
@@ -256,6 +257,7 @@ namespace WireSnd.App.WinForms
         {
             long now = NowMs;
             DrainLog(now);
+            settings.SaveIfDue();
             homeCinema.UpdateLevels(now);
             UpdateRecovery(now);
             CheckDefaultDevice(now);

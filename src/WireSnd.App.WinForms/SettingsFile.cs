@@ -115,6 +115,19 @@ namespace WireSnd.App.WinForms
             }
         }
 
+        /// <summary>Renames a damaged file, so that settings can be saved again.</summary>
+        public static bool SetAside(string path)
+        {
+            try
+            {
+                string damaged = path + ".damaged";
+                File.Delete(damaged);
+                File.Move(path, damaged);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return false; }
+        }
+
         static bool IsGood(string path)
         {
             try { return File.Exists(path) && !IsDamaged(File.ReadAllText(path, Encoding.UTF8)); }
@@ -138,6 +151,30 @@ namespace WireSnd.App.WinForms
         {
             try { File.Delete(path); }
             catch (Exception) { }
+        }
+    }
+
+    /// <summary>One write after a run of changes: due when nothing has changed for a while. UI thread only.</summary>
+    sealed class SettledSave
+    {
+        readonly Func<long> nowMs;
+        readonly long quietMs;
+        long since = -1;
+
+        public SettledSave(Func<long> nowMs = null, long quietMs = 500)
+        {
+            this.nowMs = nowMs ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency);
+            this.quietMs = quietMs;
+        }
+
+        public void Start() => since = nowMs();
+        public void Cancel() => since = -1;
+
+        public bool Take()
+        {
+            if (since < 0 || nowMs() - since < quietMs) return false;
+            since = -1;
+            return true;
         }
     }
 }

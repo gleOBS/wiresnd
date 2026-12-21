@@ -163,7 +163,7 @@ namespace WireSnd.App.WinForms
                 CancelSignals();
                 runtime?.Engine.SetVolumeDb(Volume);
                 settings.CinemaDb = Volume;
-                settings.Save();
+                settings.SaveSoon();
                 ShowVolume();
             };
             chkMute.CheckedChanged += (s, e) =>

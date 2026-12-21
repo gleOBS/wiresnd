@@ -99,7 +99,13 @@ namespace WireSnd.App.WinForms
             {
                 source = SettingsFile.Read(FilePath, out var lines);
                 if (source == SettingsSource.Missing) { s.EnsureRoomIds(); return s; }
-                if (source == SettingsSource.Damaged) { s.loadFailed = true; s.EnsureRoomIds(); return s; }
+                if (source == SettingsSource.Damaged)
+                {
+                    // Nothing to recover. The defaults keep every role and the players off; the file stays for inspection.
+                    s.loadFailed = !SettingsFile.SetAside(FilePath);
+                    s.EnsureRoomIds();
+                    return s;
+                }
                 var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var access = InputGate.ReadAccessSettings(lines);
                 s.InputOnlyAllowed = access.OnlyAllowed;
@@ -208,8 +214,14 @@ namespace WireSnd.App.WinForms
 
         public bool Save() => TrySave(storedKey.EncodedValues);
 
+        /// <summary>For values that change many times a second (a volume slider): the file is written once they rest.</summary>
+        public void SaveSoon() => settled.Start();
+        public void SaveIfDue() { if (settled.Take()) Save(); }
+        readonly SettledSave settled = new SettledSave();
+
         bool TrySave(IReadOnlyList<string> encodedKeys)
         {
+            settled.Cancel();   // everything pending is in this write
             if (loadFailed) return false;
             try
             {
