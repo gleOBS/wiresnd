@@ -11,7 +11,7 @@ namespace WireSnd.Platform.Windows
 {
     /// <summary>
     /// WASAPI loopback of an output device (on the source PC: the VB-Cable input that applications play into).
-    /// Converts to 48 kHz stereo float and timestamps each block with the device's QPC position.
+    /// Converts to 48 kHz stereo float (a surround device is downmixed) and timestamps each block with the device's QPC position.
     /// Loopback is polled: event-driven loopback is not available before Windows 10.
     /// </summary>
     public sealed class WasapiLoopbackCapture : IAudioCapture
@@ -89,6 +89,9 @@ namespace WireSnd.Platform.Windows
                 var resampler = fmt.SampleRate != SampleTimeline.SampleRate ? new SincResampler(fmt.SampleRate, SampleTimeline.SampleRate, capacity) : null;
                 var raw = new byte[checked(capacity * fmt.BlockAlign)];
                 var stereo = new float[checked(capacity * 2)];
+                // a surround endpoint is folded to stereo (microphones keep their first two channels: calibration)
+                var mixer = loopback ? LoopbackStereoMixer.TryCreate(fmt.ChannelMask, fmt.Channels, fmt.SampleRate) : null;
+                var surround = mixer == null ? null : new float[checked(capacity * fmt.Channels)];
                 var out48 = resampler == null ? null : new float[checked(resampler.MaxOutput(capacity) * 2)];
 
                 mmcss = Mmcss.Join();
@@ -115,7 +118,13 @@ namespace WireSnd.Platform.Windows
                         }
                         cap.ReleaseBuffer(frames);
                         if (n == 0) continue;
-                        if (!silent) ToStereo(raw, n, fmt, stereo);
+                        if (mixer != null)
+                        {
+                            if (silent) Array.Clear(surround, 0, n * fmt.Channels);
+                            else ToFloats(raw, n, fmt, surround);
+                            mixer.Process(surround, n, stereo);      // silence too: the overload gain recovers in it
+                        }
+                        else if (!silent) ToStereo(raw, n, fmt, stereo);
 
                         long hostNs = qpc != 0 && (flags & CoreAudio.BufferFlagsTimestampError) == 0
                             ? (long)qpc * 100   // 100 ns units of the same QPC that StopwatchClock reads
@@ -162,6 +171,14 @@ namespace WireSnd.Platform.Windows
                 dst[2 * i] = Sample(raw, o, fmt, bps);
                 dst[2 * i + 1] = Sample(raw, o + right * bps, fmt, bps);
             }
+        }
+
+        static void ToFloats(byte[] raw, int frames, WaveFormatInfo fmt, float[] dst)
+        {
+            int ch = fmt.Channels, bps = fmt.Bits / 8;
+            for (int i = 0; i < frames; i++)
+                for (int c = 0; c < ch; c++)
+                    dst[i * ch + c] = Sample(raw, i * fmt.BlockAlign + c * bps, fmt, bps);
         }
 
         static float Sample(byte[] b, int o, WaveFormatInfo fmt, int bps)
