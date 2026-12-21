@@ -62,6 +62,7 @@ namespace WireSnd.Inputs.Dlna
         // under st
         string transport = "NO_MEDIA_PRESENT", status = "OK";
         string uri = "", uriMeta = "", nextUri = "", nextMeta = "", title = "", mime = "";
+        string nextBy;   // id of the controller that queued nextUri
         long durationMs = -1, startMs;
         Job job;
         IInputSession session;
@@ -386,6 +387,9 @@ namespace WireSnd.Inputs.Dlna
                 StopNow(false, caller);
                 lock (st)
                 {
+                    // a queued track belongs to what it was queued behind: not to another track or another controller.
+                    // Queued before anything was loaded, it stays for the same controller.
+                    if ((uri.Length > 0 && uri != u) || nextBy != caller?.Id) nextUri = nextMeta = "";
                     uri = u;
                     uriMeta = meta;
                     mime = didl.Mime;
@@ -430,6 +434,7 @@ namespace WireSnd.Inputs.Dlna
                 RequireOwnerOfLoadedLocked(caller);
                 nextUri = u;
                 nextMeta = CleanMeta(rawMeta);
+                nextBy = caller?.Id;
                 Refresh();
             }
         }

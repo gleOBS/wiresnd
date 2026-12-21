@@ -2019,5 +2019,21 @@ namespace WireSnd.Tests
                 Assert.False(EventHub.CallbackPortAllowed(0));
             }
         }
+
+        [Fact]
+        public void SetUriForAnotherTrackDropsTheQueuedNextTrack()
+        {
+            using (var rig = new Rig(paced: true))
+            {
+                string a = rig.Audio.Url("/a.wav"), old = rig.Audio.Url("/old.wav"), b = rig.Audio.Url("/b.wav");
+                foreach (var path in new[] { "/a.wav", "/old.wav", "/b.wav" })
+                    rig.Audio.Routes[path] = new Resource { Data = Wav16(Samples(44100 * 8), 44100) };
+                Assert.Equal(200, rig.SetAndPlay(a).Status);
+                Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", old, "NextURIMetaData", "").Status);
+                Assert.Equal(200, rig.SetAndPlay(b).Status);
+                Assert.Equal("", rig.Avt("GetMediaInfo").Out["NextURI"]);
+                Assert.Equal(701, rig.Avt("Next").FaultCode);
+            }
+        }
     }
 }
