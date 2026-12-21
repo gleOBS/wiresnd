@@ -182,8 +182,17 @@ namespace WireSnd.App.WinForms
             Activate();
         }
 
+        /// <summary>A field that still has the focus gets no Leave when the window is closed or hidden.</summary>
+        void ApplyTypedFields()
+        {
+            ApplyGroupKey();
+            ApplySpeakerName();
+        }
+
         void HideToTray()
         {
+            ApplyTypedFields();
+            if (txtSource.Text.Trim() != settings.SourceIp) ApplyRoles();
             Hide();
             if (settings.TrayHintShown || tray == null) return;
             settings.TrayHintShown = true;
