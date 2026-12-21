@@ -130,7 +130,8 @@ namespace WireSnd.App.WinForms
             string text = settings.CinemaMode && homeCinema != null ? homeCinema.Summary : trayTipText;
             if (text.Length > 63) text = text.Substring(0, 63);
             if (text != trayText) { trayText = text; tray.Text = text; }
-            var icon = trayIcons.Get(trayState);
+            // trayState is Multiroom's; a cinema that lost its device is a problem of its own
+            var icon = trayIcons.Get(settings.CinemaMode && homeCinema?.WaitingForDevice == true ? TrayState.Problem : trayState);
             if (icon != trayShownIcon) { trayShownIcon = icon; tray.Icon = icon; }
             if (trayPanel != null && trayPanel.Visible)
             {
@@ -188,6 +189,11 @@ namespace WireSnd.App.WinForms
             settings.TrayHintShown = true;
             settings.Save();
             tray.ShowBalloonTip(5000, L.T("tray.balloonTitle"), L.T("tray.balloonText", L.T("tray.exit")), ToolTipIcon.Info);
+        }
+
+        void CinemaAlert(string text)
+        {
+            if (!Visible) tray?.ShowBalloonTip(5000, L.T("nav.cinema"), text, ToolTipIcon.Warning);
         }
 
         void ShowHomeCinema()

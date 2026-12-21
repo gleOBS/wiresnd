@@ -202,6 +202,7 @@ hc.presetAll=Mostrar todos los ajustes
 hc.probe=Formatos de dispositivos
 hc.router.action=Acción
 hc.router.applied=Aplicado.
+hc.saved=Configuración guardada. Pulse «{0}» para reproducir.
 hc.router.apply=Comprobar y aplicar
 hc.router.badFilter=Fila {0}: filtro {1}
 hc.router.badNumber=Fila {0}: «{1}» no es un número: {2}

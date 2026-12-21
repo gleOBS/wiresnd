@@ -57,7 +57,7 @@ namespace WireSnd.App.WinForms
             original = setupBase = null;
             draft = null;
             step = 0;
-            if (commit) { protectOriginal = false; Status(L.T("hc.router.applied")); Save(); }
+            if (commit) { protectOriginal = false; Status(L.T("hc.saved", L.T("hc.start"))); Save(); }
             else Status(L.T("hc.stopped"));
             ClearControls(contents);
             BuildDeviceControls(commit ? null : originalEndpoints);

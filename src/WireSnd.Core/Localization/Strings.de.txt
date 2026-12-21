@@ -202,6 +202,7 @@ hc.presetAll=Alle Presets anzeigen
 hc.probe=Geräteformate
 hc.router.action=Aktion
 hc.router.applied=Angewendet.
+hc.saved=Einrichtung gespeichert. Klicken Sie zum Abspielen auf „{0}“.
 hc.router.apply=Prüfen und anwenden
 hc.router.badFilter=Zeile {0}: Filter {1}
 hc.router.badNumber=Zeile {0}: „{1}“ ist keine Zahl: {2}

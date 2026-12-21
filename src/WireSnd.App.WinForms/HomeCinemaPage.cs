@@ -67,6 +67,7 @@ namespace WireSnd.App.WinForms
         public bool NeedsSetup => step != 0 || profile.Hardware.Devices.Count == 0;
         public int OutputCount => profile.Hardware.Devices.Count;
         public bool Running => runtime != null;
+        public bool WaitingForDevice => waitingForDevice;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
         public bool Active => Starting || Running || waitingForDevice;
 
@@ -612,9 +613,9 @@ namespace WireSnd.App.WinForms
             var outs = cmbOutputs.Select(c => c.SelectedItem as AudioDeviceInfo).ToList();
             if (capture == null || capture.Id != endpoints.Source || outs.Count == 0 ||
                 outs.Where((o, i) => o == null || o.Id != endpoints.Output(profile.Hardware.Devices[i])).Any())
-            { Status(L.T("hc.noDevice")); return; }
-            if (outs.Any(o => o.Id == capture.Id)) { Status(L.T("hc.loopback")); return; }
-            if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Status(L.T("hc.sameOutput")); return; }
+            { Refuse("hc.noDevice"); return; }
+            if (outs.Any(o => o.Id == capture.Id)) { Refuse("hc.loopback"); return; }
+            if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Refuse("hc.sameOutput"); return; }
 
             // Freeze the draft and keep the renderer silent until the UI accepts this exact attempt.
             var snapshot = new HomeCinemaProfile
@@ -677,8 +678,8 @@ namespace WireSnd.App.WinForms
                     }, token);
                     if (opening != pending || IsDisposed) return;
                     opening = null;
-                    if (changed) { StopRuntime(L.T("hc.setup.changed")); return; }
-                    if (multiroomBusy() || !selected) { StopRuntime(L.T("hc.multiroomBusy")); return; }
+                    if (changed) { Abort(L.T("hc.setup.changed")); return; }
+                    if (multiroomBusy() || !selected) { Abort(L.T("hc.multiroomBusy")); return; }
                     var error = System.Threading.Volatile.Read(ref failure);
                     if (error != null) throw error;
                     runtime = rt;
@@ -702,6 +703,29 @@ namespace WireSnd.App.WinForms
                     else if (runtime != rt) rt.Dispose();
                 }
             }
+        }
+
+        void Refuse(string key)
+        {
+            Status(L.T(key));
+            ShowDevices();
+        }
+
+        /// <summary>The device pickers are in a collapsed section; a problem with them opens it.</summary>
+        void ShowDevices()
+        {
+            if (step == 0 && !waitingForDevice) devicesOpen.Checked = true;
+        }
+
+        /// <summary>A start failed, or waiting for a lost device began: the tray tells it while the window is hidden.
+        /// Not raised by the retries.</summary>
+        public event Action<string> Alert;
+
+        /// <summary>A start attempt ends without a runtime and without retries.</summary>
+        void Abort(string reason)
+        {
+            StopRuntime(reason);
+            Alert?.Invoke(reason);
         }
 
         void CaptureStarted(AudioDeviceInfo capture, List<AudioDeviceInfo> outs, List<IMultichannelOutput> made)
@@ -744,7 +768,9 @@ namespace WireSnd.App.WinForms
         void DeviceFailed(string message)
         {
             bool wait = opened || waitingForDevice, first = !waitingForDevice;
+            if (wait && first) ShowDevices();   // before waitingForDevice is set
             StopRuntime(wait ? message + Environment.NewLine + L.T("hc.waitDevice") : message, first, wait);
+            if (first) Alert?.Invoke(wait ? L.T("hc.waitDevice") : message);
         }
 
         void Retry()

@@ -202,6 +202,7 @@ hc.presetAll=Показати всі пресети
 hc.probe=Формати пристроїв
 hc.router.action=Дія
 hc.router.applied=Застосовано.
+hc.saved=Налаштування збережено. Натисніть «{0}», щоб увімкнути звук.
 hc.router.apply=Перевірити й застосувати
 hc.router.badFilter=Рядок {0}: фільтр {1}
 hc.router.badNumber=Рядок {0}: «{1}» не число: {2}

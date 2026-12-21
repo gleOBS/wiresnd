@@ -128,6 +128,7 @@ namespace WireSnd.App.WinForms
             InitWizard();
             InitLanguage();
             homeCinema = new HomeCinemaPage(this, () => !CanPlayCinema(), settings, c => StylePage(c, modernView), Log);
+            homeCinema.Alert += CinemaAlert;
             InitView();
             ApplyTexts();   // every text of the shared controls; the layout below only places them
             ApplyView();

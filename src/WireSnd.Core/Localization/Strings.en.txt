@@ -202,6 +202,7 @@ hc.presetAll=Show all presets
 hc.probe=Device formats
 hc.router.action=Action
 hc.router.applied=Applied.
+hc.saved=Setup saved. Press “{0}” to play.
 hc.router.apply=Check and apply
 hc.router.badFilter=Row {0}: filter {1}
 hc.router.badNumber=Row {0}: “{1}” is not a number: {2}
