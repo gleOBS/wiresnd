@@ -39,5 +39,15 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(width, CinemaRefresh.AvailableWidth(width + 17, false, 17));
             Assert.Equal(width, CinemaRefresh.AvailableWidth(width, true, 17));
         }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, false)]
+        public void OnlyForegroundStartLocksControls(bool starting, bool waiting, bool busy)
+        {
+            Assert.Equal(busy, CinemaRefresh.Busy(starting, waiting));
+        }
     }
 }

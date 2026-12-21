@@ -26,6 +26,9 @@ namespace WireSnd.App.WinForms
             return result;
         }
 
+        // A retry for a lost device runs in the background: the controls stay as they are while waiting.
+        public static bool Busy(bool starting, bool waiting) => starting && !waiting;
+
         // Reserve the scrollbar gutter on both sides of the AutoScroll threshold.
         public static int AvailableWidth(int client, bool scrolling, int scrollbar) =>
             scrolling ? client : client - scrollbar;

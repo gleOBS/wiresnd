@@ -420,6 +420,7 @@ namespace WireSnd.App.WinForms
             profile.Sound = item.Preset.Clone();
             if (!chkAllPresets.Checked) FillPresets();
             Save();
+            DropStaleAttempt();
             if (Running) { StopRuntime(null); StartRuntime(); }   // the engine takes the preset when it is made
         }
 
@@ -430,6 +431,7 @@ namespace WireSnd.App.WinForms
             if (d.LatencyMs == ms) return;
             d.LatencyMs = ms;
             Save();
+            DropStaleAttempt();
             if (Running) { StopRuntime(null); StartRuntime(); }
         }
 
@@ -469,6 +471,7 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
+            DropStaleAttempt();
             if (profile.Hardware.Devices.Any(d => d.Assignments.Count == 0))
             {
                 // Legacy channel roles come from links. Rebind without applying pending edits.
@@ -630,7 +633,9 @@ namespace WireSnd.App.WinForms
                 opening = pending;
                 var token = pending.Token;
                 opened = false;
-                if (!keepMeasurement) Status(L.T("in.starting"), starting: true);
+                // A background retry keeps the waiting text until it succeeds or fails.
+                if (waitingForDevice) showingStartStatus = true;
+                else if (!keepMeasurement) Status(L.T("in.starting"), starting: true);
                 ApplyTexts();
                 try
                 {
@@ -739,11 +744,7 @@ namespace WireSnd.App.WinForms
         void DeviceFailed(string message)
         {
             bool wait = opened || waitingForDevice, first = !waitingForDevice;
-            StopRuntime(wait ? message + Environment.NewLine + L.T("hc.waitDevice") : message, first);
-            if (!wait) return;
-            waitingForDevice = true;
-            retryTimer.Start();
-            ApplyTexts();
+            StopRuntime(wait ? message + Environment.NewLine + L.T("hc.waitDevice") : message, first, wait);
         }
 
         void Retry()
@@ -751,7 +752,18 @@ namespace WireSnd.App.WinForms
             if (Starting) return;
             if (!waitingForDevice || Running) { retryTimer.Stop(); return; }
             if (multiroomBusy()) { StopRuntime(L.T("hc.multiroomBusy")); return; }
+            if (Choosing(this)) return;   // the next tick tries again after the list closes
             StartRuntime();
+        }
+
+        /// <summary>A background attempt works on a copy of the profile made before this edit, so it must not be accepted.
+        /// The retry timer starts a fresh one.</summary>
+        void DropStaleAttempt()
+        {
+            if (!waitingForDevice) return;
+            var pending = opening;
+            opening = null;
+            pending?.Cancel();
         }
 
         /// <summary>Pink-noise bursts, one channel at a time, to check which speaker is which (§19): at the volume of the
@@ -801,15 +813,17 @@ namespace WireSnd.App.WinForms
             return new StereoCaptureAdapter(stereo);
         }
 
-        void StopRuntime(string message, bool log = true)
+        void StopRuntime(string message, bool log = true, bool wait = false)
         {
             lastPoll = runningSince = lastInput = lastOutput = 0;
             for (int i = 0; i < outputTimes.Count; i++) outputTimes[i] = 0;
             var pending = opening;
             opening = null;
             pending?.Cancel();
-            waitingForDevice = false;
+            // Set before any refresh: a failed retry must not show the stopped state in between.
+            waitingForDevice = wait;
             retryTimer.Stop();
+            if (wait) retryTimer.Start();
             if (calibration != null) EndMeasurement(null);
             var r = runtime;
             runtime = null;
@@ -852,7 +866,7 @@ namespace WireSnd.App.WinForms
         void Status(string text, bool starting = false)
         {
             showingStartStatus = starting;
-            txtStatus.Text = text;
+            if (txtStatus.Text != text) txtStatus.Text = text;   // reassigning resets scroll and selection
         }
 
         HomeCinemaProfile LoadSaved(out string note)

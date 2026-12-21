@@ -156,7 +156,7 @@ namespace WireSnd.App.WinForms
         {
             if (roomName == null || step != 0) return;
             var rt = runtime;
-            string source = rt == null ? L.T(Starting ? "in.starting" : "hc.stopped") : SourceText(rt.SourceLayout);
+            string source = rt == null ? L.T(CinemaRefresh.Busy(Starting, waitingForDevice) ? "in.starting" : "hc.stopped") : SourceText(rt.SourceLayout);
             string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + cmbPreset.Text : cmbPreset.Text;
             string room = roomName.Length == 0 ? L.T("hc.setup.custom") : roomName;
             pathText.Text = source + "   →   " + process + "   →   " + room + " · " + L.T("hc.assigned", positions.Count);
