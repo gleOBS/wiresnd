@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\WireSnd.Platform.Windows\Interop\ActivationResult.cs" Link="ActivationResult.cs" />
+    <Compile Include="..\..\src\WireSnd.Platform.Windows\WasapiError.cs" Link="WasapiError.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\CinemaRefresh.cs" Link="CinemaRefresh.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\AppLogWriter.cs" Link="AppLogWriter.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\StoredGroupKey.cs" Link="StoredGroupKey.cs" />

@@ -393,7 +393,7 @@ namespace WireSnd.Platform.Windows
 
         /// <summary>A COM refusal we can fall back from; a lost device is not one.</summary>
         static bool Recoverable(Exception ex) =>
-            ((ex is COMException || ex is InvalidCastException) && !WasapiError.DeviceGone(ex.HResult))
+            (WasapiError.FromHResult(ex) && !WasapiError.DeviceGone(ex.HResult))
             || ex is NotSupportedException;
 
         static string Reason(Exception ex)

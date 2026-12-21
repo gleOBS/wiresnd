@@ -110,7 +110,7 @@ namespace WireSnd.Platform.Windows
                     r.DefaultPeriodHns = def;
                     r.MinimumPeriodHns = min;
                 }
-                catch (COMException ex) { r.Errors.Add("GetDevicePeriod: " + Hr(ex)); }
+                catch (Exception ex) when (WasapiError.FromHResult(ex)) { r.Errors.Add("GetDevicePeriod: " + Hr(ex)); }
 
                 r.SharedEnginePeriods = EnginePeriods(dev, mix, r.Errors);
 
@@ -123,7 +123,7 @@ namespace WireSnd.Platform.Windows
                 r.Checks.Add(Check(client, ShareExclusive, f.SampleRate, f.Channels, 24, 24, f.ChannelMask, false));
                 r.Checks.Add(Check(client, ShareExclusive, f.SampleRate, f.Channels, 16, 16, f.ChannelMask, false));
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            catch (Exception ex) when (WasapiError.FromHResult(ex))
             {
                 r.Errors.Add(Hr(ex));
             }
@@ -171,7 +171,7 @@ namespace WireSnd.Platform.Windows
                 c3.GetSharedModeEnginePeriod(mix, out uint def, out uint fund, out uint min, out uint max);
                 return "default " + def + ", fundamental " + fund + ", min " + min + ", max " + max + " frames";
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            catch (Exception ex) when (WasapiError.FromHResult(ex))
             {
                 if ((uint)ex.HResult != 0x80004002) errors.Add("IAudioClient3: " + Hr(ex));   // E_NOINTERFACE = older Windows
                 return null;
