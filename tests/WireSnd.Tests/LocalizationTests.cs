@@ -268,7 +268,7 @@ namespace WireSnd.Tests
             var en = new HashSet<string>(L.Keys("en"));
             // keys made of a prefix and a value ("bitrate." + 96000) or a plural form
             Func<string, bool> dynamic = k => k.StartsWith("bitrate.", StringComparison.Ordinal) || k.StartsWith("plural.", StringComparison.Ordinal);
-            var unknown = asked.Where(k => !en.Contains(k) && !dynamic(k) && !k.EndsWith(".", StringComparison.Ordinal)).OrderBy(k => k).ToList();
+            var unknown = asked.Where(k => !en.Contains(k) && !dynamic(k) && !k.EndsWith('.')).OrderBy(k => k).ToList();
             Assert.True(unknown.Count == 0, "keys without an English text: " + string.Join(", ", unknown));
 
             string source = allText.ToString();

@@ -34,7 +34,7 @@ namespace WireSnd.Tests.HomeCinema
         [Fact]
         public void AllSchemesCompileForAllBasicPresets()
         {
-            foreach (SpeakerScheme scheme in Enum.GetValues(typeof(SpeakerScheme)))
+            foreach (SpeakerScheme scheme in Enum.GetValues<SpeakerScheme>())
             {
                 if (scheme == SpeakerScheme.Custom) continue;
                 var d = Device("box", Speakers.Layout(scheme, 8).ToArray());

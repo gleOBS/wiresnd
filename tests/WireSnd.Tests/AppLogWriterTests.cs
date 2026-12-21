@@ -9,7 +9,7 @@ using Xunit;
 namespace WireSnd.Tests
 {
     /// <summary>The log file writer (AppLogWriter.cs is compiled into the tests): lines reach the disk within about a second.</summary>
-    public class AppLogWriterTests : IDisposable
+    public sealed class AppLogWriterTests : IDisposable
     {
         readonly string dir = Path.Combine(Path.GetTempPath(), "wiresnd-logtest-" + Guid.NewGuid().ToString("N"));
 

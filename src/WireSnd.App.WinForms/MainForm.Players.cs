@@ -30,7 +30,7 @@ namespace WireSnd.App.WinForms
 
         InputsHost inputs;
 
-        CheckBox btnInputsEnabled;   // created on first use (NewToggle is an instance method)
+        ToggleSwitch btnInputsEnabled;   // created on first use (NewToggle is an instance method)
         readonly CheckBox chkAirPlay = new CheckBox { Name = "chkAirPlay", Text = "AirPlay (iPhone, iPad, Mac)", AutoSize = true };
         readonly CheckBox chkDlna = new CheckBox { Name = "chkDlna", Text = "DLNA (Android, Samsung, Windows)", AutoSize = true };
         readonly CheckBox chkBluetooth = new CheckBox { Name = "chkBluetooth", Text = "Bluetooth", AutoSize = true };

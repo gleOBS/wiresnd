@@ -11,7 +11,7 @@ namespace WireSnd.Probe
             string command = args[0].ToLowerInvariant();
             if (command != "server" && command != "client" && command != "selftest") return null;
             bool client = command == "client";
-            if (client && (args.Length < 2 || args[1].StartsWith("-", StringComparison.Ordinal))) return null;
+            if (client && (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]) || args[1][0] == '-')) return null;
 
             // Never ignore a misspelled key option: that would start a public server.
             var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

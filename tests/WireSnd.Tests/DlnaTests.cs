@@ -1503,7 +1503,7 @@ namespace WireSnd.Tests
 
         static byte[] Ascii(string s) => Encoding.ASCII.GetBytes(s);
 
-        static byte[] ReadAll(Stream s)
+        static byte[] ReadAll(HttpMediaStream s)
         {
             var ms = new MemoryStream();
             var buf = new byte[1000];

@@ -89,7 +89,7 @@ namespace WireSnd.Platform.Windows
 
         const long MaxSpoolBytes = 256L * 1024 * 1024;
 
-        static MemoryStream SpoolToMemory(Stream s)
+        static MemoryStream SpoolToMemory(HttpMediaStream s)
         {
             var ms = new MemoryStream();
             var buf = new byte[65536];

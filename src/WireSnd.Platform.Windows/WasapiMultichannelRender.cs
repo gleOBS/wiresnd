@@ -255,7 +255,7 @@ namespace WireSnd.Platform.Windows
         }
 
         /// <summary>Shared mode in the mix format: IAudioClient3 at the minimum engine period, else a 10 ms buffer.</summary>
-        Opened OpenShared(IMMDevice dev)
+        static Opened OpenShared(IMMDevice dev)
         {
             object o3 = null;
             try
@@ -307,7 +307,7 @@ namespace WireSnd.Platform.Windows
         }
 
         /// <summary>Exclusive mode at the device's default period; null (with the reason) if no candidate format opens.</summary>
-        Opened OpenExclusive(IMMDevice dev, out string refusal)
+        static Opened OpenExclusive(IMMDevice dev, out string refusal)
         {
             refusal = null;
             IAudioClient c = Activate(dev);

@@ -82,7 +82,7 @@ namespace WireSnd.Tests
             Assert.False(g.Enabled);
             Assert.Equal(InputAccessMode.OnlyAllowed, g.Mode);
             Assert.False(g.HasAllowedDevices);
-            foreach (InputService s in Enum.GetValues(typeof(InputService)))
+            foreach (InputService s in Enum.GetValues<InputService>())
             {
                 Assert.False(g.GetService(s));
                 Assert.False(g.IsServiceEnabled(s));

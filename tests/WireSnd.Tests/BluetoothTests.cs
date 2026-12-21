@@ -259,7 +259,7 @@ namespace WireSnd.Tests
             Assert.DoesNotContain(rig.Set.Snapshot(), p => p.State == "ожидает");
             // whatever was opened in between was also closed
             var all = first.Result;
-            Assert.True(all.Count(c => c.Kind == BluetoothCommandKind.Open) == 0, "the stale yes opened a connection");
+            Assert.False(all.Any(c => c.Kind == BluetoothCommandKind.Open), "the stale yes opened a connection");
         }
 
         // ---- retries ----

@@ -39,7 +39,7 @@ namespace WireSnd.Core.Inputs
             this.cacheMs = cacheMs;
         }
 
-        static IEnumerable<IPAddress> ListInterfaceAddresses()
+        static List<IPAddress> ListInterfaceAddresses()
         {
             var l = new List<IPAddress>();
             foreach (var n in NetworkInterface.GetAllNetworkInterfaces())

@@ -92,7 +92,7 @@ namespace WireSnd.Inputs.Dlna
             return def;
         }
 
-        static bool ReadExact(Stream s, byte[] buf, int n)
+        static bool ReadExact(HttpMediaStream s, byte[] buf, int n)
         {
             int got = 0;
             while (got < n)
@@ -107,7 +107,7 @@ namespace WireSnd.Inputs.Dlna
         static uint U32(byte[] b, int o) => (uint)(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24);
         static int U16(byte[] b, int o) => b[o] | b[o + 1] << 8;
 
-        static IMediaDecoder TryOpenWav(HttpMediaStream s, long startMs)
+        static PcmDecoder TryOpenWav(HttpMediaStream s, long startMs)
         {
             var head = new byte[12];
             if (!ReadExact(s, head, 12)) return null;

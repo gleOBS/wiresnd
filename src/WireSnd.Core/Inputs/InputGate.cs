@@ -219,9 +219,10 @@ namespace WireSnd.Core.Inputs
             lock (gate)
                 foreach (var d in devices.Values)
                     list.Add(new KnownDevice { Id = d.Id, Name = d.Name, Alias = d.Alias, Rule = d.Rule, LastService = d.LastService, LastSeenUtc = d.LastSeenUtc, LastAllowed = d.LastAllowed });
+            var byName = StringComparer.CurrentCultureIgnoreCase;
             list.Sort((a, b) =>
             {
-                int c = string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase);
+                int c = byName.Compare(a.DisplayName, b.DisplayName);
                 return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
             });
             return list;

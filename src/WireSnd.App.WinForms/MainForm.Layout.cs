@@ -28,7 +28,7 @@ namespace WireSnd.App.WinForms
         readonly Label lblPageTitle = new Label { AutoSize = true, Tag = "title" };
 
         CheckBox chkLegacyUi, chkDark;
-        Control viewRoot, playersRoot;
+        Panel viewRoot, playersRoot;
         NavList nav;
         TabControl tabs;
         readonly List<Control> pageHosts = new List<Control>();

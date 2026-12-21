@@ -95,7 +95,7 @@ namespace WireSnd.Tests
                     () => { if (ClockFails) throw new InvalidOperationException("clock"); lock (Order) return Now; });
             }
 
-            IAudioOutput OpenOutput()
+            FakeOutput OpenOutput()
             {
                 if (OpenFailure != null) throw OpenFailure;
                 var o = new FakeOutput();

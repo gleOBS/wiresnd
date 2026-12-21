@@ -107,7 +107,7 @@ namespace WireSnd.Core.Session
         readonly ClockSyncServer clockServer;
         readonly ProbeServer probe;
         readonly StreamCodec codec;
-        readonly IFrameEncoder encoder;
+        readonly OpusFrameEncoder encoder;
         readonly SampleTimeline timeline = new SampleTimeline();
         readonly object gate = new object();       // capture thread vs housekeeping: the sample scale
         readonly object ringGate = new object();   // frame ring: emit vs retransmission

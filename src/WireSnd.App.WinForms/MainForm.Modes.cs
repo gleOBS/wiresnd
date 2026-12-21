@@ -16,7 +16,7 @@ namespace WireSnd.App.WinForms
         bool CanPlayMultiroom() => PlaybackRules.CanStart(Mode, PlaybackMode.Multiroom,
             false, false, homeCinema?.Active == true);
 
-        Panel WithModeBar(Control body)
+        Panel WithModeBar(TableLayoutPanel body)
         {
             var root = new Panel();
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(S(16), S(8), S(8), S(8)) };

@@ -374,7 +374,7 @@ namespace WireSnd.Tests
             int i = h.IndexOf(name + "=", StringComparison.Ordinal) + name.Length + 1;
             int j = i;
             while (j < h.Length && char.IsDigit(h[j])) j++;
-            return int.Parse(h.Substring(i, j - i), CultureInfo.InvariantCulture);
+            return int.Parse(h.AsSpan(i, j - i), CultureInfo.InvariantCulture);
         }
 
         void ResendLoop()

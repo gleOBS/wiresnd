@@ -44,6 +44,8 @@ namespace WireSnd.Tests
         }
 
         [Theory]
+        [InlineData("client ")]
+        [InlineData("client --duration 5")]
         [InlineData("server --kee test")]
         [InlineData("server -key test")]
         [InlineData("server --key first --KEY second")]

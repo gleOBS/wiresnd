@@ -77,7 +77,7 @@ namespace WireSnd.Platform.Windows
         static string ProbeApi() => WinRtBluetoothBackend.ProbeApi();
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static IBluetoothBackend CreateBackend(IBluetoothHost host) => new WinRtBluetoothBackend(host);
+        static WinRtBluetoothBackend CreateBackend(IBluetoothHost host) => new WinRtBluetoothBackend(host);
 #else
         static IBluetoothBackend CreateBackend(IBluetoothHost host) => throw new PlatformNotSupportedException(unsupportedReason);
 #endif
@@ -86,7 +86,7 @@ namespace WireSnd.Platform.Windows
         {
             try
             {
-                var v = new OsVersionInfo { Size = Marshal.SizeOf(typeof(OsVersionInfo)) };
+                var v = new OsVersionInfo { Size = Marshal.SizeOf<OsVersionInfo>() };
                 if (RtlGetVersion(ref v) == 0)
                     return v.Major > major || (v.Major == major && (v.Minor > minor || (v.Minor == minor && v.Build >= build)));
             }

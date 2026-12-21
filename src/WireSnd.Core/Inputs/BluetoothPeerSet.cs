@@ -265,9 +265,10 @@ namespace WireSnd.Core.Inputs
                 foreach (var p in peers.Values)
                     list.Add(new BluetoothPeer { Id = p.Id, Name = p.Name, State = StateText(p) });
             }
+            var byName = StringComparer.CurrentCultureIgnoreCase;
             list.Sort((a, b) =>
             {
-                int c = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                int c = byName.Compare(a.Name, b.Name);
                 return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
             });
             return list;
