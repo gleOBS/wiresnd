@@ -24,7 +24,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(JsonType.Null, x[2].Type);
             Assert.Equal(0, v["ü"].Count);
             Assert.Null(v["missing"]);
-            Assert.Equal(new[] { "a", "n", "ü" }, v.Properties.Select(p => p.Key));
+            Assert.Equal<string>(["a", "n", "ü"], v.Properties.Select(p => p.Key));
         }
 
         [Fact]
@@ -187,7 +187,7 @@ namespace WireSnd.Tests.HomeCinema
             var lfe = q.Routing.Links.Single(l => l.Id == "BM.LFE");
             Assert.Equal(120, lfe.Filters.Single().Frequency);
             Assert.Equal(-3.0103, q.Routing.Links.First(l => l.From == "FC" && l.To == "tv:0").GainDb);
-            Assert.Equal(new[] { "FL", "FR", "RL", "RR" }, q.Hardware.Devices[0].ChannelNames);
+            Assert.Equal<string>(["FL", "FR", "RL", "RR"], q.Hardware.Devices[0].ChannelNames);
             Assert.False(q.Hardware.Devices[0].Verified);
             Assert.Equal(100, q.Bass.ChannelCrossoverHz["SL"]);
             Assert.Equal(60.5, q.Bass.ChannelCrossoverHz["FL"]);
@@ -292,7 +292,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(v.Ok, v.ToString());
 
             var fc = p.Routing.Trace("FC", Fs);
-            Assert.Equal(new[] { "tv:0", "tv:1" }, fc.Select(t => t.Output).OrderBy(s => s));
+            Assert.Equal<string>(["tv:0", "tv:1"], fc.Select(t => t.Output).OrderBy(s => s));
             foreach (var t in fc) Assert.InRange(t.PeakDb, -3.05, -2.97);
 
             var lfe = p.Routing.Trace("LFE", Fs).Select(t => t.Output).ToList();

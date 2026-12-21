@@ -120,7 +120,7 @@ namespace WireSnd.Tests.HomeCinema
         [Fact]
         public void ButterworthSecondOrderSumIsNotFlatAndSaysSo()
         {
-            var x = new Crossover(48000, new[] { 120.0 }, FilterFamily.Butterworth, 2);
+            var x = new Crossover(48000, [120.0], FilterFamily.Butterworth, 2);
             Assert.False(x.ExactSum);
             Assert.True(x.MaxSumDeviationDb() > 2.5);
         }

@@ -231,7 +231,7 @@ namespace WireSnd.Tests.HomeCinema
                 p.Hardware.Devices[0].Trim(1).Muted = true;
                 library.Write("B", p, false);
                 Assert.ThrowsAny<System.IO.IOException>(() => library.Write("A", p, false));
-                Assert.Equal(new[] { "A", "B" }, library.Names());
+                Assert.Equal<string>(["A", "B"], library.Names());
                 Assert.False(library.Read("A").Profile.Hardware.Devices[0].Trim(1).Muted);
                 library.Write("A", p, true);
                 Assert.True(library.Read("A").Profile.Hardware.Devices[0].Trim(1).Muted);
@@ -331,7 +331,7 @@ namespace WireSnd.Tests.HomeCinema
             RoomLayout.Assign(hardware, layout);
             var quad = hardware.Devices.Single(d => d.Channels == 4);
             var pair = hardware.Devices.Single(d => d.Channels == 2);
-            Assert.Equal(new[] { "FL", "FR", "BL", "BR" }, quad.Assignments);
+            Assert.Equal<string>(["FL", "FR", "BL", "BR"], quad.Assignments);
             Assert.Equal(new[] { "FC", layout == "5.0" ? "FC" : "LFE" }, pair.Assignments);
             var profile = Speakers.Build(hardware);
             Assert.Equal(layout, RoomLayout.Describe(profile));
@@ -493,7 +493,7 @@ namespace WireSnd.Tests.HomeCinema
             var signal = new ChannelTest(Hardware(2, 2), 48000);
             var data = new[] { new[] { 1f, 1f }, new float[1] };
             Assert.ThrowsAny<ArgumentException>(() => signal.Fill(data, 1));
-            Assert.Equal(new[] { 1f, 1f }, data[0]);
+            Assert.Equal<float>([1f, 1f], data[0]);
             Assert.Equal((0, 0), signal.Current);
         }
     }

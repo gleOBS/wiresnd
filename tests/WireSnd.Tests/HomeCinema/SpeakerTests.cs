@@ -25,9 +25,9 @@ namespace WireSnd.Tests.HomeCinema
         {
             Assert.Equal(expected.Split(' '), Speakers.Suggest((uint)mask, expected.Split(' ').Length, out bool confirmed));
             Assert.True(confirmed);
-            Assert.Equal(new[] { "FL", "FR", "-" }, Speakers.Suggest(0x803, 3, out confirmed));
+            Assert.Equal<string>(["FL", "FR", "-"], Speakers.Suggest(0x803, 3, out confirmed));
             Assert.False(confirmed);
-            Assert.Equal(new[] { "FL", "FR" }, Speakers.Suggest(0, 2, out confirmed));
+            Assert.Equal<string>(["FL", "FR"], Speakers.Suggest(0, 2, out confirmed));
             Assert.False(confirmed);
         }
 
@@ -62,8 +62,8 @@ namespace WireSnd.Tests.HomeCinema
             var legacy = System.Text.Json.Nodes.JsonNode.Parse(current);
             foreach (var device in legacy["hardware"]["devices"].AsArray()) device.AsObject().Remove("assignments");
             var migrated = ProfileJson.Read(legacy.ToJsonString()).Profile;
-            Assert.Equal(new[] { "FC", "FC" }, Speakers.Describe(migrated, migrated.Hardware.Devices[1]));
-            Assert.Equal(new[] { "FL", "FR", "SL", "SR" }, Speakers.Describe(migrated, migrated.Hardware.Devices[0]));
+            Assert.Equal<string>(["FC", "FC"], Speakers.Describe(migrated, migrated.Hardware.Devices[1]));
+            Assert.Equal<string>(["FL", "FR", "SL", "SR"], Speakers.Describe(migrated, migrated.Hardware.Devices[0]));
             Assert.Equal(current, ProfileJson.Write(migrated));
             var draft = ProfileJson.Read(current).Profile.Hardware;
             foreach (var d in draft.Devices) d.Assignments = Speakers.Describe(migrated, d);
@@ -138,14 +138,14 @@ namespace WireSnd.Tests.HomeCinema
         public void StereoUsesAssignmentsEvenWithCustomPhysicalLabels()
         {
             var profile = Speakers.Build(Hardware(Device("box", "FR", "FL", "FC", "LFE", "-")));
-            profile.Hardware.Devices.Single().ChannelNames = new[] { "A", "B", "C", "Sub", "Spare" }.ToList();
+            profile.Hardware.Devices.Single().ChannelNames = ["A", "B", "C", "Sub", "Spare"];
             profile = ProfileJson.Read(ProfileJson.Write(profile)).Profile;
             var d = profile.Hardware.Devices.Single();
             Assert.Equal("Sub", d.ChannelNames[3]);
             var g = RouteEditing.StereoEverywhere(profile.Routing, profile.Hardware.Devices);
             Assert.Equal("FR", g.Links.Single(l => l.To == d.OutputId(0)).From);
             Assert.Equal("FL", g.Links.Single(l => l.To == d.OutputId(1)).From);
-            Assert.Equal(new[] { "FL", "FR" }, g.Links.Where(l => l.To == d.OutputId(2)).Select(l => l.From));
+            Assert.Equal<string>(["FL", "FR"], g.Links.Where(l => l.To == d.OutputId(2)).Select(l => l.From));
             Assert.DoesNotContain(g.Links, l => l.To == d.OutputId(3) && l.From != "BASS" || l.To == d.OutputId(4));
         }
 

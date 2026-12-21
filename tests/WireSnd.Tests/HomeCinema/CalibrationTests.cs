@@ -10,7 +10,7 @@ namespace WireSnd.Tests.HomeCinema
     {
         /// <summary>Plays the calibration through simulated devices and a room: each device's first channel reaches the
         /// microphone after its delay (ms) with its gain; the microphone starts earlier than playback.</summary>
-        static float[] Room(LatencyCalibration cal, HardwareProfile hw, double[] delayMs, double[] gain, int micLead, double noise)
+        static float[] Room(LatencyCalibration cal, HardwareProfile hw, ReadOnlySpan<double> delayMs, ReadOnlySpan<double> gain, int micLead, double noise)
         {
             var dev = hw.Devices.Select(d => new float[480 * d.Channels]).ToArray();
             var played = hw.Devices.Select(_ => new List<float>()).ToArray();
@@ -43,7 +43,7 @@ namespace WireSnd.Tests.HomeCinema
             var hw = DefaultProfiles.OwnerSetup().Hardware;
             var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30);
             // Realtek: 12 ms output + 3 ms air; TV: 30 ms bridge + 47 ms processing + 3 ms air
-            var mic = Room(cal, hw, new[] { 15.0, 80.0 }, new[] { 0.8, 0.3 }, 7000, 0.01);
+            var mic = Room(cal, hw, [15.0, 80.0], [0.8, 0.3], 7000, 0.01);
             var r = cal.Analyze();
             Assert.All(r, x => Assert.True(x.Heard, "confidence " + x.Confidence));
             Assert.Equal(0, r[0].LatencyMs, 1);
@@ -55,7 +55,7 @@ namespace WireSnd.Tests.HomeCinema
         {
             var hw = DefaultProfiles.OwnerSetup().Hardware;
             var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30);
-            var mic = Room(cal, hw, new[] { 40.0, 80.0 }, new[] { 0.0, 0.5 }, 100, 0.01);
+            var mic = Room(cal, hw, [40.0, 80.0], [0.0, 0.5], 100, 0.01);
             var r = cal.Analyze();
             Assert.False(r[0].Heard);
             Assert.True(r[1].Heard);

@@ -24,7 +24,7 @@ namespace WireSnd.Tests
         [Fact]
         public void The_languages_are_English_first_then_the_four()
         {
-            Assert.Equal(new[] { "en", "ru", "uk", "es", "de" }, L.Languages);
+            Assert.Equal<string>(["en", "ru", "uk", "es", "de"], L.Languages);
             Assert.Equal("en", L.Default);
         }
 
@@ -211,11 +211,13 @@ namespace WireSnd.Tests
                 // every count of rooms the program can show (up to 99) in every form of the language
                 for (int n = 0; n <= 99; n++) source.Add(L.In(lang, "tip.sendTo", L.PluralIn(lang, "plural.rooms", n)));
                 var sinks = sinkTips.Select(k => L.In(lang, k)).ToList();
+                source.Add("");
+                sinks.Add("");
                 int worst = 0;
-                foreach (string a in source.Concat(new[] { "" }))
-                    foreach (string b in sinks.Concat(new[] { "" }))
+                foreach (string a in source)
+                    foreach (string b in sinks)
                     {
-                        string both = string.Join(", ", new[] { a, b }.Where(x => x.Length > 0));
+                        string both = a.Length == 0 ? b : b.Length == 0 ? a : a + ", " + b;
                         if (both.Length == 0) continue;
                         string tip = L.In(lang, "tip.prefix", both);
                         worst = Math.Max(worst, tip.Length);
@@ -241,9 +243,10 @@ namespace WireSnd.Tests
         [Fact]
         public void The_states_of_a_bluetooth_device_differ_so_the_program_can_tell_them_apart()
         {
+            string[] keys = ["bt.state.connected", "bt.state.blocked", "bt.state.waiting"];
             foreach (string lang in L.Languages)
             {
-                var states = new[] { "bt.state.connected", "bt.state.blocked", "bt.state.waiting" }.Select(k => L.In(lang, k)).ToList();
+                var states = keys.Select(k => L.In(lang, k)).ToList();
                 Assert.Equal(states.Count, states.Distinct().Count());
             }
         }
