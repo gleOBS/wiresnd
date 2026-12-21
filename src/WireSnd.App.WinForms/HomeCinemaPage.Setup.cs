@@ -169,6 +169,7 @@ namespace WireSnd.App.WinForms
 
         void BuildAssignments()
         {
+            var updates = new List<Action>();
             var layout = new ComboBox { Width = ScaleWidth(120), DropDownStyle = ComboBoxStyle.DropDownList,
                 AccessibleName = L.T("hc.roomLayout") };
             foreach (var name in RoomLayout.Names)
@@ -178,15 +179,17 @@ namespace WireSnd.App.WinForms
                 layout.SelectionChangeCommitted += (s, e) =>
                 {
                     RoomLayout.Assign(draft, (string)layout.SelectedItem);
-                    ShowStep(2);
+                    // Programmatic selection does not fire SelectionChangeCommitted.
+                    foreach (var update in updates) update();
                 };
                 layout.SelectedItem = RoomLayout.Describe(new HomeCinemaProfile { Hardware = draft });
                 contents.Controls.Add(Row(Caption(L.T("hc.roomLayout")), layout));
             }
-            foreach (var d in draft.Devices) AddLayout(d, layout);
+            else { layout.Dispose(); layout = null; }
+            foreach (var d in draft.Devices) updates.Add(AddLayout(d, layout));
         }
 
-        void AddLayout(OutputDevice device, ComboBox layout)
+        Action AddLayout(OutputDevice device, ComboBox layout)
         {
             var scheme = new ComboBox { Width = ScaleWidth(185), DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = device.Name };
             var schemes = new List<SpeakerScheme>();
@@ -207,25 +210,29 @@ namespace WireSnd.App.WinForms
                 var role = new ComboBox { Width = ScaleWidth(65), DropDownStyle = ComboBoxStyle.DropDownList,
                     AccessibleName = device.Name + " " + (c + 1) };
                 role.Items.AddRange(Speakers.Roles);
-                role.SelectedItem = device.Assignments[c];
                 role.SelectionChangeCommitted += (s, e) =>
                 {
                     device.Verified = false;
-                    layout.SelectedIndex = -1;
+                    if (layout != null) layout.SelectedIndex = -1;
                     device.Assignments[channel] = (string)role.SelectedItem;
                     scheme.SelectedIndex = schemes.IndexOf(SpeakerScheme.Custom);
                 };
                 controls.Add(role);
                 fields.Controls.Add(Row(Caption((c + 1).ToString()), role));
             }
-            int match = schemes.FindIndex(x => RoomLayout.ForDevice(device, x).SequenceEqual(device.Assignments));
-            scheme.SelectedIndex = match < 0 ? schemes.IndexOf(SpeakerScheme.Custom) : match;
+            void SyncAssignments()
+            {
+                int match = schemes.FindIndex(x => RoomLayout.ForDevice(device, x).SequenceEqual(device.Assignments));
+                scheme.SelectedIndex = match < 0 ? schemes.IndexOf(SpeakerScheme.Custom) : match;
+                for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
+            }
+            SyncAssignments();
             scheme.SelectionChangeCommitted += (s, e) =>
             {
                 var chosen = schemes[scheme.SelectedIndex];
                 if (chosen == SpeakerScheme.Custom) return;
                 device.Verified = false;
-                layout.SelectedIndex = -1;
+                if (layout != null) layout.SelectedIndex = -1;
                 device.Assignments = RoomLayout.ForDevice(device, chosen);
                 for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
             };
@@ -234,6 +241,7 @@ namespace WireSnd.App.WinForms
             Speakers.Suggest((uint)device.ReportedMask, device.Channels, out bool maskKnown);
             if (!maskKnown) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
             contents.Controls.Add(fields);
+            return SyncAssignments;
         }
 
         bool PrepareDraft()

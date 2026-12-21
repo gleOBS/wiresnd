@@ -34,6 +34,23 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void RepeatedRoomChangesKeepDeviceBindingsAndIsolateManualEdits()
+        {
+            var saved = Hardware(4, 2);
+            var draft = saved.Clone();
+            var pair = draft.Devices[1];
+            foreach (string layout in new[] { "5.0", "5.1", "5.0" })
+            {
+                RoomLayout.Assign(draft, layout);
+                Assert.Same(pair, draft.Devices[1]);
+                Assert.Equal(layout == "5.0" ? "FC" : "LFE", pair.Assignments[1]);
+            }
+            pair.Assignments[1] = "LFE";
+            Assert.Equal("5.1", RoomLayout.Describe(new HomeCinemaProfile { Hardware = draft }));
+            Assert.Equal(new[] { "FL", "FR" }, saved.Devices[1].Assignments);
+        }
+
+        [Fact]
         public void WholeRoomPresetsCompileAndRoundTrip()
         {
             foreach (string name in RoomLayout.Names)
