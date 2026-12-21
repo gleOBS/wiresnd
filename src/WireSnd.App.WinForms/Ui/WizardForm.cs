@@ -165,6 +165,7 @@ namespace WireSnd.App.WinForms.Ui
             rbSink = Option(p, "rbWizSink", L.T("wiz.role.sink"), L.T("wiz.role.sinkSub"));
             rbBoth = Option(p, "rbWizBoth", L.T("wiz.role.both"), L.T("wiz.role.bothSub"));
             foreach (var rb in new[] { rbSource, rbSink, rbBoth }) rb.CheckedChanged += (s, e) => UpdateButtons();
+            p.Controls.Add(Text_(L.T("wiz.cinemaHint", L.T("wiz.skip"), L.T("nav.cinema")), new Padding(0, 16, 0, 0), true, "lblWizCinemaHint"));
         }
 
         void BuildCapturePage()
