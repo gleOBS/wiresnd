@@ -56,6 +56,7 @@ namespace WireSnd.App.WinForms
                 loading = true;
                 try { ApplyTexts(); homeCinema.TranslateSetup(); }
                 finally { loading = was; }
+                RefreshDevices();   // the device lists hold translated words: "(default)", "disconnected"
                 ApplyView();
                 cmbLanguage.Focus();
                 AppLog.Write(L.T("log.language", L.Language));
