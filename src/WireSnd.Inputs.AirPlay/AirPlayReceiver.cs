@@ -1,6 +1,7 @@
 using System;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -275,6 +276,7 @@ namespace WireSnd.Inputs.AirPlay
             double volumeDb = -20;
             int aborted;
             bool closeAfter;
+            long lastRequest;             // Stopwatch ticks, connection thread only
 
             public Conn(AirPlayReceiver owner, Socket s)
             {
@@ -336,6 +338,7 @@ namespace WireSnd.Inputs.AirPlay
                     {
                         while (aborted == 0 && !o.disposed)
                         {
+                            if (HasSession && !AwaitRequest()) break;
                             var rr = RtspReader.Read(ns, out var req);
                             if (rr == RtspReadResult.Bad || rr == RtspReadResult.TooLarge)
                             {
@@ -346,6 +349,7 @@ namespace WireSnd.Inputs.AirPlay
                             }
                             if (rr != RtspReadResult.Ok) break;
                             if (!Handle(ns, req)) break;
+                            lastRequest = Stopwatch.GetTimestamp();
                         }
                     }
                 }
@@ -355,6 +359,24 @@ namespace WireSnd.Inputs.AirPlay
                     Abort();
                     o.Remove(this);
                 }
+            }
+
+            /// <summary>
+            /// A playing sender may send no RTSP for hours while its audio flows over UDP, so the connection is idle only
+            /// when both are older than the limit. Returns false then; true when there is something to read (the
+            /// socket's receive timeout still bounds a half-sent request).
+            /// </summary>
+            bool AwaitRequest()
+            {
+                long limit = o.opt.IdleSecondsPlaying * Stopwatch.Frequency;
+                while (aborted == 0 && !o.disposed)
+                {
+                    if (sock.Poll(100000, SelectMode.SelectRead)) return true;
+                    long last = lastRequest;
+                    lock (stateLock) if (stream != null) last = Math.Max(last, stream.LastAudio);
+                    if (Stopwatch.GetTimestamp() - last > limit) return false;
+                }
+                return false;
             }
 
             static bool Write(NetworkStream ns, RtspResponse r)

@@ -1910,4 +1910,69 @@ namespace WireSnd.Tests
             }
         }
     }
+
+    [Collection("network")]
+    public class AirPlayIdleTests
+    {
+        static APClient Playing(APUtil.Rig rig)
+        {
+            var c = new APClient();
+            c.Connect(rig.Rx.RtspPort);
+            c.Announce(false);
+            Assert.Equal(200, c.Setup().Code);
+            c.Record(1, 0);
+            return c;
+        }
+
+        /// <summary>Sends RTP audio and no RTSP for the given time; returns false as soon as the peer closed.</summary>
+        static bool StreamAudio(APClient c, ref ushort seq, int ms)
+        {
+            var frame = APAlacEncoder.Uncompressed(APUtil.Pcm(1));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms)
+            {
+                c.SendAudio(c.Packet(seq, (uint)((seq - 1) * 352), frame));
+                seq++;
+                if (c.Tcp.Client.Poll(0, SelectMode.SelectRead) && c.Tcp.Client.Available == 0) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
+        static APUtil.Rig ShortIdleRig()
+        {
+            var rig = APUtil.NewRig(new APGate(), new APSink(), tweak: o => o.IdleSecondsPlaying = 1);
+            rig.Rx.Start();
+            return rig;
+        }
+
+        [Fact]
+        public void AudioWithoutRtspKeepsTheSessionAndItsEndClosesIt()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            ushort seq = 1;
+            Assert.True(StreamAudio(c, ref seq, 3000), "closed while audio was arriving");
+            Assert.True(c.IsClosedByPeer(3000), "silent session stayed open");
+        }
+
+        [Fact]
+        public void SessionWithoutRtspOrAudioIsClosed()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            Assert.True(c.IsClosedByPeer(3000));
+        }
+
+        [Fact]
+        public void HalfARequestTimesOutEvenWhileAudioArrives()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            var half = Encoding.ASCII.GetBytes("OPTIONS * RT");
+            c.Ns.Write(half, 0, half.Length);
+            ushort seq = 1;
+            Assert.False(StreamAudio(c, ref seq, 4000), "half a request held the connection open");
+        }
+    }
 }

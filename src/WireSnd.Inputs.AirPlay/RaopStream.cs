@@ -79,6 +79,10 @@ namespace WireSnd.Inputs.AirPlay
         bool fallbackTried;
         int farAheadCount;
         InputSegment segment;
+        long lastAudio;
+
+        /// <summary>Stopwatch timestamp of the last audio packet taken into the buffer; 0 before the first.</summary>
+        public long LastAudio => Interlocked.Read(ref lastAudio);
 
         /// <summary>UDP port for audio packets (sent to the sender in the SETUP reply).</summary>
         public int AudioPort { get; private set; }
@@ -263,6 +267,7 @@ namespace WireSnd.Inputs.AirPlay
                 bool wasGap = slot.Seq == seq && slot.Payload == null;
                 if (slot.Seq == seq && slot.Payload != null) return;      // duplicate
                 slot.Seq = seq; slot.Ts = ts; slot.Payload = payload;
+                Interlocked.Exchange(ref lastAudio, Stopwatch.GetTimestamp());
                 if (wasGap) { if (resent) Recovered++; }
                 else { slot.Requests = 0; slot.LastRequestTick = 0; }
 
