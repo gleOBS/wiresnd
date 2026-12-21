@@ -495,8 +495,8 @@ namespace WireSnd.Tests
                 }
             }
 
-            public Reply Avt(string action, params string[] kv) => Soap("AVTransport", AvtType, action, new[] { "InstanceID", "0" }.Concat(kv).ToArray());
-            public Reply Rcs(string action, params string[] kv) => Soap("RenderingControl", RcsType, action, new[] { "InstanceID", "0" }.Concat(kv).ToArray());
+            public Reply Avt(string action, params string[] kv) => Soap("AVTransport", AvtType, action, ["InstanceID", "0", .. kv]);
+            public Reply Rcs(string action, params string[] kv) => Soap("RenderingControl", RcsType, action, ["InstanceID", "0", .. kv]);
 
             public string State => Avt("GetTransportInfo").Out["CurrentTransportState"];
             public long Pos => ParseTime(Avt("GetPositionInfo").Out["RelTime"]);
@@ -542,9 +542,9 @@ namespace WireSnd.Tests
 
                 var expect = new Dictionary<string, string[]>
                 {
-                    { "AVTransport", new[] { "SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo", "GetTransportSettings", "GetDeviceCapabilities", "GetCurrentTransportActions", "Next", "Previous" } },
-                    { "RenderingControl", new[] { "GetVolume", "SetVolume", "GetMute", "SetMute", "ListPresets", "SelectPreset" } },
-                    { "ConnectionManager", new[] { "GetProtocolInfo", "GetCurrentConnectionIDs", "GetCurrentConnectionInfo" } },
+                    { "AVTransport", ["SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo", "GetTransportSettings", "GetDeviceCapabilities", "GetCurrentTransportActions", "Next", "Previous"] },
+                    { "RenderingControl", ["GetVolume", "SetVolume", "GetMute", "SetMute", "ListPresets", "SelectPreset"] },
+                    { "ConnectionManager", ["GetProtocolInfo", "GetCurrentConnectionIDs", "GetCurrentConnectionInfo"] },
                 };
                 foreach (var svc in dev.Element(ns + "serviceList").Elements(ns + "service"))
                 {
@@ -882,10 +882,11 @@ namespace WireSnd.Tests
                 Assert.Equal("OK", ci.Out["Status"]);
 
                 // the reference responses of the transport actions: well-formed, with the expected elements
-                Assert.Equal(new[] { "CurrentSpeed", "CurrentTransportState", "CurrentTransportStatus" }, rig.Avt("GetTransportInfo").Out.Keys.OrderBy(x => x).ToArray());
-                Assert.Equal(new[] { "MediaDuration", "NrTracks", "CurrentURI", "CurrentURIMetaData", "NextURI", "NextURIMetaData", "PlayMedium", "RecordMedium", "WriteStatus" }.OrderBy(x => x).ToArray(),
+                Assert.Equal<string>(["CurrentSpeed", "CurrentTransportState", "CurrentTransportStatus"], rig.Avt("GetTransportInfo").Out.Keys.OrderBy(x => x).ToArray());
+                string[] mediaKeys = ["MediaDuration", "NrTracks", "CurrentURI", "CurrentURIMetaData", "NextURI", "NextURIMetaData", "PlayMedium", "RecordMedium", "WriteStatus"];
+                Assert.Equal(mediaKeys.OrderBy(x => x),
                     rig.Avt("GetMediaInfo").Out.Keys.OrderBy(x => x).ToArray());
-                Assert.Equal(new[] { "AbsCount", "AbsTime", "RelCount", "RelTime", "Track", "TrackDuration", "TrackMetaData", "TrackURI" },
+                Assert.Equal<string>(["AbsCount", "AbsTime", "RelCount", "RelTime", "Track", "TrackDuration", "TrackMetaData", "TrackURI"],
                     rig.Avt("GetPositionInfo").Out.Keys.OrderBy(x => x).ToArray());
                 Assert.Equal("NORMAL", rig.Avt("GetTransportSettings").Out["PlayMode"]);
                 Assert.Equal("NETWORK", rig.Avt("GetDeviceCapabilities").Out["PlayMedia"]);
@@ -1020,7 +1021,7 @@ namespace WireSnd.Tests
                             Assert.Contains("CACHE-CONTROL: max-age=", p);
                             Assert.Contains("USN: uuid:" + rx.Uuid, p);
                         });
-                        var nts = alive.Select(p => p.Split(new[] { "\r\n" }, StringSplitOptions.None).First(l => l.StartsWith("NT: ", StringComparison.Ordinal))).Distinct().ToList();
+                        var nts = alive.Select(p => p.Split("\r\n", StringSplitOptions.None).First(l => l.StartsWith("NT: ", StringComparison.Ordinal))).Distinct().ToList();
                         Assert.Contains("NT: upnp:rootdevice", nts);
                         Assert.Contains("NT: urn:schemas-upnp-org:device:MediaRenderer:1", nts);
                         Assert.Contains("NT: " + AvtType, nts);
@@ -1343,7 +1344,7 @@ namespace WireSnd.Tests
                 Assert.Contains("HTTP/1.1 200 OK", res);
                 Assert.Contains("<CurrentTransportState>NO_MEDIA_PRESENT</CurrentTransportState>", res);
                 Assert.Contains("<friendlyName>Тест-колонка</friendlyName>", res);
-                Assert.Equal(2, res.Split(new[] { "HTTP/1.1 200 OK" }, StringSplitOptions.None).Length - 1);
+                Assert.Equal(2, res.Split("HTTP/1.1 200 OK", StringSplitOptions.None).Length - 1);
 
                 // a client that opens connections and says nothing does not stop the others
                 var idle = new List<TcpClient>();
@@ -1729,7 +1730,7 @@ namespace WireSnd.Tests
                     rig.Rcs("SetMute", "Channel", "Master", "DesiredMute", "1").FaultCode,
                     rig.Rcs("SelectPreset", "PresetName", "FactoryDefaults").FaultCode,
                 });
-                Assert.Equal(new[] { 705, 705, 705, 705, 705, 705, 606, 606, 606 }, foreign);
+                Assert.Equal<int>([705, 705, 705, 705, 705, 705, 606, 606, 606], foreign);
 
                 // no side effects at all
                 Assert.Equal("PLAYING", rig.State);
@@ -1743,7 +1744,7 @@ namespace WireSnd.Tests
                 Assert.Equal(a, rig.Avt("GetMediaInfo").Out["CurrentURI"]);
 
                 // reading is open to every allowed controller
-                Assert.Equal(new[] { 200, 200, 200, 200 }, rig.AsOther(() => new[]
+                Assert.Equal<int>([200, 200, 200, 200], rig.AsOther(() => new[]
                 {
                     rig.Avt("GetTransportInfo").Status, rig.Avt("GetPositionInfo").Status,
                     rig.Rcs("GetVolume", "Channel", "Master").Status, rig.Soap("ConnectionManager", CmType, "GetProtocolInfo").Status,

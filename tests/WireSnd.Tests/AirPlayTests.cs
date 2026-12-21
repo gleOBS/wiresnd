@@ -277,14 +277,14 @@ namespace WireSnd.Tests
             Ns = Tcp.GetStream();
         }
 
-        public APResponse Send(string method, string uri, string[] headers = null, byte[] body = null)
+        public APResponse Send(string method, string uri, ReadOnlySpan<string> headers = default, byte[] body = null)
         {
             var sb = new StringBuilder();
             sb.Append(method).Append(' ').Append(uri).Append(" RTSP/1.0\r\n");
             sb.Append("CSeq: ").Append(++cseq).Append("\r\n");
             sb.Append("User-Agent: AirPlay/320.20\r\n");
             sb.Append("X-Apple-Client-Name: Test iPhone\r\n");
-            if (headers != null) foreach (var h in headers) sb.Append(h).Append("\r\n");
+            foreach (var h in headers) sb.Append(h).Append("\r\n");
             if (body != null) sb.Append("Content-Length: ").Append(body.Length).Append("\r\n");
             sb.Append("\r\n");
             var head = Encoding.UTF8.GetBytes(sb.ToString());
@@ -306,7 +306,7 @@ namespace WireSnd.Tests
                 else if ((state == 1 || state == 3) && b == '\n') state++;
                 else state = b == '\r' ? 1 : 0;
             }
-            var lines = Encoding.UTF8.GetString(buf.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+            var lines = Encoding.UTF8.GetString(buf.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
             var r = new APResponse { Code = int.Parse(lines[0].Split(' ')[1], CultureInfo.InvariantCulture) };
             for (int i = 1; i < lines.Length; i++)
             {
@@ -345,7 +345,7 @@ namespace WireSnd.Tests
                 sb.Append("a=rsaaeskey:").Append(Convert.ToBase64String(enc).TrimEnd('=')).Append("\r\n");
                 sb.Append("a=aesiv:").Append(Convert.ToBase64String(Iv).TrimEnd('=')).Append("\r\n");
             }
-            var r = Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", new[] { "Content-Type: application/sdp" }, Encoding.UTF8.GetBytes(sb.ToString()));
+            var r = Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", ["Content-Type: application/sdp"], Encoding.UTF8.GetBytes(sb.ToString()));
             Assert.Equal(200, r.Code);
         }
 
@@ -472,6 +472,9 @@ namespace WireSnd.Tests
 
     static class APUtil
     {
+        public static ReadOnlySpan<int> StereoFormat => [96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100];
+        public static AlacDecoder CreateStereoDecoder() => new AlacDecoder(StereoFormat.ToArray());
+
         public static readonly byte[] Mac = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
         public const string Label = "021122334455@TestSpk";
 
@@ -631,7 +634,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_Uncompressed_FramesDecodeExactly()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             for (int idx = 0; idx < 20; idx++)
             {
@@ -645,7 +648,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_Compressed_AllPathsRoundTrip()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var variants = new List<Func<short[], byte[]>>
             {
@@ -672,7 +675,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_ExtremeSignals_RoundTrip()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var full = new short[704];
             for (int i = 0; i < 704; i++) full[i] = (short)((i / 2) % 2 == 0 ? 20000 : -20000);   // loud square wave
@@ -692,7 +695,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_Garbage_NeverThrows()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var rnd = new Random(7);
             for (int i = 0; i < 3000; i++)
@@ -709,9 +712,9 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_RejectsFormatsItCannotPlay()
         {
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 24, 40, 10, 14, 2, 255, 0, 0, 44100 }));
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 1, 255, 0, 0, 44100 }));
-            Assert.Throws<ArgumentException>("fmtp", () => new AlacDecoder(new[] { 96, 352, 0, 16 }));
+            Assert.Throws<ArgumentException>(() => new AlacDecoder([96, 352, 0, 24, 40, 10, 14, 2, 255, 0, 0, 44100]));
+            Assert.Throws<ArgumentException>(() => new AlacDecoder([96, 352, 0, 16, 40, 10, 14, 1, 255, 0, 0, 44100]));
+            Assert.Throws<ArgumentException>("fmtp", () => new AlacDecoder([96, 352, 0, 16]));
         }
 
         [Fact]
@@ -799,7 +802,7 @@ namespace WireSnd.Tests
             var s = SdpInfo.Parse(sdp);
             Assert.True(s.IsAlac);
             Assert.False(s.IsL16);
-            Assert.Equal(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 }, s.Fmtp);
+            Assert.Equal(APUtil.StereoFormat, s.Fmtp);
             Assert.Equal("QUJD", s.RsaAesKey);
             Assert.Equal("REVG", s.AesIv);
             Assert.Equal(11025, s.MinLatency);
@@ -1138,7 +1141,7 @@ namespace WireSnd.Tests
                 {
                     c.Connect(rig.Rx.RtspPort);
                     var sdp = "v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n";
-                    var r = c.Send("ANNOUNCE", "rtsp://x/1", new[] { "Content-Type: application/sdp" }, Encoding.ASCII.GetBytes(sdp));
+                    var r = c.Send("ANNOUNCE", "rtsp://x/1", ["Content-Type: application/sdp"], Encoding.ASCII.GetBytes(sdp));
                     Assert.Equal(453, r.Code);
                     Assert.True(c.IsClosedByPeer(2000));
                     Assert.Equal(1, sink.OpenCalls);
@@ -1277,20 +1280,20 @@ namespace WireSnd.Tests
                     Assert.Equal(200, c.Setup().Code);
                     c.Record(5, 5000);
                     var ses = sink.Last;
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume: -15.000000\r\n")).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume: -15.000000\r\n")).Code);
                     Assert.Equal((float)Math.Pow(10, -15 / 20.0), ses.Volume, 4);
-                    c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume: -144.000000\r\n"));
+                    c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume: -144.000000\r\n"));
                     Assert.Equal(0f, ses.Volume);
-                    var g = c.Send("GET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume\r\n"));
+                    var g = c.Send("GET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume\r\n"));
                     Assert.Equal(200, g.Code);
                     Assert.StartsWith("volume: -144.0", Encoding.ASCII.GetString(g.Body));
-                    c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("progress: 1/2/3\r\n"));
+                    c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("progress: 1/2/3\r\n"));
                     var dmap = Dmap.Build(new KeyValuePair<string, string>("minm", "Название"), new KeyValuePair<string, string>("asar", "Исполнитель"));
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: application/x-dmap-tagged", "RTP-Info: rtptime=1" }, dmap).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: application/x-dmap-tagged", "RTP-Info: rtptime=1"], dmap).Code);
                     Assert.Equal("Исполнитель — Название", ses.Title);
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: image/jpeg" }, new byte[] { 0xFF, 0xD8, 1, 2 }).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: image/jpeg"], new byte[] { 0xFF, 0xD8, 1, 2 }).Code);
                     int before = ses.Flushes;
-                    var f = c.Send("FLUSH", "rtsp://x/1", new[] { "RTP-Info: seq=100;rtptime=999" });
+                    var f = c.Send("FLUSH", "rtsp://x/1", ["RTP-Info: seq=100;rtptime=999"]);
                     Assert.Equal(200, f.Code);
                     Assert.Equal("rtptime=999", f.H("RTP-Info"));
                     Assert.Equal(before + 1, ses.Flushes);
@@ -1584,7 +1587,7 @@ namespace WireSnd.Tests
         }
 
         static APResponse Announce(APClient c, byte[] sdp) =>
-            c.Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", new[] { "Content-Type: application/sdp" }, sdp);
+            c.Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", ["Content-Type: application/sdp"], sdp);
 
         // ---- 1: the SDP numbers ----
 
@@ -1816,7 +1819,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_DamagedFrames_AreRejectedNotDecodedAsGarbage()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var good = APAlacEncoder.Compressed(APUtil.Pcm(1), 0, 0, new short[] { 400, -100, 50, 10 });
             Assert.Equal(352, dec.Decode(good, 0, good.Length, pcm));
@@ -1863,7 +1866,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_RandomDamage_NeverThrows_AndIsEitherAFrameOrZero()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var rnd = new Random(11);
             var good = APAlacEncoder.Compressed(APUtil.Pcm(3), 0, 0, new short[] { 400, -100, 50, 10 });

@@ -61,7 +61,7 @@ namespace WireSnd.Tests
             Assert.Contains(e, x => x.Contains("audio/wav"));
             // a profile is never listed for a type that is not decodable; LPCM only within 1–2 channels and 8–48 kHz
             Assert.Empty(SinkProtocols.Entries(Array.Empty<string>()));
-            var l = SinkProtocols.Entries(new[] { "audio/L16;rate=96000;channels=2", "audio/L16;rate=44100;channels=6" });
+            var l = SinkProtocols.Entries(["audio/L16;rate=96000;channels=2", "audio/L16;rate=44100;channels=6"]);
             Assert.DoesNotContain(l, x => x.Contains("LPCM"));
             Assert.Equal(2, l.Count);
         }
