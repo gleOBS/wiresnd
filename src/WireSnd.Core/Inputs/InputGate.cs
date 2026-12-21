@@ -19,14 +19,14 @@ namespace WireSnd.Core.Inputs
     /// <summary>A device that tried to play at least once, or has a rule.</summary>
     public sealed class KnownDevice
     {
-        public string Id = "";
-        public string Name = "";
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
         /// <summary>The user's own title; shown instead of <see cref="Name"/> when set.</summary>
-        public string Alias = "";
-        public DeviceRule Rule;
-        public InputService LastService;
-        public DateTime LastSeenUtc;      // default = never seen in this run
-        public bool LastAllowed;
+        public string Alias { get; set; } = "";
+        public DeviceRule Rule { get; set; }
+        public InputService LastService { get; set; }
+        public DateTime LastSeenUtc { get; set; }      // default = never seen in this run
+        public bool LastAllowed { get; set; }
         /// <summary>What the lists show: the title the user gave, else the name the device reported.</summary>
         public string DisplayName => Alias.Length > 0 ? Alias : Name;
         internal long Touch;              // order of last use, for evicting the oldest device without a rule

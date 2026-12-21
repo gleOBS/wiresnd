@@ -8,9 +8,9 @@ namespace WireSnd.Platform.Windows
 {
     public sealed class AudioDeviceInfo
     {
-        public string Id;
-        public string Name;
-        public bool IsDefault;
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public bool IsDefault { get; set; }
 
         public override string ToString() => IsDefault ? L.T("wasapi.defaultSuffix", Name) : Name;
     }
