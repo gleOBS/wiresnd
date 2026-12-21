@@ -17,6 +17,7 @@ namespace WireSnd.App.WinForms.Ui
         public string ProcessModeHint = "";
         public string MachineName = "";
         public bool Autostart = true;
+        public string Key = "";                        // the group key in use, so that a second run keeps it
         public bool Modern = true;
         public Action<Control> Styler;                 // the style of the window (modern / classic) for a control tree
     }
@@ -224,6 +225,7 @@ namespace WireSnd.App.WinForms.Ui
             p.Controls.Add(lblKeyWeak);
             p.Controls.Add(Text_(L.T("wiz.keyNote"), new Padding(0, 10, 0, 0), true));
             txtKey.TextChanged += (s, e) => UpdateKeyHint();
+            txtKey.Text = opt.Key;
         }
 
         void BuildDonePage()
