@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Linq;
 using System.Collections.Generic;
+using WireSnd.Core.Audio;
 
 namespace WireSnd.Core.HomeCinema
 {
@@ -44,8 +45,10 @@ namespace WireSnd.Core.HomeCinema
         readonly double sampleRate, bridgeMs;
         readonly float[] recording;
         int recorded, pos;
+        volatile bool interrupted;
         int recordedAtStart = -1;
 
+        public bool Interrupted => interrupted;
         public int Devices => devChannels.Length;
         public bool Done => Volatile.Read(ref pos) >= total;
         /// <summary>Frames the playback lasts; keep recording a little longer (the slowest device's delay).</summary>
@@ -124,11 +127,17 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>Microphone samples (any channel count; the first channel is used), from the capture thread.</summary>
-        public void Record(float[] interleaved, int frames, int channels)
+        public void Record(float[] interleaved, int frames, int channels) =>
+            Record(interleaved, frames, channels, CaptureFlags.None);
+
+        public void Record(float[] interleaved, int frames, int channels, CaptureFlags flags)
         {
             if (channels <= 0 || frames < 0 || interleaved == null || interleaved.Length < (long)frames * channels)
                 throw new ArgumentException("invalid microphone buffer");
             int start = RecordedFrames;
+            // WASAPI can flag the first packet. A later gap changes the time between
+            // sweeps even if both waveforms still correlate perfectly.
+            if (start != 0 && (flags & CaptureFlags.Discontinuity) != 0) interrupted = true;
             int n = Math.Min(frames, recording.Length - start);
             for (int i = 0; i < n; i++) recording[start + i] = interleaved[i * channels];
             Volatile.Write(ref recorded, start + n);
@@ -191,7 +200,7 @@ namespace WireSnd.Core.HomeCinema
 
         public bool Apply(HardwareProfile hardware, IReadOnlyList<DeviceLatencyResult> results)
         {
-            if (results.Count != targets.Count || hardware.Devices.Count != Devices) return false;
+            if (Interrupted || results.Count != targets.Count || hardware.Devices.Count != Devices) return false;
             // The same channel counts can belong to a different endpoint or clock master.
             for (int d = 0; d < Devices; d++)
             {

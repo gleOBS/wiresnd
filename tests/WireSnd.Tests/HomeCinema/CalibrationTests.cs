@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WireSnd.Core.Audio;
 using WireSnd.Core.HomeCinema;
 using Xunit;
 
@@ -48,6 +49,29 @@ namespace WireSnd.Tests.HomeCinema
             Assert.All(r, x => Assert.True(x.Heard, "confidence " + x.Confidence));
             Assert.Equal(0, r[0].LatencyMs, 1);
             Assert.Equal(35, r[1].LatencyMs, 1);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void LostSilenceBetweenIntactSweepsCannotChangeSavedDelays(bool gap)
+        {
+            var hw = DefaultProfiles.OwnerSetup().Hardware;
+            var source = new LatencyCalibration(hw, 48000, 30);
+            var mic = Room(source, hw, [15.0, 80.0], [0.8, 0.3], 0, 0);
+            var cal = new LatencyCalibration(hw, 48000, 30);
+            const int split = 60000; // between the two sweeps
+            int resume = split + (gap ? 480 : 0);
+            cal.Record(mic, split, 1, CaptureFlags.Discontinuity); // normal on the first buffer
+            cal.Record(mic[resume..], mic.Length - resume, 1, gap ? CaptureFlags.Discontinuity : CaptureFlags.None);
+            var results = cal.Analyze();
+            Assert.All(results, r => Assert.True(r.Heard));
+            Assert.Equal(gap ? 25 : 35, results[1].LatencyMs, 1);
+            hw.Devices[0].LatencyMs = 7;
+            hw.Devices[1].LatencyMs = 43;
+            Assert.Equal(!gap, cal.Apply(hw, results));
+            Assert.Equal(gap ? 7 : 0, hw.Devices[0].LatencyMs);
+            Assert.Equal(gap ? 43 : 35, hw.Devices[1].LatencyMs);
         }
 
         [Fact]

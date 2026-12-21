@@ -496,7 +496,7 @@ namespace WireSnd.App.WinForms
             {
                 var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume), perChannel: perChannel.Checked);
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
-                cap.Data += (b, f, t, fl) => { if (f > 0) cal.Record(b, f, 2); };
+                cap.Data += (b, f, t, fl) => cal.Record(b, f, 2, fl);
                 cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal && micCapture == cap) EndMeasurement(DeviceError(e)); });
                 calibration = cal;
                 micCapture = cap;
@@ -516,12 +516,13 @@ namespace WireSnd.App.WinForms
             if (analysis != null) return;
             var cal = calibration;
             if (cal == null || !Running) { EndMeasurement(null); return; }
-            if (DateTime.UtcNow > measurementDeadline) { EndMeasurement(L.T("hc.timeout")); return; }
+            if (cal.Interrupted || DateTime.UtcNow > measurementDeadline) { EndMeasurement(L.T("hc.timeout")); return; }
             if (!cal.Done) return;
             if (measureDoneAt == DateTime.MinValue) { measureDoneAt = DateTime.UtcNow; return; }
             if (DateTime.UtcNow - measureDoneAt < TimeSpan.FromSeconds(1)) return;   // the slowest device's tail
             measureTimer.Stop();
             StopMicrophone();
+            if (cal.Interrupted) { EndMeasurement(L.T("hc.timeout")); return; }
             Status(L.T("hc.analyzing"));
             List<DeviceLatencyResult> results;
             using (var pending = new CancellationTokenSource())
