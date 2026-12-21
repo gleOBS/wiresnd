@@ -124,6 +124,21 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.InRange(FilterDesign.Db(FilterDesign.Response(hp, hz, 48000)), -3.2, -2.8);
             }
         }
+
+        [Fact]
+        public void FlatFilterGainIsLimitedLikeAnyOtherGain()
+        {
+            var loud = new FilterSpec { Type = FilterType.FullRange, GainDb = 200 };
+            Assert.NotEmpty(loud.Validate(48000));
+            Assert.Throws<ArgumentException>(() => FilterDesign.Design(loud, 48000));
+
+            var profile = DefaultProfiles.OwnerSetup();
+            profile.Routing.Links[0].Filters.Add(loud);
+            var imported = ProfileJson.Read(ProfileJson.Write(profile));
+            Assert.Throws<ArgumentException>(() => new HomeCinemaEngine(imported.Profile, 48000, ChannelLayout.Stereo));
+
+            Assert.Empty(new FilterSpec { Type = FilterType.FullRange, GainDb = -6 }.Validate(48000));
+        }
     }
 
     public class CrossoverTests

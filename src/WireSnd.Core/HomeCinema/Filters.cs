@@ -46,7 +46,13 @@ namespace WireSnd.Core.HomeCinema
         public List<string> Validate(double sampleRate)
         {
             var e = new List<string>();
-            if (Type == FilterType.FullRange) return e;
+            bool badGain = double.IsNaN(GainDb) || GainDb < -36 || GainDb > 24;
+            if (Type == FilterType.FullRange)
+            {
+                // A flat filter still applies its gain.
+                if (badGain) e.Add("gain must be within −36…+24 dB");
+                return e;
+            }
             double max = MaxFrequency(sampleRate);
             bool Bad(double f) => double.IsNaN(f) || double.IsInfinity(f) || f < MinFrequency || f > max;
             string R(double f) => f.ToString("0.#", CultureInfo.InvariantCulture);
@@ -60,7 +66,7 @@ namespace WireSnd.Core.HomeCinema
             bool usesQ = Family == FilterFamily.Biquad || Type == FilterType.Peak || Type == FilterType.LowShelf
                 || Type == FilterType.HighShelf || Type == FilterType.AllPass;
             if (usesQ && (double.IsNaN(Q) || Q < 0.1 || Q > 30)) e.Add("Q must be within 0.1–30");
-            if (double.IsNaN(GainDb) || GainDb < -36 || GainDb > 24) e.Add("gain must be within −36…+24 dB");
+            if (badGain) e.Add("gain must be within −36…+24 dB");
             bool usesOrder = !usesQ;
             if (usesOrder)
             {
