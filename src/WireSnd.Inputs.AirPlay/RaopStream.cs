@@ -181,7 +181,11 @@ namespace WireSnd.Inputs.AirPlay
                         for (int k = 0; k < 64 && s.Available > 0; k++)
                         {
                             EndPoint from = new IPEndPoint(IPAddress.Any, 0);
-                            int n = s.ReceiveFrom(buf, ref from);
+                            int n;
+                            // Windows reports a datagram larger than the buffer as an error, and it comes before the sender
+                            // check: anyone on the LAN can send one, so it is dropped like any other junk.
+                            try { n = s.ReceiveFrom(buf, ref from); }
+                            catch (SocketException e) when (e.SocketErrorCode == SocketError.MessageSize) { continue; }
                             var ep = (IPEndPoint)from;
                             var addr = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
                             if (!addr.Equals(p.ClientAddress)) continue;           // only the sender of this session

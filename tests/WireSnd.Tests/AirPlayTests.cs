@@ -1974,5 +1974,21 @@ namespace WireSnd.Tests
             ushort seq = 1;
             Assert.False(StreamAudio(c, ref seq, 4000), "half a request held the connection open");
         }
+
+        [Fact]
+        public void OversizedDatagramFromAStrangerDoesNotEndTheSession()
+        {
+            var rig = APUtil.NewRig(new APGate(), new APSink());
+            using (rig)
+            {
+                rig.Rx.Start();
+                using var c = Playing(rig);
+                using var stranger = new UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+                var big = new byte[4000];
+                foreach (int port in new[] { c.ServerAudio, c.ServerControl, c.ServerTiming })
+                    stranger.Send(big, big.Length, new IPEndPoint(IPAddress.Loopback, port));
+                Assert.False(c.IsClosedByPeer(1000), "a datagram that does not fit closed the session");
+            }
+        }
     }
 }
