@@ -93,11 +93,13 @@ namespace WireSnd.App.WinForms
         public static Settings Load()
         {
             var s = new Settings();
+            var source = SettingsSource.Missing;
             try
             {
-                if (!File.Exists(FilePath)) { s.EnsureRoomIds(); return s; }
+                source = SettingsFile.Read(FilePath, out var lines);
+                if (source == SettingsSource.Missing) { s.EnsureRoomIds(); return s; }
+                if (source == SettingsSource.Damaged) { s.loadFailed = true; s.EnsureRoomIds(); return s; }
                 var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var lines = File.ReadAllLines(FilePath, Encoding.UTF8);
                 var access = InputGate.ReadAccessSettings(lines);
                 s.InputOnlyAllowed = access.OnlyAllowed;
                 s.InputRules = access.Rules;
@@ -159,7 +161,10 @@ namespace WireSnd.App.WinForms
             }
             catch (IOException) { s = new Settings { loadFailed = true }; }
             catch (UnauthorizedAccessException) { s = new Settings { loadFailed = true }; }
-            if (s.EnsureRoomIds()) s.Save();
+            // the backup is one save behind and may lack the latest block rules: players stay off
+            bool recovered = source == SettingsSource.Backup;
+            if (recovered) s.InputsEnabled = false;
+            if (s.EnsureRoomIds() || recovered) s.Save();
             return s;
         }
 
@@ -192,7 +197,12 @@ namespace WireSnd.App.WinForms
         public bool TrySetGroupKey(string value, bool confirmReset) =>
             storedKey.TryChange(value, confirmReset, plain =>
                 Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)),
-                encoded => TrySave(new[] { encoded }));
+                encoded =>
+                {
+                    if (!TrySave(new[] { encoded })) return false;
+                    SettingsFile.RefreshBackup(FilePath);   // the old key must not come back from the backup
+                    return true;
+                });
 
         public bool Save() => TrySave(storedKey.EncodedValues);
 
@@ -247,19 +257,7 @@ namespace WireSnd.App.WinForms
                 lines.Add("InputName=" + InputName.Replace('\r', ' ').Replace('\n', ' '));
                 lines.Add("InputOutputId=" + InputOutputId);
                 InputGate.AppendAccessSettings(lines, InputOnlyAllowed, InputRules);
-                // whole file or nothing: a half-written file would lose the block rules
-                string tmp = FilePath + ".tmp";
-                try
-                {
-                    File.WriteAllLines(tmp, lines, Encoding.UTF8);
-                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
-                    else File.Move(tmp, FilePath);
-                }
-                catch (Exception)
-                {
-                    try { File.Delete(tmp); } catch (Exception) { }   // no half-written leftovers
-                    throw;
-                }
+                SettingsFile.Write(FilePath, lines);
                 return true;
             }
             catch (IOException) { return false; }
