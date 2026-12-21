@@ -26,6 +26,36 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void EphemeralSocketCanRecoverFromTemporaryBufferPressure()
+        {
+            int attempts = 0;
+            using var result = UdpSockets.OpenWithRetry(0, () =>
+            {
+                if (++attempts == 1) throw new SocketException((int)SocketError.NoBufferSpaceAvailable);
+                return new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            });
+            Assert.Equal(2, attempts);
+            Assert.False(result.SafeHandle.IsClosed);
+        }
+
+        [Theory]
+        [InlineData(0, SocketError.NoBufferSpaceAvailable, 3)]
+        [InlineData(1, SocketError.NoBufferSpaceAvailable, 1)]
+        [InlineData(0, SocketError.AddressAlreadyInUse, 1)]
+        [InlineData(0, SocketError.AccessDenied, 1)]
+        public void SocketSetupPropagatesErrorsWithinTheAttemptLimit(int port, SocketError error, int expected)
+        {
+            int attempts = 0;
+            var failure = Assert.Throws<SocketException>(() => UdpSockets.OpenWithRetry(port, () =>
+            {
+                attempts++;
+                throw new SocketException((int)error);
+            }));
+            Assert.Equal(error, failure.SocketErrorCode);
+            Assert.Equal(expected, attempts);
+        }
+
+        [Fact]
         public void FailedBindReleasesTheNewSocketAndPreservesThePortOwner()
         {
             using var owner = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);

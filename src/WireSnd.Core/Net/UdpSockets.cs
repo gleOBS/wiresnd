@@ -139,8 +139,23 @@ namespace WireSnd.Core.Net
         /// <summary>Bound UDP socket with large buffers, no ICMP-reset errors and DSCP EF. Port 0 = ephemeral.</summary>
         public static Socket Create(int port, int receiveBufferBytes = 4 << 20)
         {
-            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            return ConfigureAndBind(socket, port, receiveBufferBytes);
+            return OpenWithRetry(port, () => ConfigureAndBind(
+                new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp), port, receiveBufferBytes));
+        }
+
+        // Windows may transiently exhaust UDP resources when several rooms start together.
+        // Only retry ephemeral sockets, with a fresh handle each time and a bounded startup delay.
+        internal static Socket OpenWithRetry(int port, Func<Socket> open)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return open(); }
+                catch (SocketException e) when (port == 0 && attempt < 2 &&
+                    e.SocketErrorCode == SocketError.NoBufferSpaceAvailable)
+                {
+                    System.Threading.Thread.Sleep(10 << attempt);
+                }
+            }
         }
 
         // Takes ownership immediately, including when Bind fails before Create can return.
