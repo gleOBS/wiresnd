@@ -38,10 +38,12 @@ namespace WireSnd.Core.Protocol
     {
         public const int Size = 36;
 
-        public PacketType Type;
-        public uint ClientId;
-        public uint Seq;
-        public long T1, T2, T3;
+        public PacketType Type { get; set; }
+        public uint ClientId { get; set; }
+        public uint Seq { get; set; }
+        public long T1 { get; set; }
+        public long T2 { get; set; }
+        public long T3 { get; set; }
 
         public void Write(Span<byte> d)
         {
@@ -87,14 +89,14 @@ namespace WireSnd.Core.Protocol
         public const byte FlagSyncTest = 2;   // the sync-test clicks are on
         public const byte FlagReply = 4;      // an addressed answer to a FindSource, not the periodic beacon
 
-        public uint StreamId;
-        public ushort DelayMs;
-        public byte Flags;
-        public string Name;
+        public uint StreamId { get; set; }
+        public ushort DelayMs { get; set; }
+        public byte Flags { get; set; }
+        public string Name { get; set; }
         /// <summary>Source clock, ns: when <see cref="DelayMs"/> takes effect. 0 = not stated (at once).</summary>
-        public long ApplyAtNs;
+        public long ApplyAtNs { get; set; }
         /// <summary>Write the ApplyAt field even when it is 0 (a sealed beacon: older readers must not take the trailer for it).</summary>
-        public bool ForceApplyAt;
+        public bool ForceApplyAt { get; set; }
 
         /// <returns>packet length</returns>
         public int Write(byte[] d)
@@ -154,21 +156,21 @@ namespace WireSnd.Core.Protocol
         public const byte RoomFlagMuted = 1;
         public const int MaxTrimMs = 300;
 
-        public ushort LossPermille;      // primary packets lost over the last seconds
-        public byte MaxBurst;            // longest run of lost primaries
-        public ushort WantDelayMs;       // 0 = no opinion yet
+        public ushort LossPermille { get; set; }      // primary packets lost over the last seconds
+        public byte MaxBurst { get; set; }            // longest run of lost primaries
+        public ushort WantDelayMs { get; set; }       // 0 = no opinion yet
 
         /// <summary>The room part is present. Set it to write the long form; false after reading a legacy packet.</summary>
-        public bool HasRoom;
-        public ushort VolumePermille;    // 0..1000
-        public bool Muted;
-        public uint Revision;            // of the (volume, mute, trim) state, see SinkNode
-        public string Name;
-        public uint RoomId;              // stable id of the room; 0 = a sink without one (older version)
-        public int TrimMs;               // -300..300; meaningful only when RoomId != 0
+        public bool HasRoom { get; set; }
+        public ushort VolumePermille { get; set; }    // 0..1000
+        public bool Muted { get; set; }
+        public uint Revision { get; set; }            // of the (volume, mute, trim) state, see SinkNode
+        public string Name { get; set; }
+        public uint RoomId { get; set; }              // stable id of the room; 0 = a sink without one (older version)
+        public int TrimMs { get; set; }               // -300..300; meaningful only when RoomId != 0
         /// <summary>A peak level byte follows the room id and trim (dB + 90, 0 = silence); an optional tail.</summary>
-        public bool HasLevel;
-        public byte LevelRaw;
+        public bool HasLevel { get; set; }
+        public byte LevelRaw { get; set; }
 
         /// <param name="d">at least <see cref="MaxSize"/> bytes (or <see cref="Size"/> without the room part)</param>
         /// <returns>packet length</returns>
@@ -242,12 +244,12 @@ namespace WireSnd.Core.Protocol
         public const byte FlagMuted = 1;
         public const byte FlagHasTrim = 2;
 
-        public uint StreamId;
-        public uint Revision;
-        public ushort VolumePermille;    // 0..1000
-        public bool Muted;
-        public bool HasTrim;
-        public int TrimMs;               // -300..300, when HasTrim
+        public uint StreamId { get; set; }
+        public uint Revision { get; set; }
+        public ushort VolumePermille { get; set; }    // 0..1000
+        public bool Muted { get; set; }
+        public bool HasTrim { get; set; }
+        public int TrimMs { get; set; }               // -300..300, when HasTrim
 
         /// <returns>packet length: <see cref="Size"/>, or <see cref="MaxSize"/> with the trim</returns>
         public int Write(Span<byte> d)
@@ -283,10 +285,10 @@ namespace WireSnd.Core.Protocol
     {
         public const int Size = PacketHeader.Size + 8;
 
-        public uint SessionId;
-        public uint DurationMs;
-        public ushort Rate;
-        public ushort PacketSize;
+        public uint SessionId { get; set; }
+        public uint DurationMs { get; set; }
+        public ushort Rate { get; set; }
+        public ushort PacketSize { get; set; }
 
         public void Write(Span<byte> d)
         {
