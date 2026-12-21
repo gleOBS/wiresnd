@@ -280,15 +280,20 @@ namespace WireSnd.Tests.HomeCinema
             var source = new float[channels * frames];
             for (int i = 0; i < 2000; i++) bridge.Write(source, frames);
             // Writer only. Force wraps, exclude scheduling and resampling, never gate on CPU speed.
+            const int batch = 5000;
             var samples = new double[7];
-            long bytes = GC.GetAllocatedBytesForCurrentThread();
             for (int n = 0; n < samples.Length; n++)
             {
                 long start = Stopwatch.GetTimestamp();
-                for (int i = 0; i < 5000; i++) bridge.Write(source, frames);
-                samples[n] = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency / 5000;
+                for (int i = 0; i < batch; i++) bridge.Write(source, frames);
+                samples[n] = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency / batch;
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            // Keep the entire 35,000-write window, but isolate it from timing and one-off
+            // tiered compilation as in the engine and converter allocation tests.
+            long allocated = Hc.AllocatedBytes(() =>
+            {
+                for (int i = 0; i < samples.Length * batch; i++) bridge.Write(source, frames);
+            });
             Array.Sort(samples);
             log.WriteLine(FormattableString.Invariant($"Writer {channels}x{frames} median {samples[3]:F3} us, {allocated} B"));
             Assert.Equal(0, allocated);
