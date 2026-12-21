@@ -619,7 +619,7 @@ namespace WireSnd.Inputs.Dlna
                 StopNow(true, caller);
                 lock (st)
                 {
-                    var didl = Upnp.ParseDidl(nextMeta);
+                    var didl = Upnp.ParseDidl(nextMeta, nextUri);
                     uri = nextUri;
                     uriMeta = nextMeta;
                     mime = didl.Mime;
@@ -657,7 +657,7 @@ namespace WireSnd.Inputs.Dlna
                 if (job != j) return;
                 if (kind == End.Eof && nextUri.Length > 0 && Uri.TryCreate(nextUri, UriKind.Absolute, out var nu))
                 {
-                    var didl = Upnp.ParseDidl(nextMeta);
+                    var didl = Upnp.ParseDidl(nextMeta, nextUri);
                     uri = nextUri;
                     uriMeta = nextMeta;
                     mime = didl.Mime;

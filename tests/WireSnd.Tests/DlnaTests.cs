@@ -2035,5 +2035,21 @@ namespace WireSnd.Tests
                 Assert.Equal(701, rig.Avt("Next").FaultCode);
             }
         }
+
+        [Fact]
+        public void NextTrackTakesDetailsOfTheResourceWithItsAddress()
+        {
+            using (var rig = new Rig())
+            {
+                string a = rig.Audio.Url("/a.wav"), b = rig.Audio.Url("/b.wav");
+                string meta = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><item><dc:title>B</dc:title>" +
+                    "<res protocolInfo=\"http-get:*:audio/flac:*\" duration=\"0:09:00\">" + rig.Audio.Url("/b.flac") + "</res>" +
+                    "<res protocolInfo=\"http-get:*:audio/wav:*\" duration=\"0:03:00\">" + b + "</res></item></DIDL-Lite>";
+                Assert.Equal(200, rig.Avt("SetAVTransportURI", "CurrentURI", a, "CurrentURIMetaData", "").Status);
+                Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", b, "NextURIMetaData", meta).Status);
+                Assert.Equal(200, rig.Avt("Next").Status);
+                Assert.Equal("0:03:00", rig.Avt("GetPositionInfo").Out["TrackDuration"]);
+            }
+        }
     }
 }
