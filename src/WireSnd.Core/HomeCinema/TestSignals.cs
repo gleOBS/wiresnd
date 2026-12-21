@@ -118,7 +118,7 @@ namespace WireSnd.Core.HomeCinema
         }
 
         public ChannelTest(HardwareProfile hardware, double sampleRate, double levelDbfs = -20, double burstSeconds = 1,
-            double gapSeconds = 0.5, double fadeMs = 20, int seed = 1, int device = -1, int channel = -1)
+            double gapSeconds = 0.5, double fadeMs = 20, int seed = 1, int device = -1, int channel = -1, int secondChannel = -1)
         {
             if (hardware?.Devices == null || hardware.Devices.Count == 0) throw new ArgumentException("the hardware profile has no device", nameof(hardware));
             if (!(sampleRate > 0)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
@@ -128,6 +128,8 @@ namespace WireSnd.Core.HomeCinema
             bool all = device == -1 && channel == -1;
             if (!all && (device < 0 || channel < 0))
                 throw new ArgumentException("a single speaker requires both device and channel");
+            if (secondChannel >= 0 && (all || secondChannel == channel))
+                throw new ArgumentException("the second channel requires another one of the same device");
 
             LevelDbfs = levelDbfs;
             devChannels = new int[hardware.Devices.Count];
@@ -139,7 +141,7 @@ namespace WireSnd.Core.HomeCinema
                 if (devChannels[d] < 1 || !Speakers.ValidAssignments(hardware.Devices[d]))
                     throw new ArgumentException("invalid channel layout for testing", nameof(hardware));
                 for (int c = 0; c < devChannels[d]; c++)
-                    if ((all || d == device && c == channel) && (c >= roles.Count || roles[c] != "-")) list.Add((d, c));
+                    if ((all || d == device && (c == channel || c == secondChannel)) && (c >= roles.Count || roles[c] != "-")) list.Add((d, c));
             }
             if (list.Count == 0) throw new ArgumentException("no assigned speaker at the requested position");
             order = list.ToArray();

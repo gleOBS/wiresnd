@@ -83,6 +83,27 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>
+        /// Adds the stereo width of a centre made of two speakers: FL to its left speaker and FR to its right one. The voice
+        /// stays in the middle, because the centre itself is untouched. Without bass, which small TV speakers cannot play.
+        /// </summary>
+        public static void WidenCenter(RouteGraph g, OutputDevice d, IReadOnlyList<string> roles, int percent)
+        {
+            if (percent <= 0 || !Speakers.CenterPair(roles, out int left, out int right)) return;
+            Add("FL", d.OutputId(left));
+            Add("FR", d.OutputId(right));
+
+            void Add(string from, string to)
+            {
+                if (g.Node(from)?.Kind != NodeKind.Input || g.Node(to)?.Kind != NodeKind.Output) return;
+                // at 100 % the front channel is as loud as the centre there: −3 dB on each of the two speakers
+                g.Send(from, to, -3.0103 + 20 * Math.Log10(Math.Min(100, percent) * 0.01),
+                    FilterSpec.HighPass(CenterStereoLowHz, FilterFamily.Butterworth, 2));
+            }
+        }
+
+        const double CenterStereoLowHz = 150;
+
+        /// <summary>
         /// Magnitude (dB) from one input to one output at log-spaced frequencies (20 Hz…20 kHz, or up to 0.45·fs), for the
         /// response plot. Silence is reported as −120 dB.
         /// </summary>

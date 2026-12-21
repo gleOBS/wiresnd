@@ -61,7 +61,12 @@ namespace WireSnd.Core.HomeCinema
         public double DialogDb { get; set; }
         public double BassDb { get; set; }
         public double SurroundDb { get; set; }
-        public bool ValidMix => SurroundFill >= 0 && SurroundFill <= 100 &&
+        /// <summary>
+        /// How much of the front pair joins the centre when one device plays the centre on two speakers (a stereo TV), in
+        /// percent: its left speaker adds FL and its right one FR. 0 = the same centre on both, as before this setting.
+        /// </summary>
+        public int CenterStereo { get; set; }
+        public bool ValidMix => CenterStereo >= 0 && CenterStereo <= 100 && SurroundFill >= 0 && SurroundFill <= 100 &&
             DialogDb >= -24 && DialogDb <= 6 && BassDb >= -24 && BassDb <= 6 && SurroundDb >= -24 && SurroundDb <= 6;
 
         public List<OutputDevice> Devices { get; set; } = new List<OutputDevice>();
@@ -336,7 +341,12 @@ namespace WireSnd.Core.HomeCinema
 
         static void WriteMembers(JsonValue obj, object o)
         {
-            foreach (var p in SavedMembers(o.GetType())) obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
+            foreach (var p in SavedMembers(o.GetType()))
+            {
+                // Added after v1 files were in use: written only when set, so that other files stay byte for byte the same.
+                if (o is HardwareProfile hardware && p.Name == nameof(HardwareProfile.CenterStereo) && hardware.CenterStereo == 0) continue;
+                obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
+            }
         }
 
         static JsonValue ToJson(object v, Type t)

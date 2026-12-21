@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using WireSnd.Core.HomeCinema;
+using WireSnd.Core.Localization;
 
 namespace WireSnd.App.WinForms.Ui
 {
@@ -15,7 +16,9 @@ namespace WireSnd.App.WinForms.Ui
         int[][] groups = Array.Empty<int[]>();
         SpeakerLevel[] levels = Array.Empty<SpeakerLevel>();
         int selected = -1, testing = -1;
-        public event Action<int> Picked;
+        bool both;
+        /// <summary>The speaker, and whether its whole pair is meant (a click on the caption of a pair).</summary>
+        public event Action<int, bool> Picked;
 
         public SpeakerMap()
         {
@@ -55,9 +58,10 @@ namespace WireSnd.App.WinForms.Ui
             Invalidate();
         }
 
-        public void SelectChannel(int index)
+        public void SelectChannel(int index, bool pair)
         {
             selected = index;
+            both = pair;
             Invalidate();
         }
 
@@ -67,9 +71,25 @@ namespace WireSnd.App.WinForms.Ui
             return new Rectangle(Width * Positions[i].X / 100 - r, Height * Positions[i].Y / 100 - r, r * 2, r * 2);
         }
 
-        void Pick(int index)
+        void Pick(int index, bool pair = false)
         {
-            if (index >= 0) Picked?.Invoke(index);
+            if (index >= 0) Picked?.Invoke(index, pair);
+        }
+
+        // Two speakers of one device in one role (a stereo TV as the centre) are drawn as a screen with a left and a right half.
+        bool IsScreen(int i) => groups[i].Length == 2 && layout.Pair(groups[i][0]) != null;
+
+        Rectangle ScreenFor(int i)
+        {
+            var b = BoundsFor(i);
+            int r = b.Width / 2;
+            return new Rectangle(b.X + r - r * 2, b.Y + r / 6, r * 4, r * 5 / 3);
+        }
+
+        Rectangle ScreenCaption(int i)
+        {
+            var s = ScreenFor(i);
+            return new Rectangle(s.X + s.Width / 4, s.Bottom, s.Width / 2, Font.Height + (int)(4 * DeviceDpi / 96f));
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -79,6 +99,13 @@ namespace WireSnd.App.WinForms.Ui
             Focus();
             for (int i = 0; i < groups.Length; i++)
             {
+                if (IsScreen(i))
+                {
+                    var s = ScreenFor(i);
+                    if (s.Contains(e.Location)) { Pick(groups[i][e.X < s.X + s.Width / 2 ? 0 : 1]); return; }
+                    if (ScreenCaption(i).Contains(e.Location)) { Pick(groups[i][0], true); return; }
+                    continue;
+                }
                 var b = BoundsFor(i);
                 int r = b.Width / 2;
                 int index = layout.Hit(Speakers.Roles[i], e.X - b.X - r, e.Y - b.Y - r, r, selected);
@@ -102,6 +129,36 @@ namespace WireSnd.App.WinForms.Ui
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
+        void DrawScreen(Graphics g, int i, Pen line, Pen edge, Brush level, Brush accent, Brush idle, float unit)
+        {
+            var s = ScreenFor(i);
+            int half = s.Width / 2, bar = Math.Max(2, (int)(4 * unit)), gap = (int)(3 * unit);
+            g.FillRectangle(idle, s);
+            for (int side = 0; side < 2; side++)
+            {
+                int index = groups[i][side];
+                var area = new Rectangle(s.X + side * half, s.Y, half, s.Height);
+                var reading = levels[index];
+                bool active = testing == index, chosen = selected == index || both && Array.IndexOf(groups[i], selected) >= 0;
+                if (active) g.FillRectangle(accent, area);
+                string label = L.T(side == 0 ? "hc.side.left.short" : "hc.side.right.short");
+                string mark = active ? " ▶" : reading.Missing ? " !" : reading.Muted ? " ×" : "";
+                TextRenderer.DrawText(g, label + mark, Font, new Rectangle(area.X, area.Y, area.Width, area.Height - bar - gap),
+                    active ? (SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White) :
+                    reading.Missing || reading.Muted ? Theme.Warn : Theme.Text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                // The level grows from the middle of the screen outwards, so stereo is visible as two different bars.
+                int length = reading.Db > -60 ? (half - 2 * gap) * Math.Min(60, 60 + reading.Db) / 60 : 0;
+                if (length > 0)
+                    g.FillRectangle(level, side == 0 ? area.Right - gap - length : area.X + gap, area.Bottom - gap - bar, length, bar);
+                g.DrawRectangle(line, area);
+                if (chosen) g.DrawRectangle(edge, Rectangle.Inflate(area, -(int)unit, -(int)unit));
+                if (Focused && selected == index) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(area, -gap, -gap), Theme.Text, Theme.Nav);
+            }
+            TextRenderer.DrawText(g, Speakers.Roles[i], Font, ScreenCaption(i), Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -113,6 +170,7 @@ namespace WireSnd.App.WinForms.Ui
             using (var line = new Pen(Theme.Divider, unit))
             using (var edge = new Pen(Theme.Accent, 2 * unit))
             using (var level = new Pen(Theme.Signal, 4 * unit))
+            using (var levelFill = new SolidBrush(Theme.Signal))
             using (var accent = new SolidBrush(Theme.Action))
             using (var idle = new SolidBrush(Theme.ButtonBack))
             {
@@ -132,6 +190,7 @@ namespace WireSnd.App.WinForms.Ui
                 {
                     var group = groups[i];
                     if (group.Length == 0) continue;
+                    if (IsScreen(i)) { DrawScreen(g, i, line, edge, levelFill, accent, idle, unit); continue; }
                     var bounds = BoundsFor(i);
                     string role = Speakers.Roles[i];
                     g.FillEllipse(idle, bounds);

@@ -79,6 +79,15 @@ namespace WireSnd.Core.HomeCinema
             return -1;
         }
 
+        /// <summary>The two speakers of one device that share the role of <paramref name="index"/> (a stereo TV as the centre):
+        /// the lower channel is the left one. Null for anything else.</summary>
+        public (int Left, int Right)? Pair(int index)
+        {
+            if (index < 0 || index >= Positions.Count || Positions[index].RoleCount != 2) return null;
+            var pair = indicesByRole[Positions[index].Role];
+            return Positions[pair[0]].DeviceIndex == Positions[pair[1]].DeviceIndex ? (pair[0], pair[1]) : ((int, int)?)null;
+        }
+
         /// <summary>Arrow navigation follows the list, including each member of a shared role.</summary>
         public int Move(int index, int delta)
         {

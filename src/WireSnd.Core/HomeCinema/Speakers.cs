@@ -12,6 +12,8 @@ namespace WireSnd.Core.HomeCinema
         static readonly string[] MatrixInputs = { "MID", "SIDE" };
         public static readonly string[] Roles = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "-" };
         const double Fold = -3.0103;
+        /// <summary>For a new setup whose centre is a pair of speakers.</summary>
+        public const int DefaultCenterStereo = 50;
 
         public static bool SameAssignments(HomeCinemaProfile profile, HardwareProfile draft) =>
             profile.Hardware.Devices.Count == draft.Devices.Count &&
@@ -98,6 +100,36 @@ namespace WireSnd.Core.HomeCinema
             return names;
         }
 
+        /// <summary>One device plays the centre on exactly two of its speakers, e.g. a stereo TV. The lower channel is the left one.</summary>
+        public static bool CenterPair(IReadOnlyList<string> roles, out int left, out int right)
+        {
+            left = right = -1;
+            for (int c = 0; c < roles.Count; c++)
+            {
+                if (roles[c] != "FC") continue;
+                if (left < 0) left = c;
+                else if (right < 0) right = c;
+                else return false;
+            }
+            return right >= 0;
+        }
+
+        /// <summary>A two-channel output with the centre on one speaker and LFE on the other: right for a centre/subwoofer
+        /// jack, but on a TV half of the sound is lost.</summary>
+        public static bool CenterOnOneSpeaker(IReadOnlyList<string> roles) =>
+            roles.Count == 2 && roles.Contains("FC") && roles.Contains("LFE");
+
+        /// <summary>A new profile in which both speakers of that output play the centre and the bass goes where the new
+        /// layout sends it. Levels, delays and the sound preset stay; the routes are rebuilt.</summary>
+        public static HomeCinemaProfile CenterOnBothSpeakers(HomeCinemaProfile profile, int device)
+        {
+            var hardware = profile.Hardware.Clone();
+            foreach (var d in hardware.Devices) d.Assignments = Describe(profile, d);
+            if (!CenterOnOneSpeaker(hardware.Devices[device].Assignments)) throw new ArgumentException("not a centre/LFE pair", nameof(device));
+            hardware.Devices[device].Assignments = Layout(SpeakerScheme.Center, 2);
+            return Build(hardware, profile);
+        }
+
         // Empty assignments belong to v1 profiles where the route graph defines each channel.
         internal static bool ValidAssignments(OutputDevice device, bool allowLegacy = true)
         {
@@ -149,6 +181,10 @@ namespace WireSnd.Core.HomeCinema
                 };
             }
             hardware = hardware.Clone();
+            bool HadPair(OutputDevice d) => CenterPair(Describe(previous, d), out _, out _);
+            if (hardware.CenterStereo == 0 && hardware.Devices.Any(d => CenterPair(d.Assignments, out _, out _)) &&
+                (previous == null || !previous.Hardware.Devices.Any(HadPair)))
+                hardware.CenterStereo = DefaultCenterStereo;
             var g = new RouteGraph();
             foreach (var role in Roles.Take(8).Concat(MatrixInputs)) g.AddNode(role, NodeKind.Input);
             var active = new HashSet<string>(hardware.Devices.SelectMany(d => d.Assignments));

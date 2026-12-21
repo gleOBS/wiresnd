@@ -79,6 +79,8 @@ namespace WireSnd.Core.HomeCinema
         readonly BiquadCascade[][] bassShelves;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
+        readonly int centerStereo;           // width of a centre made of two speakers, 0 = off
+        readonly List<string>[] deviceRoles;
         readonly RouteProcessor processor;
         readonly float[][] routeIn, routeOut;
 
@@ -150,6 +152,8 @@ namespace WireSnd.Core.HomeCinema
                 stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
                 rearGainDb = sound.Upmix.SurroundLevelDb;
                 Devices = devices.Select(device => device.Clone()).ToArray();
+                centerStereo = sound.Upmix.Mode == UpmixMode.Direct ? 0 : profile.Hardware.CenterStereo;
+                deviceRoles = Devices.Select(device => Speakers.Describe(profile, device)).ToArray();
                 var roles = new HashSet<string>(devices.SelectMany(x => x.Assignments));
                 double fill = sound.Upmix.Mode == UpmixMode.Direct ? 0 : profile.Hardware.SurroundFill * 0.01;
                 mainScale = (float)(1 / Math.Sqrt(1 + fill * fill));
@@ -302,6 +306,8 @@ namespace WireSnd.Core.HomeCinema
         {
             // Bass management is re-applied to a copy, so the compiled graph always matches the profile's bass settings.
             var copy = stereoEverywhere ? RouteEditing.StereoEverywhere(g, Devices, rearGainDb) : g.Clone();
+            if (!stereoEverywhere)
+                for (int d = 0; d < Devices.Count; d++) RouteEditing.WidenCenter(copy, Devices[d], deviceRoles[d], centerStereo);
             if (bass != null) notes.AddRange(BassManagement.Apply(copy, bass));
             return RouteEngine.Compile(copy, fs, maxBlock);
         }

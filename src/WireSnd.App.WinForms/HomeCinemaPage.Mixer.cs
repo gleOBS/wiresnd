@@ -19,7 +19,8 @@ namespace WireSnd.App.WinForms
             public string Role => Target.Role;
             public string Name;
             public ChannelTrim Edit;
-            public override string ToString() => L.T("hc.physical", Role, Channel + 1, Device + 1, Name);
+            public string Side;   // a key: left or right speaker of a pair, else null
+            public override string ToString() => L.T("hc.physical", Side == null ? Role : Role + " · " + L.T(Side), Channel + 1, Device + 1, Name);
         }
 
         readonly ComboBox speaker = new ComboBox { Width = 244, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -35,13 +36,18 @@ namespace WireSnd.App.WinForms
         readonly Button applyTrim = new Button { AutoSize = true };
         readonly NumericUpDown trimGain = Number(-60, 6), trimDelay = Number(0, 2000);
         readonly NumericUpDown dialogLevel = Number(-24, 6), subLevel = Number(-24, 6), surroundLevel = Number(-24, 6);
-        readonly NumericUpDown expansion = Number(0, 100);
+        readonly NumericUpDown expansion = Number(0, 100), centerStereo = Number(0, 100);
+        readonly RadioButton sideLeft = new RadioButton { AutoSize = true }, sideBoth = new RadioButton { AutoSize = true },
+            sideRight = new RadioButton { AutoSize = true };
+        readonly FlowLayoutPanel sides = Row();
+        readonly Label oneSpeaker = new Label { AutoSize = true, Tag = "warning" };
+        readonly Button bothSpeakers = new Button { AutoSize = true };
         readonly Dictionary<string, Label> fields = new Dictionary<string, Label>();
         readonly List<Position> positions = new List<Position>();
         SpeakerSelection selection;
         SpeakerLevel[] readings = Array.Empty<SpeakerLevel>();
         SpeakerPosition remembered;
-        bool editing;
+        bool editing, bothSides;
         string roomName;
         Position Choice => speaker.SelectedItem as Position;
 
@@ -59,31 +65,100 @@ namespace WireSnd.App.WinForms
 
         void InitMixer()
         {
-            strip.Controls.AddRange(new Control[] { speaker, selectedMeter, speakerStatus,
+            sides.Controls.AddRange(new Control[] { sideLeft, sideBoth, sideRight });
+            strip.Controls.AddRange(new Control[] { speaker, sides, oneSpeaker, bothSpeakers, selectedMeter, speakerStatus,
                 Field("hc.trim", trimGain), Field("hc.extraDelay", trimDelay), trimMute, Row(solo, applyTrim) });
             tuning.Controls.AddRange(new Control[] { Row(Field("hc.dialog", dialogLevel), Field("hc.sub", subLevel)),
-                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)) });
+                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)), Field("hc.centerStereo", centerStereo) });
             var apply = new Button { AutoSize = true };
             tuning.Controls.Add(apply);
             apply.Click += (s, e) => ApplyMix();
             devicesOpen.CheckedChanged += (s, e) => devicesBox.Visible = step == 0 && devicesOpen.Checked;
             delaysOpen.CheckedChanged += (s, e) => delays.Visible = step == 4 || step == 0 && delaysOpen.Checked;
-            map.Picked += index => speaker.SelectedIndex = index;
+            map.Picked += Pick;
             speaker.SelectedIndexChanged += (s, e) => ChooseSpeaker();
-            trimGain.ValueChanged += (s, e) => { if (!editing && Choice != null) Choice.Edit.GainDb = (double)trimGain.Value; };
-            trimDelay.ValueChanged += (s, e) => { if (!editing && Choice != null) Choice.Edit.DelayMs = (double)trimDelay.Value; };
-            trimMute.CheckedChanged += (s, e) => { if (!editing && Choice != null) Choice.Edit.Muted = trimMute.Checked; };
+            speaker.SelectionChangeCommitted += (s, e) => Pick(speaker.SelectedIndex, false);   // the list names one speaker
+            sideLeft.CheckedChanged += (s, e) => PickSide(sideLeft, false, false);
+            sideBoth.CheckedChanged += (s, e) => PickSide(sideBoth, false, true);
+            sideRight.CheckedChanged += (s, e) => PickSide(sideRight, true, false);
+            bothSpeakers.Click += (s, e) => UseBothSpeakers();
+            trimGain.ValueChanged += (s, e) => EditChosen(t => t.GainDb = (double)trimGain.Value);
+            trimDelay.ValueChanged += (s, e) => EditChosen(t => t.DelayMs = (double)trimDelay.Value);
+            trimMute.CheckedChanged += (s, e) => EditChosen(t => t.Muted = trimMute.Checked);
             applyTrim.Click += (s, e) => ApplyMix();
             solo.Click += (s, e) =>
             {
                 if (!Running) { Status(L.T("hc.testNeedsRun")); return; }
                 if (Choice == null || calibration != null || chkMute.Checked || !selected) return;
                 runtime.Test = runtime.Test == null ? new ChannelTest(profile.Hardware, 48000, Math.Min(-30, Volume),
-                    device: Choice.Device, channel: Choice.Channel) : null;
+                    device: Choice.Device, channel: Choice.Channel, secondChannel: Other?.Channel ?? -1) : null;
                 ShowTest();
                 ApplyTexts();
             };
             Resize += (s, e) => FitCinema();
+        }
+
+        /// <summary>The other speaker of the pair while both are edited together, else null.</summary>
+        Position Other
+        {
+            get
+            {
+                if (!bothSides || !(selection?.Pair(speaker.SelectedIndex) is (int left, int right))) return null;
+                return positions[speaker.SelectedIndex == left ? right : left];
+            }
+        }
+
+        void EditChosen(Action<ChannelTrim> change)
+        {
+            if (editing || Choice == null) return;
+            change(Choice.Edit);
+            if (Other != null) change(Other.Edit);
+        }
+
+        void Pick(int index, bool both)
+        {
+            bothSides = both;
+            if (speaker.SelectedIndex == index) ChooseSpeaker();
+            else speaker.SelectedIndex = index;
+        }
+
+        void PickSide(RadioButton button, bool right, bool both)
+        {
+            if (!editing && button.Checked && selection.Pair(speaker.SelectedIndex) is (int l, int r)) Pick(right ? r : l, both);
+        }
+
+        bool CenterOnOneSpeaker => Choice != null &&
+            Speakers.CenterOnOneSpeaker(Speakers.Describe(profile, profile.Hardware.Devices[Choice.Device]));
+
+        /// <summary>The "5.1" layout gave the second speaker of a TV to the subwoofer: give it back to the centre.</summary>
+        void UseBothSpeakers()
+        {
+            if (step != 0 || calibration != null || !CenterOnOneSpeaker) return;
+            if (MessageBox.Show(this, L.T("hc.bothSpeakersConfirm"), bothSpeakers.Text, MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            HomeCinemaProfile changed;
+            try
+            {
+                changed = Speakers.CenterOnBothSpeakers(profile, Choice.Device);
+                _ = new HomeCinemaEngine(changed, 48000, ChannelLayout.Stereo);
+            }
+            catch (Exception e) { Status(DeviceError(e)); return; }
+            bool restart = Active;
+            if (restart) StopRuntime(null);
+            var edits = SnapshotMix();
+            var target = Choice;
+            profile = changed;
+            router?.Dispose();
+            router = null;
+            BuildDeviceControls();
+            edits();
+            centerStereo.Value = profile.Hardware.CenterStereo;
+            Pick(selection.Find(target.Target.DeviceKey, 0), true);
+            ApplyTexts();
+            style(this);
+            Save();
+            if (restart) StartRuntime();
+            else Status(L.T("hc.router.applied"));
         }
 
         static void FitRows(Control parent, int width)
@@ -107,7 +182,7 @@ namespace WireSnd.App.WinForms
             int available = CinemaRefresh.AvailableWidth(ClientSize.Width, VerticalScroll.Visible, SystemInformation.VerticalScrollBarWidth);
             int w = Math.Max(ScaleWidth(300), Math.Min(ScaleWidth(740), available - ScaleWidth(68)));
             FitRows(root, w);
-            speakerStatus.MaximumSize = new Size(ScaleWidth(244), 0);
+            speakerStatus.MaximumSize = oneSpeaker.MaximumSize = new Size(ScaleWidth(244), 0);
             pathText.MaximumSize = hints.MaximumSize = new Size(w, 0);
             txtStatus.Width = w;
             lblTest.Size = new Size(w - lblTest.Margin.Horizontal, lblTest.Font.Height + ScaleWidth(6));
@@ -129,6 +204,12 @@ namespace WireSnd.App.WinForms
             perChannel.Text = L.T("hc.perChannel");
             perChannel.Enabled = calibration == null;
             trimMute.Text = L.T("hc.silent");
+            sideLeft.Text = L.T("hc.side.left");
+            sideBoth.Text = L.T("hc.side.both");
+            sideRight.Text = L.T("hc.side.right");
+            sides.AccessibleName = L.T("hc.speaker");
+            oneSpeaker.Text = L.T("hc.oneSpeaker");
+            bothSpeakers.Text = L.T("hc.bothSpeakers");
             devicesOpen.Text = L.T("hc.devicesLevels");
             delaysOpen.Text = L.T("hc.measure");
             solo.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.solo");
@@ -165,7 +246,8 @@ namespace WireSnd.App.WinForms
         Action SnapshotMix()
         {
             var edits = positions.ToArray();
-            decimal dialog = dialogLevel.Value, bass = subLevel.Value, surround = surroundLevel.Value, fill = expansion.Value;
+            decimal dialog = dialogLevel.Value, bass = subLevel.Value, surround = surroundLevel.Value, fill = expansion.Value,
+                stereo = centerStereo.Value;
             return () =>
             {
                 foreach (var p in edits)
@@ -177,6 +259,7 @@ namespace WireSnd.App.WinForms
                 subLevel.Value = bass;
                 surroundLevel.Value = surround;
                 expansion.Value = fill;
+                centerStereo.Value = stereo;
                 ChooseSpeaker();
             };
         }
@@ -194,7 +277,9 @@ namespace WireSnd.App.WinForms
             {
                 var dev = hw.Devices[target.DeviceIndex];
                 int c = target.Channel;
-                positions.Add(new Position { Target = target, Name = dev.Name,
+                string side = selection.Pair(positions.Count) is (int left, int right) ?
+                    positions.Count == left ? "hc.side.left" : "hc.side.right" : null;
+                positions.Add(new Position { Target = target, Name = dev.Name, Side = side,
                     Edit = c < dev.Trims.Count ? dev.Trims[c].Clone() : new ChannelTrim() });
             }
             speaker.Items.AddRange(positions.ToArray());
@@ -205,6 +290,8 @@ namespace WireSnd.App.WinForms
             subLevel.Value = (decimal)hw.BassDb;
             surroundLevel.Value = (decimal)hw.SurroundDb;
             expansion.Value = hw.SurroundFill;
+            centerStereo.Value = hw.CenterStereo;
+            centerStereo.Enabled = hw.Devices.Any(d => Speakers.CenterPair(Speakers.Describe(profile, d), out _, out _));
             subLevel.Enabled = positions.Any(p => p.Role == "LFE") || profile.Bass == null || profile.Bass.Destinations.Count > 0;
             dialogLevel.Enabled = positions.Any(p => p.Role == "FC");
             expansion.Enabled = positions.Any(p => p.Role == "SL" || p.Role == "SR") && positions.Any(p => p.Role == "BL" || p.Role == "BR");
@@ -227,10 +314,15 @@ namespace WireSnd.App.WinForms
         void ChooseSpeaker()
         {
             UpdateSpeakerControls();
-            map.SelectChannel(speaker.SelectedIndex);
+            map.SelectChannel(speaker.SelectedIndex, Other != null);
+            sides.Visible = selection?.Pair(speaker.SelectedIndex) != null;
+            oneSpeaker.Visible = bothSpeakers.Visible = step == 0 && CenterOnOneSpeaker;
             if (Choice == null) return;
             if (step == 0) remembered = Choice.Target;
             editing = true;
+            sideBoth.Checked = Other != null;
+            sideLeft.Checked = Other == null && Choice.Side == "hc.side.left";
+            sideRight.Checked = Other == null && Choice.Side == "hc.side.right";
             trimGain.Value = (decimal)Choice.Edit.GainDb;
             trimDelay.Value = (decimal)Choice.Edit.DelayMs;
             trimMute.Checked = Choice.Edit.Muted;
@@ -251,6 +343,7 @@ namespace WireSnd.App.WinForms
             hw.BassDb = (double)subLevel.Value;
             hw.SurroundDb = (double)surroundLevel.Value;
             hw.SurroundFill = (int)expansion.Value;
+            hw.CenterStereo = (int)centerStereo.Value;
             Save();
             if (Running) { StopRuntime(null); StartRuntime(); }
             else Status(L.T("hc.router.applied"));
@@ -260,6 +353,9 @@ namespace WireSnd.App.WinForms
         {
             Array.Clear(readings, 0, readings.Length);
             bool testing = runtime?.Test != null;
+            var other = Other;
+            string pairText = "";
+            int pairDb = -90;
             for (int i = 0; i < positions.Count; i++)
             {
                 var p = positions[i];
@@ -267,7 +363,14 @@ namespace WireSnd.App.WinForms
                 bool mute = !testing && p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
                 bool missing = !(cmbOutputs[p.Device].SelectedItem is AudioDeviceInfo);
                 int db = runtime?.TakeChannelDb(p.Device, p.Channel) ?? -90;
-                if (Choice == p && step == 0)
+                if (other != null && step == 0 && (p == Choice || p == other))
+                {
+                    int shown = missing || mute ? -90 : db;
+                    pairDb = Math.Max(pairDb, shown);
+                    pairText += (pairText.Length == 0 ? "" : "   ") + L.T(p.Side + ".short") + " " +
+                        (missing ? "!" : mute ? "×" : shown > -90 ? shown + " dBFS" : "—");
+                }
+                else if (Choice == p && step == 0)
                 {
                     if (missing || mute) db = -90;
                     selectedMeter.SetLevelDb(db);
@@ -275,6 +378,11 @@ namespace WireSnd.App.WinForms
                         db > -90 ? db + " dBFS" : "—";
                 }
                 readings[i].Observe(db, mute, missing);
+            }
+            if (pairText.Length != 0)
+            {
+                selectedMeter.SetLevelDb(pairDb);
+                if (!choosing) speakerStatus.Text = pairText;
             }
             map.UpdateLevels(readings);
             if (step == 0 && !choosing) UpdatePath();

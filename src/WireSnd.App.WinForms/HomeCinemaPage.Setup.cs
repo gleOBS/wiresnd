@@ -215,6 +215,9 @@ namespace WireSnd.App.WinForms
             var fields = Row();
             fields.MaximumSize = new Size(ScaleWidth(620), 0);
             var controls = new List<ComboBox>();
+            var oneSpeakerNote = Caption(L.T("hc.oneSpeaker"));
+            oneSpeakerNote.Tag = "warning";
+            void Check() => oneSpeakerNote.Visible = Speakers.CenterOnOneSpeaker(device.Assignments);
             for (int c = 0; c < device.Channels; c++)
             {
                 int channel = c;
@@ -227,6 +230,7 @@ namespace WireSnd.App.WinForms
                     if (layout != null) layout.SelectedIndex = -1;
                     device.Assignments[channel] = (string)role.SelectedItem;
                     scheme.SelectedIndex = schemes.IndexOf(SpeakerScheme.Custom);
+                    Check();
                 };
                 controls.Add(role);
                 fields.Controls.Add(Row(Caption((c + 1).ToString(L.Culture)), role));
@@ -236,6 +240,7 @@ namespace WireSnd.App.WinForms
                 int match = schemes.FindIndex(x => RoomLayout.ForDevice(device, x).SequenceEqual(device.Assignments));
                 scheme.SelectedIndex = match < 0 ? schemes.IndexOf(SpeakerScheme.Custom) : match;
                 for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
+                Check();
             }
             SyncAssignments();
             scheme.SelectionChangeCommitted += (s, e) =>
@@ -246,12 +251,14 @@ namespace WireSnd.App.WinForms
                 if (layout != null) layout.SelectedIndex = -1;
                 device.Assignments = RoomLayout.ForDevice(device, chosen);
                 for (int c = 0; c < controls.Count; c++) controls[c].SelectedItem = device.Assignments[c];
+                Check();
             };
             contents.Controls.Add(Caption(device.Name));
             contents.Controls.Add(scheme);
             Speakers.Suggest((uint)device.ReportedMask, device.Channels, out bool maskKnown);
             if (!maskKnown) contents.Controls.Add(Caption(L.T("hc.setup.guess")));
             contents.Controls.Add(fields);
+            contents.Controls.Add(oneSpeakerNote);
             return SyncAssignments;
         }
 
