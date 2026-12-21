@@ -63,6 +63,14 @@ namespace WireSnd.App.WinForms
             L.Use(s.Language);
             return s;
         }
+        /// <summary>Defaults or an older copy in place of the user's settings must not pass without a word.</summary>
+        void ReportSettingsLoad()
+        {
+            if (settings.SavingDisabled) LogError(L.T("set.unreadable"));
+            else if (settings.LoadedFrom == SettingsSource.Damaged) LogError(L.T("set.damaged"));
+            else if (settings.LoadedFrom == SettingsSource.Backup) LogError(L.T("set.recovered"));
+        }
+
         SourceNode source;
         bool loading, calibrating;
         string openedDefaultId, calibratedFor;   // calibratedFor: the source (address) the automatic calibration ran for
@@ -120,6 +128,7 @@ namespace WireSnd.App.WinForms
             chkSource.Checked = !settings.CinemaMode && settings.Source;
             chkSink.Checked = !settings.CinemaMode && settings.Sink;
             InitOutputs();
+            ReportSettingsLoad();
             InitGroup();
             InitRooms();
             UpdateCaptureUi();

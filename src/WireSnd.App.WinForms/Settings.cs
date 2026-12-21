@@ -60,6 +60,10 @@ namespace WireSnd.App.WinForms
         // network players (AirPlay, DLNA, Bluetooth): everything is off until the user turns it on
         public bool InputsEnabled, InputAirPlay = true, InputDlna = true, InputBluetooth, InputOnlyAllowed = true;
         bool loadFailed;   // the file exists but could not be read: it is not overwritten with defaults (the rules live there)
+        /// <summary>True: the file could not be read, and nothing is saved until the program is restarted.</summary>
+        public bool SavingDisabled => loadFailed;
+        /// <summary>Where the values of this run came from.</summary>
+        public SettingsSource LoadedFrom { get; private set; } = SettingsSource.Missing;
         public string InputName = "", InputOutputId = "";
         public List<string> InputRules = new List<string>();   // "A|id|name" allowed, "B|id|name" blocked
         public bool FirewallAsked;                     // the UAC prompt for the firewall rule is shown once
@@ -99,6 +103,7 @@ namespace WireSnd.App.WinForms
             try
             {
                 source = SettingsFile.Read(FilePath, out var lines);
+                s.LoadedFrom = source;
                 if (source == SettingsSource.Missing) { s.EnsureRoomIds(); return s; }
                 if (source == SettingsSource.Damaged)
                 {
