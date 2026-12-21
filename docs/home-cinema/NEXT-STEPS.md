@@ -1,6 +1,6 @@
 # Next steps (handoff for Codex / Claude Code)
 
-> Historical. The current state and open items are in [STAGE-3-RU.md](../audit/STAGE-3-RU.md).
+> Historical. The current state and open items are in [STAGE-4-RU.md](../audit/STAGE-4-RU.md).
 
 Read PROGRESS.md first; do not redo the audit. Rules: work on `feature/home-cinema`, never touch `main`, no merge,
 no release, no driver installation. Keep the existing 502 tests green (2 timing tests are flaky on Linux, see KNOWN-ISSUES).
