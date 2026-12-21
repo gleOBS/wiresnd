@@ -323,13 +323,13 @@ namespace WireSnd.Core.Profiling
                 if (h.Type == PacketType.Media)
                 {
                     int i = count;
-                    if (i >= seqs.Length) continue;
+                    if (i >= seqs.Length || h.Seq >= seqs.Length) continue;   // the analysis allocates by the number
                     seqs[i] = h.Seq; src[i] = h.SrcTimeNs; arr[i] = t;
                     count = i + 1;
                 }
                 else if (h.Type == PacketType.ProbeStop)
                 {
-                    Interlocked.Exchange(ref totalSent, h.Seq);
+                    if (h.Seq <= seqs.Length) Interlocked.Exchange(ref totalSent, h.Seq);
                     finished = true;
                 }
             }
