@@ -16,7 +16,7 @@ namespace WireSnd.App.WinForms
         static readonly HashSet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "GroupKeyDpapi", "Source", "Sink", "CaptureId", "CaptureMode", "SourceIp", "LastSourceIp", "Bitrate",
-            "DelayAuto", "DelayMs", "FirewallAsked", "FirewallPath", "CloseToTray", "TrayHintShown", "DarkTheme", "CinemaMode",
+            "DelayAuto", "DelayMs", "FirewallAsked", "FirewallPath", "CloseToTray", "TrayHintShown", "CinemaHintShown", "DarkTheme", "CinemaMode",
             "ResumeSource", "ResumeSink", "LastPage", "CinemaDb", "LegacyUi", "WizardDone", "PlayersAdvanced", "Language",
             "OutputId", "TrimMs", "RoomId", "RoomName", "Volume", "Muted", "InputsEnabled", "InputAirPlay", "InputDlna",
             "InputBluetooth", "InputName", "InputOutputId", "InputOnlyAllowed", "InputRuleCount",

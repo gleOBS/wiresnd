@@ -199,8 +199,10 @@ namespace WireSnd.App.WinForms
         /// <summary>Started in the tray, the cinema does not start by itself.</summary>
         void CinemaReadyHint()
         {
-            if (settings.CinemaMode && homeCinema.OutputCount > 0)
-                tray?.ShowBalloonTip(5000, L.T("nav.cinema"), L.T("tray.cinemaReady", L.T("hc.start")), ToolTipIcon.Info);
+            if (settings.CinemaHintShown || !settings.CinemaMode || homeCinema.OutputCount == 0) return;
+            settings.CinemaHintShown = true;
+            settings.Save();
+            tray?.ShowBalloonTip(5000, L.T("nav.cinema"), L.T("tray.cinemaReady", L.T("hc.start")), ToolTipIcon.Info);
         }
 
         void ShowHomeCinema()
