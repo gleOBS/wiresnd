@@ -162,6 +162,25 @@ namespace WireSnd.App.WinForms
             pathText.Text = source + "   →   " + process + "   →   " + room + " · " + L.T("hc.assigned", positions.Count);
         }
 
+        Action SnapshotMix()
+        {
+            var edits = positions.ToArray();
+            decimal dialog = dialogLevel.Value, bass = subLevel.Value, surround = surroundLevel.Value, fill = expansion.Value;
+            return () =>
+            {
+                foreach (var p in edits)
+                {
+                    int index = selection.Find(p.Target.DeviceKey, p.Channel);
+                    if (index >= 0) positions[index].Edit = p.Edit;
+                }
+                dialogLevel.Value = dialog;
+                subLevel.Value = bass;
+                surroundLevel.Value = surround;
+                expansion.Value = fill;
+                ChooseSpeaker();
+            };
+        }
+
         void LoadMix()
         {
             var hw = profile.Hardware;

@@ -19,7 +19,8 @@ namespace WireSnd.App.WinForms
         CheckedListBox choices;
         ComboBox sourceChoice;
         HardwareProfile draft;
-        HomeCinemaProfile original;
+        HomeCinemaProfile original, setupBase;
+        Action restoreMix;
         DeviceSelection originalEndpoints;
         int step;
 
@@ -38,7 +39,12 @@ namespace WireSnd.App.WinForms
             if (Active || !selected || step != 0) return;
             original = profile;
             originalEndpoints = endpoints;
-            draft = original.Hardware.Clone();
+            setupBase = endpoints.Preview(original);
+            for (int i = 0; i < cmbOutputs.Count; i++)
+                if (cmbOutputs[i].SelectedItem is AudioDeviceInfo output && output.Id == setupBase.Hardware.Devices[i].EndpointId)
+                    setupBase.Hardware.Devices[i].Name = output.Name;
+            draft = setupBase.Hardware.Clone();
+            restoreMix = SnapshotMix();
             ShowStep(1);
         }
 
@@ -48,7 +54,7 @@ namespace WireSnd.App.WinForms
             if (Active) StopRuntime(null);
             if (!commit) profile = original;
             else { router?.Dispose(); router = null; }
-            original = null;
+            original = setupBase = null;
             draft = null;
             step = 0;
             if (commit) { protectOriginal = false; Status(L.T("hc.router.applied")); Save(); }
@@ -56,6 +62,8 @@ namespace WireSnd.App.WinForms
             ClearControls(contents);
             BuildDeviceControls(commit ? null : originalEndpoints);
             originalEndpoints = null;
+            if (!commit) restoreMix();
+            restoreMix = null;
             ApplyTexts();
             style(this);
             AutoScrollPosition = Point.Empty;
@@ -255,13 +263,13 @@ namespace WireSnd.App.WinForms
                 Status(L.T(error == SetupError.TooLarge ? "hc.setup.limit" : error == SetupError.Duplicate ? "hc.sameOutput" : "hc.setup.bad"));
                 return false;
             }
-            bool changed = !Speakers.SameAssignments(original, draft);
+            bool changed = !Speakers.SameAssignments(setupBase, draft);
             if (changed && original.Hardware.Devices.Count != 0 &&
                 MessageBox.Show(this, L.T("hc.setup.replace"), L.T("hc.setup"), MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
             try
             {
-                var candidate = Speakers.Build(draft, original);
+                var candidate = Speakers.Build(draft, setupBase);
                 _ = new HomeCinemaEngine(candidate, 48000, ChannelLayout.Stereo);
                 profile = candidate;
                 return true;
@@ -278,6 +286,7 @@ namespace WireSnd.App.WinForms
             setup.Visible = refresh.Visible = normal;
             refresh.Enabled = !Active;
             cmbCapture.Enabled = !Active;
+            cmbMic.Enabled = !Starting && calibration == null;
             foreach (var combo in cmbOutputs) combo.Enabled = !Active;
             btnStart.Enabled = selected && normal;
             btnStart.Parent.Visible = normal;

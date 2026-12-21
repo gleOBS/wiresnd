@@ -477,7 +477,7 @@ namespace WireSnd.App.WinForms
             if (step == 4 && !Active) { StartRuntime(afterStart: StartMeasurement); return; }
             if (!Running) { if (step == 0) Status(L.T("hc.measureNeedsRun")); return; }
             if (runtime.Test != null || chkMute.Checked) return;
-            if (!(cmbMic.SelectedItem is AudioDeviceInfo mic)) { Status(L.T("hc.noDevice")); return; }
+            if (!(cmbMic.SelectedItem is AudioDeviceInfo mic) || mic.Id != endpoints.Microphone) { Status(L.T("hc.noDevice")); return; }
             try
             {
                 var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume), perChannel: perChannel.Checked);
@@ -592,7 +592,9 @@ namespace WireSnd.App.WinForms
             if (multiroomBusy()) { Status(L.T("hc.multiroomBusy")); return; }
             var capture = cmbCapture.SelectedItem as AudioDeviceInfo;
             var outs = cmbOutputs.Select(c => c.SelectedItem as AudioDeviceInfo).ToList();
-            if (capture == null || outs.Count == 0 || outs.Any(o => o == null)) { Status(L.T("hc.noDevice")); return; }
+            if (capture == null || capture.Id != endpoints.Source || outs.Count == 0 ||
+                outs.Where((o, i) => o == null || o.Id != endpoints.Output(profile.Hardware.Devices[i])).Any())
+            { Status(L.T("hc.noDevice")); return; }
             if (outs.Any(o => o.Id == capture.Id)) { Status(L.T("hc.loopback")); return; }
             if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Status(L.T("hc.sameOutput")); return; }
 

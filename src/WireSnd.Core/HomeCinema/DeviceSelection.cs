@@ -17,6 +17,26 @@ namespace WireSnd.Core.HomeCinema
             foreach (var device in hardware.Devices) outputs[device.Key] = device.EndpointId;
         }
 
+        // Wizard comparisons must use the accepted endpoints too. Otherwise changing
+        // an endpoint alone can rebuild a custom graph when confirming the wizard.
+        public HomeCinemaProfile Preview(HomeCinemaProfile profile)
+        {
+            var hardware = profile.Hardware.Clone();
+            hardware.CaptureEndpointId = Source;
+            foreach (var device in hardware.Devices)
+            {
+                string id = Output(device);
+                if (device.EndpointId != id) device.Verified = false;
+                device.EndpointId = id;
+            }
+            return new HomeCinemaProfile
+            {
+                Name = profile.Name, Hardware = hardware, Sound = profile.Sound.Clone(),
+                Routing = profile.Routing.Clone(), Bass = profile.Bass?.Clone(),
+                LimiterThresholdDbfs = profile.LimiterThresholdDbfs
+            };
+        }
+
         public string Output(OutputDevice device) => outputs[device.Key];
 
         public bool TrySelect(OutputDevice device, string id, Func<string, (int Channels, uint Mask)> inspect)

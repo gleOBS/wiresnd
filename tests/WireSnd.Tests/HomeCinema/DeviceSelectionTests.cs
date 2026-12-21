@@ -7,6 +7,30 @@ namespace WireSnd.Tests.HomeCinema
     public class DeviceSelectionTests
     {
         [Fact]
+        public void WizardUsesAcceptedEndpointsWithoutChangingLegacyRoutesOrSavedValues()
+        {
+            var saved = DefaultProfiles.OwnerSetup();
+            var old = saved.Hardware.Devices[1];
+            old.Verified = true;
+            string before = ProfileJson.Write(saved);
+            var choices = new DeviceSelection(saved.Hardware) { Source = "new-source" };
+            Assert.True(choices.TrySelect(old, "new-output", _ => (2, 0u)));
+            var preview = choices.Preview(saved);
+            Assert.False(preview.Hardware.Devices[1].Verified);
+            var draft = preview.Hardware.Clone();
+            foreach (var device in draft.Devices)
+                device.Assignments = Speakers.Describe(preview, device);
+            draft.Devices[0].EndpointId = preview.Hardware.Devices[0].EndpointId = "other";
+            var result = Speakers.Build(draft, preview);
+            Assert.Equal("new-output", result.Hardware.Devices[1].EndpointId);
+            Assert.Equal("new-source", result.Hardware.CaptureEndpointId);
+            Assert.NotSame(saved.Routing, result.Routing);
+            result.Hardware = saved.Hardware;
+            Assert.Equal(before, ProfileJson.Write(result));
+            Assert.Equal(before, ProfileJson.Write(saved));
+        }
+
+        [Fact]
         public void OnlyAcceptedEndpointsSurviveFailureDisappearanceAndReordering()
         {
             var hardware = new HardwareProfile { CaptureEndpointId = "saved" };
