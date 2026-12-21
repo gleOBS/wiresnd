@@ -31,7 +31,7 @@ namespace WireSnd.App.WinForms
                 ProcessModeSupported = WasapiProcessLoopbackCapture.IsSupported,
                 ProcessModeHint = ProcessModeHint,
                 MachineName = Environment.MachineName,
-                Autostart = true,
+                Autostart = !settings.WizardDone || chkAutostart.Checked,
                 Modern = modernView,
                 Styler = c => StylePage(c, modernView),
             }))

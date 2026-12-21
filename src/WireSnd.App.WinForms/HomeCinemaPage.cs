@@ -68,6 +68,7 @@ namespace WireSnd.App.WinForms
         public int OutputCount => profile.Hardware.Devices.Count;
         public bool Running => runtime != null;
         public bool WaitingForDevice => waitingForDevice;
+        public bool SettingUp => step != 0;
         /// <summary>Running, or waiting for a lost device to come back.</summary>
         public bool Active => Starting || Running || waitingForDevice;
 
@@ -952,6 +953,8 @@ namespace WireSnd.App.WinForms
                 Status(L.T("hc.invalid"));
                 return;
             }
+            if (profile.Hardware.Devices.Count > 0 && MessageBox.Show(this, L.T("hc.loadConfirm"), L.T("hc.profiles"),
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             if (Active) StopRuntime(null);
             protectOriginal = false;
             profile = r.Profile;

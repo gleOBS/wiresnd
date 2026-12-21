@@ -46,8 +46,9 @@ namespace WireSnd.App.WinForms
         {
             if (cinema == settings.CinemaMode) return;
             var next = cinema ? PlaybackMode.Cinema : PlaybackMode.Multiroom;
-            if (PlaybackRules.NeedsConfirmation(next, chkSource.Checked, chkSink.Checked, homeCinema.Active)
-                && MessageBox.Show(this, L.T("mode.confirm", cinema ? multiMode.Text : cinemaMode.Text,
+            bool discard = !cinema && homeCinema.SettingUp;   // one question, also if the setup is playing its test
+            if ((discard || PlaybackRules.NeedsConfirmation(next, chkSource.Checked, chkSink.Checked, homeCinema.Active))
+                && MessageBox.Show(this, discard ? L.T("hc.discardSetup") : L.T("mode.confirm", cinema ? multiMode.Text : cinemaMode.Text,
                     cinema ? cinemaMode.Text : multiMode.Text), L.T("app.title"), MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
