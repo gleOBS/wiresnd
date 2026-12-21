@@ -593,6 +593,40 @@ namespace WireSnd.Tests
 
     public class AirPlayLogicTests
     {
+        [Theory]
+        [InlineData(null, 0, 0)]
+        [InlineData("a=min-latency:-2\na=max-latency:invalid", 0, 0)]
+        [InlineData("a=min-latency:2147483648\na=max-latency:8000", 0, 8000)]
+        [InlineData("a=min-latency:259312", 0, 0)]
+        [InlineData("a=min-latency:4000\na=max-latency:3000", 0, 0)]
+        [InlineData("a=min-latency:4000\na=min-latency:2000\na=max-latency:3000", 2000, 3000)]
+        public void OptionalLatencyHintsCannotBlockSync(string text, int min, int max)
+        {
+            var parsed = SdpInfo.Parse(text);
+            Assert.Equal(min, parsed.MinLatency);
+            Assert.Equal(max, parsed.MaxLatency);
+            var settings = new RaopStreamParams { MinLatency = parsed.MinLatency, MaxLatency = parsed.MaxLatency };
+            Assert.Equal((uint)Math.Max(1000, min), RaopStream.SyncLatency(1000, 0, settings));
+            Assert.Equal((uint)(max > 0 ? max : 10000), RaopStream.SyncLatency(10000, 0, settings));
+        }
+
+        [Theory]
+        [InlineData(null, 0, 0)]
+        [InlineData("AirPlay/", 0, 0)]
+        [InlineData("AirPlay/2147483648", 0, 0)]
+        [InlineData("Test AirPlay/353.2", 353, 11025)]
+        [InlineData("AirPlay/354", 354, 0)]
+        [InlineData("AirPlay/370", 370, 0)]
+        [InlineData("AirPlay/371", 371, 11025)]
+        public void VersionAndFlagsApplyOneOffsetWithoutWrapping(string agent, int version, uint extra)
+        {
+            var settings = new RaopStreamParams { AirPlayVersion = RtspRequest.VersionFrom(agent) };
+            Assert.Equal(version, settings.AirPlayVersion);
+            Assert.Equal(10u + extra, RaopStream.SyncLatency(10, 0, settings));
+            Assert.Equal(11035u, RaopStream.SyncLatency(10, 7, settings));
+            Assert.Null(RaopStream.SyncLatency(uint.MaxValue, 7, settings));
+        }
+
         [Fact]
         public void Alac_Uncompressed_FramesDecodeExactly()
         {
@@ -676,7 +710,7 @@ namespace WireSnd.Tests
         {
             Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 24, 40, 10, 14, 2, 255, 0, 0, 44100 }));
             Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 1, 255, 0, 0, 44100 }));
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 16 }));
+            Assert.Throws<ArgumentException>("fmtp", () => new AlacDecoder(new[] { 96, 352, 0, 16 }));
         }
 
         [Fact]

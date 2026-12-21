@@ -289,6 +289,20 @@ namespace WireSnd.Inputs.AirPlay
             kick.Set();
         }
 
+        internal const int MaxLatencyFrames = 3 * Slots * 352 / 4 - (int)ExtraLatencyFrames;
+
+        internal static uint? SyncLatency(uint delta, int flags, RaopStreamParams settings)
+        {
+            // Timestamp subtraction wraps by design. The extra offset must not.
+            ulong latency = delta;
+            int version = settings.AirPlayVersion;
+            if (flags == 7 || (version > 0 && version <= 353) || version >= 371)
+                latency += ExtraLatencyFrames;
+            if (settings.MaxLatency > 0 && (uint)settings.MaxLatency < latency) latency = (uint)settings.MaxLatency;
+            if (settings.MinLatency > 0 && (uint)settings.MinLatency > latency) latency = (uint)settings.MinLatency;
+            return latency <= MaxLatencyFrames ? (uint?)latency : null;
+        }
+
         void OnControl(byte[] b, int n)
         {
             int type = b[1] & 0x7F;
@@ -297,13 +311,8 @@ namespace WireSnd.Inputs.AirPlay
                 uint ahead = U32(b, 4);              // timestamp less latency
                 uint now = U32(b, 16);               // timestamp being sent now
                 int flags = (b[2] << 8) | b[3];
-                uint latency = unchecked(now - ahead);
-                if (flags == 7 || (p.AirPlayVersion > 0 && p.AirPlayVersion <= 353) || p.AirPlayVersion >= 371)
-                    latency += ExtraLatencyFrames;
-                if (p.MaxLatency > 0 && p.MaxLatency < latency) latency = (uint)p.MaxLatency;
-                if (p.MinLatency > 0 && p.MinLatency > latency) latency = (uint)p.MinLatency;
-                if (latency > 3 * Slots * 352 / 4 - ExtraLatencyFrames) return;     // out of range: ignored
-                OnSync(now, latency);
+                uint? latency = SyncLatency(unchecked(now - ahead), flags, p);
+                if (latency.HasValue) OnSync(now, latency.Value);
             }
             else if (type == 0x56) OnAudio(b, n, true);   // retransmitted packet
         }

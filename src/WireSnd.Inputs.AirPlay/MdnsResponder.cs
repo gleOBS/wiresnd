@@ -163,7 +163,7 @@ namespace WireSnd.Inputs.AirPlay
                         foreach (var ua in ni.GetIPProperties().UnicastAddresses)
                         {
                             if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                            if (ua.Address.ToString().StartsWith("169.254.")) continue;
+                            if (ua.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)) continue;
                             list.Add(new MdnsInterface { Address = ua.Address, Mask = ua.IPv4Mask });
                         }
                     }

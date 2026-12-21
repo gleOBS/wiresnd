@@ -376,16 +376,7 @@ namespace WireSnd.Inputs.AirPlay
                 string ua = req.Header("User-Agent");
                 if (!string.IsNullOrWhiteSpace(name)) dev.Name = Clip(name.Trim(), 64);
                 else if (dev.Name.Length == 0 && !string.IsNullOrWhiteSpace(ua)) dev.Name = Clip(ua.Trim(), 64);
-                if (ua != null && airplayVersion == 0)
-                {
-                    int i = ua.IndexOf("AirPlay/", StringComparison.Ordinal);
-                    if (i >= 0)
-                    {
-                        int j = i + 8, k = j;
-                        while (k < ua.Length && char.IsDigit(ua[k])) k++;
-                        int.TryParse(ua.Substring(j, k - j), out airplayVersion);
-                    }
-                }
+                if (airplayVersion == 0) airplayVersion = RtspRequest.VersionFrom(ua);
                 if (aborted != 0) return false;
                 if (!Allowed())
                 {

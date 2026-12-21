@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Text;
 
 namespace WireSnd.Inputs.AirPlay
@@ -8,6 +9,16 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>One RTSP request.</summary>
     internal sealed class RtspRequest
     {
+        internal static int VersionFrom(string agent)
+        {
+            int marker = agent?.IndexOf("AirPlay/", StringComparison.Ordinal) ?? -1;
+            if (marker < 0) return 0;
+            int start = marker + 8, end = start;
+            while (end < agent.Length && agent[end] >= '0' && agent[end] <= '9') end++;
+            return int.TryParse(agent.Substring(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out int version)
+                ? version : 0;
+        }
+
         public string Method = "";
         public string Uri = "";
         public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -190,12 +201,18 @@ namespace WireSnd.Inputs.AirPlay
                         break;
                     case "rsaaeskey": r.RsaAesKey = val.Trim(); break;
                     case "aesiv": r.AesIv = val.Trim(); break;
-                    case "min-latency": int.TryParse(val.Trim(), out r.MinLatency); break;
-                    case "max-latency": int.TryParse(val.Trim(), out r.MaxLatency); break;
+                    case "min-latency": r.MinLatency = OptionalLatency(val); break;
+                    case "max-latency": r.MaxLatency = OptionalLatency(val); break;
                 }
             }
+            // Inconsistent optional hints cannot constrain the sync packet.
+            if (r.MaxLatency > 0 && r.MinLatency > r.MaxLatency) r.MinLatency = r.MaxLatency = 0;
             return r;
         }
+
+        static int OptionalLatency(string text) =>
+            int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int frames)
+            && frames > 0 && frames <= RaopStream.MaxLatencyFrames ? frames : 0;
 
         /// <summary>"96 AppleLossless" or "96 L16/44100/2". L16 must say 44100 Hz and 2 channels explicitly.</summary>
         static void ParseRtpmap(string val, SdpInfo r)
