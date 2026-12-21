@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using WireSnd.App.WinForms;
 using Xunit;
@@ -7,13 +8,17 @@ namespace WireSnd.Tests
 {
     public class StoredGroupKeyTests
     {
+        static readonly ImmutableArray<string> DuplicateSettings =
+            ["GroupKeyDpapi=first", "GroupKeyDpapi=second"];
+        static readonly ImmutableArray<string> OriginalValues = ["first", "second"];
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void BlankDuplicateCannotOpenAProtectedGroup(bool readable)
         {
             var key = new StoredGroupKey();
-            key.LoadSettings(new[] { "GroupKeyDpapi=opaque==", "groupkeydpapi =  " },
+            key.LoadSettings(["GroupKeyDpapi=opaque==", "groupkeydpapi =  "],
                 _ => readable ? "phrase" : throw new CryptographicException());
             Assert.Equal("opaque==", Assert.Single(key.EncodedValues));
             Assert.Equal(!readable, key.Unreadable);
@@ -26,13 +31,13 @@ namespace WireSnd.Tests
         public void ConflictingKeysCannotSilentlySelectTheLastGroup(bool firstUnreadable)
         {
             var key = new StoredGroupKey();
-            key.LoadSettings(new[] { "GroupKeyDpapi=first", "GroupKeyDpapi=second" },
+            key.LoadSettings(DuplicateSettings,
                 x => firstUnreadable && x == "first" ? throw new CryptographicException() : x + "-value");
             Assert.True(key.Unreadable);
             Assert.Empty(key.Value);
-            Assert.Equal(new[] { "first", "second" }, key.EncodedValues);
+            Assert.Equal(OriginalValues, key.EncodedValues);
             Assert.False(key.TryChange("new", false, _ => "protected", _ => false));
-            Assert.Equal(new[] { "first", "second" }, key.EncodedValues);
+            Assert.Equal(OriginalValues, key.EncodedValues);
             Assert.False(key.TryChange("", false, null, _ => throw new InvalidOperationException()));
         }
 
@@ -40,7 +45,7 @@ namespace WireSnd.Tests
         public void TwoProtectedCopiesOfTheSameKeyStillWork()
         {
             var key = new StoredGroupKey();
-            key.LoadSettings(new[] { "GroupKeyDpapi=first", "GroupKeyDpapi=second" }, _ => "same");
+            key.LoadSettings(DuplicateSettings, _ => "same");
             Assert.False(key.Unreadable);
             Assert.Equal("same", key.Value);
             Assert.Equal("first", Assert.Single(key.EncodedValues));
@@ -50,7 +55,7 @@ namespace WireSnd.Tests
         public void LegacyUnkeyedSettingsRemainOpen()
         {
             var key = new StoredGroupKey();
-            key.LoadSettings(new[] { "Source=1", "GroupKeyDpapi=" }, _ => throw new InvalidOperationException());
+            key.LoadSettings(["Source=1", "GroupKeyDpapi="], _ => throw new InvalidOperationException());
             Assert.Empty(Assert.Single(key.EncodedValues));
             Assert.False(key.Unreadable);
         }

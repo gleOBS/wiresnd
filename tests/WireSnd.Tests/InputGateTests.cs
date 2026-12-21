@@ -26,24 +26,24 @@ namespace WireSnd.Tests
         public void Only_an_explicit_open_mode_with_intact_rules_allows_unknown_devices()
         {
             const string open = "InputOnlyAllowed=0";
-            Assert.False(InputGate.ReadAccessSettings(new[] { open }).OnlyAllowed);
-            Assert.False(InputGate.ReadAccessSettings(new[] { "inputrule1=B|blocked", open, "InputRule0=A|known" }).OnlyAllowed);
+            Assert.False(InputGate.ReadAccessSettings([open]).OnlyAllowed);
+            Assert.False(InputGate.ReadAccessSettings(["inputrule1=B|blocked", open, "InputRule0=A|known"]).OnlyAllowed);
             Assert.True(InputGate.ReadAccessSettings(Array.Empty<string>()).OnlyAllowed);
-            Assert.True(InputGate.ReadAccessSettings(new[] { "InputOnlyAllowed=bad" }).OnlyAllowed);
-            Assert.True(InputGate.ReadAccessSettings(new[] { "InputOnlyAllowed=1", open }).OnlyAllowed);
-            Assert.True(InputGate.ReadAccessSettings(new[] { open, "InputRule0=broken" }).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(["InputOnlyAllowed=bad"]).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(["InputOnlyAllowed=1", open]).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings([open, "InputRule0=broken"]).OnlyAllowed);
         }
 
         [Fact]
         public void Truncating_new_settings_at_any_line_keeps_access_restricted()
         {
             var lines = new List<string>();
-            InputGate.AppendAccessSettings(lines, false, new[] { "A|known", "B|phone" });
+            InputGate.AppendAccessSettings(lines, false, ["A|known", "B|phone"]);
             for (int i = 0; i < lines.Count; i++)
                 Assert.True(InputGate.ReadAccessSettings(lines.Take(i)).OnlyAllowed);
             var full = InputGate.ReadAccessSettings(lines);
             Assert.False(full.OnlyAllowed);
-            Assert.Equal(new[] { "A|known", "B|phone" }, full.Rules);
+            Assert.Equal<string>(["A|known", "B|phone"], full.Rules);
             Assert.True(InputGate.ReadAccessSettings(lines.Where(s => !s.StartsWith("InputRule1=", StringComparison.Ordinal))).OnlyAllowed);
         }
 
@@ -56,8 +56,8 @@ namespace WireSnd.Tests
             Assert.True(partial.OnlyAllowed);
             Assert.Equal("A|known", Assert.Single(partial.Rules));
             Assert.True(InputGate.ReadAccessSettings(lines.Append("InputRuleCount=2")).OnlyAllowed);
-            Assert.True(InputGate.ReadAccessSettings(new[] { "InputRuleCount=bad", "InputOnlyAllowed=0" }).OnlyAllowed);
-            Assert.False(InputGate.ReadAccessSettings(new[] { "InputRuleCount=0", "InputOnlyAllowed=0" }).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(["InputRuleCount=bad", "InputOnlyAllowed=0"]).OnlyAllowed);
+            Assert.False(InputGate.ReadAccessSettings(["InputRuleCount=0", "InputOnlyAllowed=0"]).OnlyAllowed);
         }
 
         [Fact]
@@ -226,7 +226,7 @@ namespace WireSnd.Tests
             g.SetRule("mac:AA", DeviceRule.Allowed); Assert.Equal(4, n);
             g.SetRule("mac:AA", DeviceRule.Allowed); Assert.Equal(4, n);
             g.IsAllowed(InputService.Dlna, Dev("mac:ZZ")); Assert.Equal(4, n);   // seeing a device is not a change
-            g.LoadRules(new[] { "B|mac:QQ|x" }); Assert.Equal(5, n);
+            g.LoadRules(["B|mac:QQ|x"]); Assert.Equal(5, n);
         }
 
         [Fact]
@@ -252,7 +252,7 @@ namespace WireSnd.Tests
             Assert.Empty(seen);
             Assert.False(g.IsAllowed(InputService.AirPlay, Dev("mac:NO")));
             Assert.False(g.IsAllowed(InputService.Dlna, Dev("mac:OK")));
-            Assert.Equal(new[] { "AirPlay:mac:NO", "Dlna:mac:OK" }, seen);
+            Assert.Equal<string>(["AirPlay:mac:NO", "Dlna:mac:OK"], seen);
         }
 
         [Fact]
@@ -312,9 +312,9 @@ namespace WireSnd.Tests
         public void LoadRules_does_not_lift_a_block()
         {
             var g = new InputGate();
-            g.LoadRules(new[] { "B|mac:AA|n", "A|mac:AA|n" });
+            g.LoadRules(["B|mac:AA|n", "A|mac:AA|n"]);
             Assert.Equal(DeviceRule.Blocked, g.GetDevices().Single().Rule);
-            g.LoadRules(new[] { "A|mac:aa|n" });
+            g.LoadRules(["A|mac:aa|n"]);
             Assert.Equal(DeviceRule.Blocked, g.GetDevices().Single().Rule);
         }
 
@@ -322,7 +322,7 @@ namespace WireSnd.Tests
         public void LoadRules_block_after_allow_wins()
         {
             var g = new InputGate();
-            g.LoadRules(new[] { "A|mac:AA|n", "B|mac:AA|n" });
+            g.LoadRules(["A|mac:AA|n", "B|mac:AA|n"]);
             Assert.Equal(DeviceRule.Blocked, g.GetDevices().Single().Rule);
         }
 
@@ -330,7 +330,7 @@ namespace WireSnd.Tests
         public void Allowed_loaded_from_settings_lets_the_device_in_once_enabled()
         {
             var g = new InputGate();
-            g.LoadRules(new[] { "A|mac:AA|n" });
+            g.LoadRules(["A|mac:AA|n"]);
             Assert.False(g.IsAllowed(InputService.AirPlay, Dev("mac:AA")));   // nothing is on yet
             g.Enabled = true;
             g.SetService(InputService.AirPlay, true);
@@ -392,7 +392,7 @@ namespace WireSnd.Tests
             Assert.Equal(500, g.GetDevices().Count);
             Assert.False(g.IsAllowed(InputService.AirPlay, Dev("mac:BLOCKED")));
             var rules = g.GetDevices().Where(d => d.Rule != DeviceRule.None).Select(d => d.Id).OrderBy(x => x).ToList();
-            Assert.Equal(new[] { "mac:ALLOWED", "mac:BLOCKED" }, rules);
+            Assert.Equal<string>(["mac:ALLOWED", "mac:BLOCKED"], rules);
         }
 
         [Fact]

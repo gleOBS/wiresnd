@@ -348,7 +348,7 @@ namespace WireSnd.Tests
                 // the rooms: three local ones (the first keeps the id "local"), then the network one
                 var sinks = src.GetSinks();
                 Assert.Equal(4, sinks.Count);
-                Assert.Equal(new[] { "local", "local:000000b2", "local:000000c3" }, sinks.Take(3).Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000b2", "local:000000c3"], sinks.Take(3).Select(s => s.Id).ToArray());
                 Assert.All(sinks.Take(3), s => Assert.True(s.IsLocal && s.CanControl && s.CanTrim));
                 Assert.Equal(new uint[] { 0xA1, 0xB2, 0xC3 }, sinks.Take(3).Select(s => s.RoomId).ToArray());
                 Assert.Equal(3, remote.GetRooms().Count(r => r.IsLocal));
@@ -391,7 +391,7 @@ namespace WireSnd.Tests
                 long latestJack = jack.LocalBuffer.LatestFrame;
                 Assert.False(src.DetachLocal(jack));
                 Assert.Equal(2, src.LocalSinks.Count);
-                Assert.Equal(new[] { "local", "local:000000c3" }, src.GetSinks().Take(2).Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000c3"], src.GetSinks().Take(2).Select(s => s.Id).ToArray());
                 Assert.False(src.SetSinkVolume("local:000000b2", 1, false));
                 Assert.True(Kit.WaitFor(() => remote.GetRooms().Count == 3, 3000));
                 long latestTv = tv.LocalBuffer.LatestFrame;

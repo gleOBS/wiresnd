@@ -565,8 +565,8 @@ namespace WireSnd.Tests
             rig.Appear(A, "Zed");
             var b = Only(rig.Appear(B, "Alpha"), BluetoothCommandKind.Open);
             var s = rig.Set.Snapshot();
-            Assert.Equal(new[] { "Alpha", "Zed" }, s.Select(p => p.Name));
-            Assert.Equal(new[] { "ожидает", "заблокировано" }, s.Select(p => p.State));
+            Assert.Equal<string>(["Alpha", "Zed"], s.Select(p => p.Name));
+            Assert.Equal<string>(["ожидает", "заблокировано"], s.Select(p => p.State));
             Assert.Equal(2, rig.Set.PeerCount);
         }
     }

@@ -196,7 +196,7 @@ namespace WireSnd.Tests
         public void Old_three_field_lines_are_still_read()
         {
             var g = new InputGate();
-            g.LoadRules(new[] { "A|mac:AA|Old phone", "B|mac:BB|", "A|mac:CC" });
+            g.LoadRules(["A|mac:AA|Old phone", "B|mac:BB|", "A|mac:CC"]);
             var l = g.GetDevices();
             Assert.Equal(3, l.Count);
             Assert.Equal("Old phone", l.Single(d => d.Id == "mac:AA").Name);
@@ -210,7 +210,7 @@ namespace WireSnd.Tests
         public void A_title_line_does_not_lift_a_block_and_does_not_replace_a_rule()
         {
             var g = new InputGate();
-            g.LoadRules(new[] { "B|mac:AA|x", "N|mac:AA|x|Title", "A|mac:AA|x" });
+            g.LoadRules(["B|mac:AA|x", "N|mac:AA|x|Title", "A|mac:AA|x"]);
             var d = g.GetDevices().Single();
             Assert.Equal(DeviceRule.Blocked, d.Rule);
             Assert.Equal("Title", d.Alias);

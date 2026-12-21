@@ -510,13 +510,13 @@ namespace WireSnd.Tests
             {
                 a.RoomId = 0xA1; b.RoomId = 0xB2; c.RoomId = 0xC3;
                 src.AttachLocal(a); src.AttachLocal(b); src.AttachLocal(c);
-                Assert.Equal(new[] { "local", "local:000000b2", "local:000000c3" }, src.GetSinks().Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000b2", "local:000000c3"], src.GetSinks().Select(s => s.Id).ToArray());
 
                 Assert.True(src.DetachLocal(a));
                 // "local" was the first one's and stays so: a late command for it finds nobody, least of all the next sink
                 Assert.False(src.SetSinkVolume("local", 100, false));
                 Assert.Equal(1000, b.VolumePermille);
-                Assert.Equal(new[] { "local:000000b2", "local:000000c3" }, src.GetSinks().Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local:000000b2", "local:000000c3"], src.GetSinks().Select(s => s.Id).ToArray());
                 Assert.True(src.SetSinkVolume("local:000000b2", 300, false));
                 Assert.Equal(300, b.VolumePermille);
 

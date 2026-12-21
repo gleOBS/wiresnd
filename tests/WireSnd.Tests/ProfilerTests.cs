@@ -60,11 +60,11 @@ namespace WireSnd.Tests
         [Fact]
         public void ProbeOptionsPreserveDeliberateOpenAndKeyedModes()
         {
-            Assert.Empty(WireSnd.Probe.ProbeOptions.Parse(new[] { "server" }));
-            var keyed = WireSnd.Probe.ProbeOptions.Parse(new[] { "server", "--unlimited", "--KEY", "test value" });
+            Assert.Empty(WireSnd.Probe.ProbeOptions.Parse(["server"]));
+            var keyed = WireSnd.Probe.ProbeOptions.Parse(["server", "--unlimited", "--KEY", "test value"]);
             Assert.Equal("test value", keyed["key"]);
             Assert.True(keyed.ContainsKey("unlimited"));
-            var client = WireSnd.Probe.ProbeOptions.Parse(new[] { "client", "host", "--duration", "10", "--key", "test" });
+            var client = WireSnd.Probe.ProbeOptions.Parse(["client", "host", "--duration", "10", "--key", "test"]);
             Assert.Equal("10", client["duration"]);
             Assert.Equal("test", client["key"]);
         }
