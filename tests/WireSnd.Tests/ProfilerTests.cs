@@ -104,6 +104,19 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void DiagnosticReportsKeepIndependentDefaults()
+        {
+            var first = new ProfileReport();
+            var other = new ProfileReport();
+            first.BurstHistogram[10] = 1;
+            Assert.Equal(11, other.BurstHistogram.Length);
+            Assert.Equal(0, other.BurstHistogram[10]);
+            Assert.True(double.IsNaN(first.OneWayMs));
+            Assert.True(double.IsNaN(first.PredictionP50Ms));
+            Assert.True(double.IsNaN(first.PredictionP95Ms));
+        }
+
+        [Fact]
         public void LossAndBurstsMatchGroundTruth()
         {
             var t = Simulate(LinkProfile.Wr740nWds(), 11, packets: 15000);

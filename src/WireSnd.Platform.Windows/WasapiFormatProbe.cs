@@ -11,13 +11,13 @@ namespace WireSnd.Platform.Windows
     /// <summary>One IsFormatSupported check: the format asked for and what the endpoint answered.</summary>
     public sealed class WasapiFormatCheck
     {
-        public string Mode;          // "shared" or "exclusive"
-        public string Requested;     // e.g. "6 ch 48000 Hz 32-bit float, mask 0x60F (FL FR FC LFE SL SR)"
-        public int HResult;
+        public string Mode { get; internal set; }   // "shared" or "exclusive"
+        public string Requested { get; internal set; }   // e.g. "6 ch 48000 Hz 32-bit float, mask 0x60F (FL FR FC LFE SL SR)"
+        public int HResult { get; internal set; }
         /// <summary>S_OK: supported as is.</summary>
-        public bool Supported;
+        public bool Supported { get; internal set; }
         /// <summary>S_FALSE in shared mode: the closest format the engine offers instead (null otherwise).</summary>
-        public string ClosestMatch;
+        public string ClosestMatch { get; internal set; }
 
         public override string ToString()
         {
@@ -32,19 +32,23 @@ namespace WireSnd.Platform.Windows
     /// <summary>What an output endpoint reports about its formats; for the hardware-test checklist.</summary>
     public sealed class WasapiProbeResult
     {
-        public string EndpointId;
-        public string FriendlyName;
-        public int MixChannels, MixSampleRate, MixContainerBits, MixValidBits;
-        public uint MixChannelMask;
-        public bool MixIsFloat;
-        public string MixDescription;
+        public string EndpointId { get; internal set; }
+        public string FriendlyName { get; internal set; }
+        public int MixChannels { get; internal set; }
+        public int MixSampleRate { get; internal set; }
+        public int MixContainerBits { get; internal set; }
+        public int MixValidBits { get; internal set; }
+        public uint MixChannelMask { get; internal set; }
+        public bool MixIsFloat { get; internal set; }
+        public string MixDescription { get; internal set; }
         /// <summary>IAudioClient::GetDevicePeriod, in 100-ns units (0 if not read).</summary>
-        public long DefaultPeriodHns, MinimumPeriodHns;
+        public long DefaultPeriodHns { get; internal set; }
+        public long MinimumPeriodHns { get; internal set; }
         /// <summary>IAudioClient3::GetSharedModeEnginePeriod for the mix format, in frames; null without IAudioClient3.</summary>
-        public string SharedEnginePeriods;
-        public readonly List<WasapiFormatCheck> Checks = new List<WasapiFormatCheck>();
+        public string SharedEnginePeriods { get; internal set; }
+        public List<WasapiFormatCheck> Checks { get; } = new List<WasapiFormatCheck>();
         /// <summary>Errors met while probing (the probe goes on after each).</summary>
-        public readonly List<string> Errors = new List<string>();
+        public List<string> Errors { get; } = new List<string>();
 
         public override string ToString()
         {
