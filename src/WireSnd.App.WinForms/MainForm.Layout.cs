@@ -364,7 +364,9 @@ namespace WireSnd.App.WinForms
                     break;
 
                 case 3: // Плееры: the page of its own, made by MainForm.Players.cs
+                    var oldPlayers = playersRoot;
                     playersRoot = BuildPlayersPage(modern);
+                    oldPlayers?.Dispose();   // emptied: its shared controls have just moved into the new page
                     playersRoot.Dock = DockStyle.Fill;
                     p.AutoScroll = false;
                     p.Controls.Remove(p.Table); p.Table.Dispose();
