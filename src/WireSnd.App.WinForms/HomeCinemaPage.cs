@@ -715,7 +715,7 @@ namespace WireSnd.App.WinForms
         /// <summary>The device pickers are in a collapsed section; a problem with them opens it.</summary>
         void ShowDevices()
         {
-            if (step == 0 && !waitingForDevice) devicesOpen.Checked = true;
+            if (step == 0) devicesOpen.Checked = true;
         }
 
         /// <summary>A start failed, or waiting for a lost device began: the tray tells it while the window is hidden.
@@ -769,7 +769,6 @@ namespace WireSnd.App.WinForms
         void DeviceFailed(string message)
         {
             bool wait = opened || waitingForDevice, first = !waitingForDevice;
-            if (wait && first) ShowDevices();   // before waitingForDevice is set
             StopRuntime(wait ? message + Environment.NewLine + L.T("hc.waitDevice") : message, first, wait);
             if (first) Alert?.Invoke(wait ? L.T("hc.waitDevice") : message);
         }
