@@ -35,7 +35,7 @@ namespace WireSnd.App.WinForms
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
         readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
-        readonly Label lblTest = new Label { AutoSize = true };
+        readonly Label lblTest = new Label { AutoEllipsis = true, UseMnemonic = false };
         readonly Label lblMic = new Label { AutoSize = true };
         readonly ComboBox cmbMic = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly Button btnMeasure = new Button { AutoSize = true };
@@ -230,7 +230,8 @@ namespace WireSnd.App.WinForms
             lblCapture.Text = cmbCapture.AccessibleName = input.AccessibleName = L.T("hc.capture");
             lblPreset.Text = L.T("hc.preset");
             chkAllPresets.Text = L.T("hc.presetAll");
-            if (presetLanguage != L.Language) FillPresets();
+            bool translated = presetLanguage != L.Language;
+            if (translated) FillPresets();
             ShowVolume();
             MixerTexts();
             LibraryTexts();
@@ -247,7 +248,7 @@ namespace WireSnd.App.WinForms
             btnRouter.Text = L.T("hc.router.open");
             lblMic.Text = L.T("hc.mic");
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
-            if (router != null && !router.IsDisposed) router.ApplyTexts();
+            if (translated && router != null && !router.IsDisposed) router.ApplyTexts();
             cmbMic.AccessibleName = lblMic.Text;
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
@@ -695,14 +696,14 @@ namespace WireSnd.App.WinForms
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
             testTimer.Enabled = t != null;
             btnNext.Enabled = t != null;
-            if (t == null) { lblTest.Text = ""; map.Highlight(null); return; }
+            if (t == null) { lblTest.AccessibleName = lblTest.Text = ""; map.Highlight(null); return; }
             var (d, c) = t.Current;
             if (d < 0) return; // the last burst may have ended since the timer checked Done
             var dev = profile.Hardware.Devices[d];
             string role = Speakers.Describe(profile, dev)[c];
             map.Highlight(role);
             string chName = (c + 1) + " · " + role;
-            if (!Choosing(this)) lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+            lblTest.AccessibleName = lblTest.Text = L.T("hc.testNow", dev.Name, chName);
         }
 
         /// <summary>

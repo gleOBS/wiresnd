@@ -106,6 +106,7 @@ namespace WireSnd.App.WinForms
             FitRows(root, w);
             pathText.MaximumSize = hints.MaximumSize = new Size(w, 0);
             txtStatus.Width = w;
+            lblTest.Size = new Size(w - lblTest.Margin.Horizontal, lblTest.Font.Height + ScaleWidth(6));
             map.Width = w >= ScaleWidth(615) ? w - ScaleWidth(279) : Math.Min(w - ScaleWidth(8), ScaleWidth(465));
             map.Height = ScaleWidth(244);
             if (map.Parent != null) map.Parent.MaximumSize = new Size(w, 0);
@@ -136,7 +137,7 @@ namespace WireSnd.App.WinForms
             strip.Enabled = tuning.Enabled && Choice != null;
             solo.Enabled = selected && !chkMute.Checked && Choice != null;
             if (runtime?.Test == null) map.Highlight(null);
-            UpdatePath();
+            if (!Choosing(this)) UpdatePath();
         }
 
         static string SourceText(ChannelLayout layout)
