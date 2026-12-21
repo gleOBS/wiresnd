@@ -306,5 +306,14 @@ namespace WireSnd.Tests
                 Assert.True(Kit.WaitFor(() => src.SinkCount == 1, 5000), "the subscription did not reach the source");
             }
         }
+
+        [Fact]
+        public void AnAnswerThatRacesDisposeDoesNotThrow()
+        {
+            var src = QuietSource(Kit.Ports());
+            src.Dispose();
+            // what the receive thread does when the socket is closed under it
+            src.AnswerFind(new IPEndPoint(IPAddress.Loopback, 9));
+        }
     }
 }

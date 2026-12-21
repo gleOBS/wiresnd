@@ -1272,6 +1272,7 @@ namespace WireSnd.Core.Session
                 s.SendTo(work, 0, l, SocketFlags.None, to);
             }
             catch (SocketException) { }
+            catch (ObjectDisposedException) { }   // Dispose closed the socket under an answer or a beacon
         }
 
         /// <summary>
@@ -1313,7 +1314,7 @@ namespace WireSnd.Core.Session
         readonly RateLimiter strangerLimiter = new RateLimiter(20, 10), knownLimiter = new RateLimiter(50, 20);
         readonly Dictionary<IPAddress, long> recentSubscribers = new Dictionary<IPAddress, long>();   // receive thread only
 
-        void AnswerFind(EndPoint ep)
+        internal void AnswerFind(EndPoint ep)
         {
             var addr = ((IPEndPoint)ep).Address;
             long now = clock.NowNs;
