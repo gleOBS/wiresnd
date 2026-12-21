@@ -1,5 +1,6 @@
 // Not verified on a device: written and compiled in a Linux container.
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using WireSnd.Core.Clock;
@@ -274,7 +275,7 @@ namespace WireSnd.Platform.Windows
                     return new Opened
                     {
                         Client = client, Format = f, Exclusive = false,
-                        Mode = "shared, low-latency period " + period + " frames (" + (period * 1000.0 / f.SampleRate).ToString("0.##") + " ms)",
+                        Mode = "shared, low-latency period " + period + " frames (" + (period * 1000.0 / f.SampleRate).ToString("0.##", CultureInfo.InvariantCulture) + " ms)",
                     };
                 }
                 finally { Marshal.FreeCoTaskMem(mix); }
@@ -367,7 +368,7 @@ namespace WireSnd.Platform.Windows
                     return new Opened
                     {
                         Client = c, Format = f, Exclusive = true,
-                        Mode = "exclusive, period " + (period / 10_000.0).ToString("0.##") + " ms",
+                        Mode = "exclusive, period " + (period / 10_000.0).ToString("0.##", CultureInfo.InvariantCulture) + " ms",
                     };
                 }
                 catch (Exception ex) when (Recoverable(ex))
@@ -399,7 +400,7 @@ namespace WireSnd.Platform.Windows
         {
             if ((uint)ex.HResult == E_NOINTERFACE) return "interface not available";
             string reason = WasapiError.Decode(ex.HResult) ?? ex.Message;
-            return reason + " (0x" + ((uint)ex.HResult).ToString("X8") + ")";
+            return reason + " (0x" + ((uint)ex.HResult).ToString("X8", CultureInfo.InvariantCulture) + ")";
         }
 
         internal static IAudioClient Activate(IMMDevice dev) =>

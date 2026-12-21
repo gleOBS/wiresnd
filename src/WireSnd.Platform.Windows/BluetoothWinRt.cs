@@ -1,5 +1,6 @@
 #if NETFRAMEWORK
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -238,7 +239,7 @@ namespace WireSnd.Platform.Windows
                 {
                     Fail(key, e, status == AudioPlaybackConnectionOpenResultStatus.RequestTimedOut ? null
                         : status == AudioPlaybackConnectionOpenResultStatus.DeniedBySystem ? L.T("bt.deniedSystem")
-                        : L.T("bt.openFail", result.ExtendedError.HResult.ToString("X8")));
+                        : L.T("bt.openFail", result.ExtendedError.HResult.ToString("X8", CultureInfo.InvariantCulture)));
                     return;
                 }
                 lock (l) { if (e.Cancelled || disposed) return; e.WasOpened = true; }

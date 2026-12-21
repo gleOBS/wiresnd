@@ -729,7 +729,7 @@ namespace WireSnd.Tests
                 Assert.Equal(200, rig.Avt("Seek", "Unit", "REL_TIME", "Target", "0:00:05").Status);
                 Assert.True(Until(() => rig.Pos >= 5000, 2000));
                 Assert.InRange(rig.Pos, 5000, 6500);
-                Assert.True(Until(() => rig.Audio.Log.Any(l => l.StartsWith("/long.wav bytes=") && long.Parse(l.Substring(l.IndexOf('=') + 1).TrimEnd('-'), CultureInfo.InvariantCulture) >= 5 * 44100 * 4), 3000), "no Range request for the seek");
+                Assert.True(Until(() => rig.Audio.Log.Any(l => l.StartsWith("/long.wav bytes=", StringComparison.Ordinal) && long.Parse(l.Substring(l.IndexOf('=') + 1).TrimEnd('-'), CultureInfo.InvariantCulture) >= 5 * 44100 * 4), 3000), "no Range request for the seek");
 
                 // seek beyond the end, wrong mode, bad target
                 Assert.Equal(711, rig.Avt("Seek", "Unit", "REL_TIME", "Target", "0:00:30").FaultCode);
@@ -841,7 +841,7 @@ namespace WireSnd.Tests
                 rig.Audio.Routes["/2.wav"] = new Resource { Data = Wav16(Samples(8000), 8000) };
                 Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", rig.Audio.Url("/2.wav"), "NextURIMetaData", Didl("Второй", "Он", "audio/wav", rig.Audio.Url("/2.wav"))).Status);
                 Assert.Equal(200, rig.SetAndPlay(rig.Audio.Url("/1.wav")).Status);
-                Assert.True(Until(() => rig.Avt("GetMediaInfo").Out["CurrentURI"].EndsWith("/2.wav"), 4000));
+                Assert.True(Until(() => rig.Avt("GetMediaInfo").Out["CurrentURI"].EndsWith("/2.wav", StringComparison.Ordinal), 4000));
                 Assert.Equal("", rig.Avt("GetMediaInfo").Out["NextURI"]);
                 Assert.True(Until(() => rig.State == "STOPPED", 6000));
                 Assert.Equal(1, rig.Sink.OpenCount);   // one session for both tracks
@@ -1336,7 +1336,7 @@ namespace WireSnd.Tests
                 string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetTransportInfo xmlns:u=\"" + AvtType + "\"><InstanceID>0</InstanceID></u:GetTransportInfo></s:Body></s:Envelope>";
                 string h1 = body.Substring(0, 40), h2 = body.Substring(40);
                 string req = "POST /AVTransport/control HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Type: text/xml\r\n\r\n" +
-                             h1.Length.ToString("X") + "\r\n" + h1 + "\r\n" + h2.Length.ToString("X") + "\r\n" + h2 + "\r\n0\r\n\r\n";
+                             h1.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + h1 + "\r\n" + h2.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + h2 + "\r\n0\r\n\r\n";
                 // two requests on one connection (keep-alive), the second asks to close
                 string two = req + "GET /description.xml HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
                 string res = RawExchange(port, two);
@@ -1884,7 +1884,7 @@ namespace WireSnd.Tests
                 int port = rig.Receiver.HttpPort;
                 string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetTransportInfo xmlns:u=\"" + AvtType + "\"><InstanceID>0</InstanceID></u:GetTransportInfo></s:Body></s:Envelope>";
                 string Make(string trailers) => "POST /AVTransport/control HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\nContent-Type: text/xml\r\n\r\n" +
-                                                body.Length.ToString("X") + "\r\n" + body + "\r\n0\r\n" + trailers + "\r\n";
+                                                body.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + body + "\r\n0\r\n" + trailers + "\r\n";
                 Assert.Contains("200", RawExchange(port, Make("X-Checksum: 1\r\nX-Other: 2\r\n")).Split('\n')[0]);
                 Assert.Contains("431", RawExchange(port, Make(string.Concat(Enumerable.Range(0, 200).Select(i => "X-T" + i + ": v\r\n")))).Split('\n')[0]);
                 Assert.Contains("431", RawExchange(port, Make("X-Big: " + new string('a', 5000) + "\r\n")).Split('\n')[0]);

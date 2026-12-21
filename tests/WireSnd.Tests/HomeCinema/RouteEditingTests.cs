@@ -36,7 +36,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(before, p.Routing.Links.Count);
             Assert.Equal(g.Links.Count, g.Links.Select(l => l.Id).Distinct().Count());
             Assert.Contains(g.Links, RouteEditing.IsManaged);
-            Assert.Equal(2, g.Links.Count(l => l.From == "FC" && l.To.StartsWith("rl:")));
+            Assert.Equal(2, g.Links.Count(l => l.From == "FC" && l.To.StartsWith("rl:", System.StringComparison.Ordinal)));
         }
 
         [Fact]

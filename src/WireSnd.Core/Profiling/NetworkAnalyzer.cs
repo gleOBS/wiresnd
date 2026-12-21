@@ -42,7 +42,7 @@ namespace WireSnd.Core.Profiling
             {
                 var parts = new List<string>();
                 for (int i = 1; i < BurstHistogram.Length; i++)
-                    if (BurstHistogram[i] > 0) parts.Add((i == 10 ? "10+" : i.ToString()) + ":" + BurstHistogram[i]);
+                    if (BurstHistogram[i] > 0) parts.Add((i == 10 ? "10+" : i.ToString(CultureInfo.InvariantCulture)) + ":" + BurstHistogram[i]);
                 Line("net.bursts",
                     string.Join("  ", parts), MaxBurst, MaxBurst * 1000.0 / Rate);
             }

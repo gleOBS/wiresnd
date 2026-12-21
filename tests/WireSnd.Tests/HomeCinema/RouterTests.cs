@@ -292,7 +292,7 @@ namespace WireSnd.Tests.HomeCinema
             var notes = BassManagement.Apply(g, s);
             Assert.Contains(notes, n => n.Contains("FC") && n.Contains("already"));
             Assert.Contains(notes, n => n.Contains("rl:0") && n.Contains("twice"));   // the scene's own BASS -> rl:0 link
-            g.Links.RemoveAll(l => l.From == "BASS" && !l.Id.StartsWith("BM."));
+            g.Links.RemoveAll(l => l.From == "BASS" && !l.Id.StartsWith("BM.", StringComparison.Ordinal));
             notes = BassManagement.Apply(g, s);
             Assert.DoesNotContain(notes, n => n.Contains("twice"));
             Assert.True(g.Validate(Fs).Ok, g.Validate(Fs).ToString());

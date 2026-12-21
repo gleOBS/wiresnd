@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -37,7 +38,7 @@ namespace WireSnd.Tests
                 Assert.Equal("http-get", p[0]);
                 Assert.Equal("*", p[1]);
                 Assert.StartsWith("audio/", p[2]);
-                Assert.True(p[3] == "*" || p[3].StartsWith("DLNA.ORG_PN="), e);
+                Assert.True(p[3] == "*" || p[3].StartsWith("DLNA.ORG_PN=", StringComparison.Ordinal), e);
             }
             Assert.Equal(entries.Count, entries.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             foreach (var want in new[]
@@ -186,7 +187,7 @@ namespace WireSnd.Tests
                             for (int pos = 0; pos < Data.Length; pos += 1000)
                             {
                                 int n = Math.Min(1000, Data.Length - pos);
-                                var cb = Encoding.ASCII.GetBytes(n.ToString("X") + "\r\n");
+                                var cb = Encoding.ASCII.GetBytes(n.ToString("X", CultureInfo.InvariantCulture) + "\r\n");
                                 s.Write(cb, 0, cb.Length);
                                 s.Write(Data, pos, n);
                                 s.Write(new byte[] { 13, 10 }, 0, 2);

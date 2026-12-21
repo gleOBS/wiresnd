@@ -44,7 +44,7 @@ namespace WireSnd.Tests
             var full = InputGate.ReadAccessSettings(lines);
             Assert.False(full.OnlyAllowed);
             Assert.Equal(new[] { "A|known", "B|phone" }, full.Rules);
-            Assert.True(InputGate.ReadAccessSettings(lines.Where(s => !s.StartsWith("InputRule1="))).OnlyAllowed);
+            Assert.True(InputGate.ReadAccessSettings(lines.Where(s => !s.StartsWith("InputRule1=", StringComparison.Ordinal))).OnlyAllowed);
         }
 
         [Fact]

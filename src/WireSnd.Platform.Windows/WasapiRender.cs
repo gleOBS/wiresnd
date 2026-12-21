@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -59,7 +60,7 @@ namespace WireSnd.Platform.Windows
             int hr = com ? ex.HResult : 0;
             string reason = com ? Decode(hr) : null;
             if (reason == null) reason = com ? L.T("wasapi.unknownReason", ex.Message) : ex.Message;
-            string text = stage + ": " + reason + (com ? " (0x" + ((uint)hr).ToString("X8") + ")" : "");
+            string text = stage + ": " + reason + (com ? " (0x" + ((uint)hr).ToString("X8", CultureInfo.InvariantCulture) + ")" : "");
             return new AudioDeviceException(text, hr, ex);
         }
 

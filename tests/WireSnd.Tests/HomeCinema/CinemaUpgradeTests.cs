@@ -17,6 +17,26 @@ namespace WireSnd.Tests.HomeCinema
             }).ToList()
         };
 
+        [Theory]
+        [InlineData("ru-RU")]
+        [InlineData("en-US")]
+        public void RoomIdentifiersAndProfilesKeepTheirWireFormat(string culture)
+        {
+            var previous = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+                var room = new WireSnd.Core.Session.RoomInfo(0xBEEF, "Test", 0, false, 0, 0, false, false, true, true, false);
+                Assert.Equal("Test #0000BEEF", room.ToString());
+                var profile = Speakers.Build(Hardware(2));
+                profile.Hardware.Devices[0].LatencyMs = 12.75;
+                string json = ProfileJson.Write(profile);
+                Assert.Contains("12.75", json);
+                Assert.Equal(12.75, ProfileJson.Read(json).Profile.Hardware.Devices[0].LatencyMs);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
+        }
+
         [Fact]
         public void InvalidSetupArgumentsIdentifyTheRejectedField()
         {
@@ -317,7 +337,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(layout, RoomLayout.Describe(profile));
             Assert.Equal(layout == "5.0", profile.Bass.SharedHardwareSubwoofer);
             if (layout == "5.0")
-                Assert.Equal(2, profile.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith(pair.Key + ":")));
+                Assert.Equal(2, profile.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith(pair.Key + ":", StringComparison.Ordinal)));
         }
 
         [Theory]

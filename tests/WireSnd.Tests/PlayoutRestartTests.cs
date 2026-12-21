@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Audio;
 using WireSnd.Core.Session;
 using Xunit;
@@ -135,7 +136,7 @@ namespace WireSnd.Tests
             var p = new PlayoutEngine(src.Buffer, IdentityClock.Instance) { DelayMs = 100 };
             var o = new float[Block * 2];
             double t = Play(p, src, T0 + 300_000_000L, 3000, 200, o);     // learn a 200 ppm crystal difference
-            log.WriteLine("before restart: rate " + p.RatePpm.ToString("F1") + " ppm");
+            log.WriteLine("before restart: rate " + p.RatePpm.ToString("F1", CultureInfo.InvariantCulture) + " ppm");
             t += 800_000_000L;
             src.FillUntil(t);
 
@@ -154,7 +155,7 @@ namespace WireSnd.Tests
                 stepF = Math.Max(stepF, MaxStep(of, ref lastF, ref haveF));
                 tr += Block * NsPerSample; tf += Block * NsPerSample;
             }
-            log.WriteLine("largest step after restart " + stepR.ToString("F5") + ", fresh engine " + stepF.ToString("F5"));
+            log.WriteLine("largest step after restart " + stepR.ToString("F5", CultureInfo.InvariantCulture) + ", fresh engine " + stepF.ToString("F5", CultureInfo.InvariantCulture));
             Assert.True(stepR < NoClick, "click after restart: " + stepR);
             Assert.True(stepR <= stepF + 0.002f, "restart clicks more than a fresh start: " + stepR + " vs " + stepF);
             Assert.Equal(0, p.Resyncs);

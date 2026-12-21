@@ -103,7 +103,7 @@ namespace WireSnd.Tests.HomeCinema
         public void RoutesOwnerAndCustomChannelsWithoutHardcodedKeys()
         {
             var p = Speakers.Build(Hardware(Device("card", "FL", "FR", "BL", "BR"), Device("screen", "FC", "FC")));
-            Assert.Equal(2, p.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith("screen")));
+            Assert.Equal(2, p.Routing.Links.Count(l => l.From == "FC" && l.To.StartsWith("screen", StringComparison.Ordinal)));
             Assert.Contains(p.Routing.Links, l => l.From == "SL" && l.To == "card:2");
             Assert.Equal(2, p.Bass.Destinations.Count);
             var everywhere = RouteEditing.StereoEverywhere(p.Routing, p.Hardware.Devices);

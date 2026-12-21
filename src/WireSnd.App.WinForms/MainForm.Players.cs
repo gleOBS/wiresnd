@@ -334,7 +334,7 @@ namespace WireSnd.App.WinForms
                 if (shown)
                 {
                     var t = d.LastSeenUtc.ToLocalTime();
-                    when = t.Date == DateTime.Today ? t.ToString("HH:mm:ss") : t.ToString("dd.MM HH:mm");
+                    when = t.Date == DateTime.Today ? t.ToString("HH:mm:ss", L.Culture) : t.ToString("dd.MM HH:mm", L.Culture);
                 }
                 var vm = new DeviceVm
                 {

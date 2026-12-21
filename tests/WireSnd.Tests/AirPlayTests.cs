@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -306,7 +307,7 @@ namespace WireSnd.Tests
                 else state = b == '\r' ? 1 : 0;
             }
             var lines = Encoding.UTF8.GetString(buf.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
-            var r = new APResponse { Code = int.Parse(lines[0].Split(' ')[1]) };
+            var r = new APResponse { Code = int.Parse(lines[0].Split(' ')[1], CultureInfo.InvariantCulture) };
             for (int i = 1; i < lines.Length; i++)
             {
                 int c = lines[i].IndexOf(':');
@@ -314,7 +315,7 @@ namespace WireSnd.Tests
             }
             if (r.H("Content-Length") != null)
             {
-                int len = int.Parse(r.H("Content-Length"));
+                int len = int.Parse(r.H("Content-Length"), CultureInfo.InvariantCulture);
                 r.Body = new byte[len];
                 int got = 0;
                 while (got < len) { int n = Ns.Read(r.Body, got, len - got); if (n <= 0) throw new System.IO.EndOfStreamException(); got += n; }
@@ -373,7 +374,7 @@ namespace WireSnd.Tests
             int i = h.IndexOf(name + "=", StringComparison.Ordinal) + name.Length + 1;
             int j = i;
             while (j < h.Length && char.IsDigit(h[j])) j++;
-            return int.Parse(h.Substring(i, j - i));
+            return int.Parse(h.Substring(i, j - i), CultureInfo.InvariantCulture);
         }
 
         void ResendLoop()
@@ -911,8 +912,8 @@ namespace WireSnd.Tests
             var t = AirPlayReceiver.TxtRecords().ToList();
             foreach (var must in new[] { "tp=TCP,UDP", "vn=65537", "md=0,2", "ss=16", "sr=44100", "da=true", "sv=false", "et=0,1", "ek=1", "cn=0,1", "ch=2", "txtvers=1", "pw=false", "vs=105.1", "sf=0x4" })
                 Assert.Contains(must, t);
-            Assert.Contains(t, s => s.StartsWith("fv="));
-            Assert.Contains(t, s => s.StartsWith("am="));
+            Assert.Contains(t, s => s.StartsWith("fv=", StringComparison.Ordinal));
+            Assert.Contains(t, s => s.StartsWith("am=", StringComparison.Ordinal));
         }
     }
 
@@ -1085,7 +1086,7 @@ namespace WireSnd.Tests
                 {
                     c.Connect(rig.Rx.RtspPort);
                     Assert.Equal(200, c.Send("OPTIONS", "*").Code);
-                    lock (gate.Seen) Assert.Contains(gate.Seen, s => s.EndsWith("|Test iPhone"));    // the second check carried the real name
+                    lock (gate.Seen) Assert.Contains(gate.Seen, s => s.EndsWith("|Test iPhone", StringComparison.Ordinal));    // the second check carried the real name
                     gate.Allow = false;
                     Assert.ThrowsAny<Exception>(() => c.Send("OPTIONS", "*"));
                 }

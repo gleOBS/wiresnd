@@ -109,7 +109,7 @@ namespace WireSnd.Probe
                 p.TimerActive = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && timeBeginPeriod(1) == 0;
             }
             catch { p.Dispose(); throw; }
-            p.Probe.Log += m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ") + m);
+            p.Probe.Log += m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + m);
             return p;
         }
 
@@ -202,7 +202,7 @@ namespace WireSnd.Probe
             try
             {
                 Directory.CreateDirectory(dir);
-                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
                 string txt = Path.Combine(dir, $"probe-{stamp}.txt");
                 string csv = Path.Combine(dir, $"probe-{stamp}-packets.csv");
                 File.WriteAllText(txt, report, Encoding.UTF8);

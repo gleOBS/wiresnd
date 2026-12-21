@@ -1,5 +1,6 @@
 // Not verified on a device: written and compiled in a Linux container.
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -23,7 +24,7 @@ namespace WireSnd.Platform.Windows
             string answer = Supported ? "supported"
                 : (uint)HResult == 1 ? "not as is; closest: " + ClosestMatch
                 : (uint)HResult == 0x88890008 ? "unsupported format"
-                : "error 0x" + ((uint)HResult).ToString("X8") + (WasapiError.Decode(HResult) is string r ? " (" + r + ")" : "");
+                : "error 0x" + ((uint)HResult).ToString("X8", CultureInfo.InvariantCulture) + (WasapiError.Decode(HResult) is string r ? " (" + r + ")" : "");
             return Mode + " " + Requested + ": " + answer;
         }
     }
@@ -52,8 +53,8 @@ namespace WireSnd.Platform.Windows
             sb.AppendLine("Name: " + (FriendlyName ?? "(unknown)"));
             sb.AppendLine("Mix format: " + (MixDescription ?? "(not read)"));
             if (DefaultPeriodHns > 0)
-                sb.AppendLine("Device period: default " + (DefaultPeriodHns / 10000.0).ToString("0.###") + " ms, minimum "
-                    + (MinimumPeriodHns / 10000.0).ToString("0.###") + " ms");
+                sb.AppendLine("Device period: default " + (DefaultPeriodHns / 10000.0).ToString("0.###", CultureInfo.InvariantCulture) + " ms, minimum "
+                    + (MinimumPeriodHns / 10000.0).ToString("0.###", CultureInfo.InvariantCulture) + " ms");
             sb.AppendLine("Shared engine period (IAudioClient3): " + (SharedEnginePeriods ?? "not available"));
             foreach (var c in Checks) sb.AppendLine(c.ToString());
             foreach (var e in Errors) sb.AppendLine("Error: " + e);
@@ -177,7 +178,7 @@ namespace WireSnd.Platform.Windows
         static string Hr(Exception ex)
         {
             string reason = WasapiError.Decode(ex.HResult) ?? ex.Message;
-            return reason + " (0x" + ((uint)ex.HResult).ToString("X8") + ")";
+            return reason + " (0x" + ((uint)ex.HResult).ToString("X8", CultureInfo.InvariantCulture) + ")";
         }
     }
 
@@ -251,11 +252,11 @@ namespace WireSnd.Platform.Windows
         {
             string bits = isFloat ? containerBits + "-bit float"
                 : validBits != containerBits ? validBits + "-in-" + containerBits + "-bit PCM" : containerBits + "-bit PCM";
-            return channels + " ch " + rate + " Hz " + bits + ", mask 0x" + mask.ToString("X") + " (" + MaskNames(mask) + ")";
+            return channels + " ch " + rate + " Hz " + bits + ", mask 0x" + mask.ToString("X", CultureInfo.InvariantCulture) + " (" + MaskNames(mask) + ")";
         }
 
         public override string ToString() =>
             IsFloat || IsPcm ? Describe(SampleRate, Channels, ContainerBits, ValidBits, ChannelMask, IsFloat)
-                : Channels + " ch " + SampleRate + " Hz " + ContainerBits + "-bit (not PCM or float), mask 0x" + ChannelMask.ToString("X");
+                : Channels + " ch " + SampleRate + " Hz " + ContainerBits + "-bit (not PCM or float), mask 0x" + ChannelMask.ToString("X", CultureInfo.InvariantCulture);
     }
 }

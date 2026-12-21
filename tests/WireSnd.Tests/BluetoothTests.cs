@@ -434,7 +434,7 @@ namespace WireSnd.Tests
             d.Pump();
             Assert.False(t.Created);
             Assert.Equal(0, t.LiveCount);
-            Assert.DoesNotContain(t.Executed, x => x.StartsWith("open"));
+            Assert.DoesNotContain(t.Executed, x => x.StartsWith("open", StringComparison.Ordinal));
         }
 
         [Fact]

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
@@ -432,7 +433,7 @@ namespace WireSnd.Core.Session
         public IReadOnlyList<SinkNode> LocalSinks => locals;
 
         /// <summary>"local" for the first local sink, "local:" + the room id in hex (8 digits) for the others.</summary>
-        static string LocalId(int index, SinkNode l, SinkNode first) => ReferenceEquals(l, first) ? LocalSinkId : "local:" + l.RoomId.ToString("x8");
+        static string LocalId(int index, SinkNode l, SinkNode first) => ReferenceEquals(l, first) ? LocalSinkId : "local:" + l.RoomId.ToString("x8", CultureInfo.InvariantCulture);
 
         SinkNode firstLocal;   // the first sink ever attached: "local" belongs to it for good, even after it is detached
 
@@ -443,7 +444,7 @@ namespace WireSnd.Core.Session
         {
             var ls = locals;
             if (id == LocalSinkId) { var f = firstLocal; return f != null && Array.IndexOf(ls, f) >= 0 ? f : null; }
-            foreach (var l in ls) if (id == "local:" + l.RoomId.ToString("x8")) return l;
+            foreach (var l in ls) if (id == "local:" + l.RoomId.ToString("x8", CultureInfo.InvariantCulture)) return l;
             return null;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -121,7 +122,7 @@ namespace WireSnd.App.WinForms.Ui
 
         void Sync(Row r, RoomInfo info, long now)
         {
-            string name = info.Name.Length > 0 ? info.Name : L.T("room.default", info.RoomId.ToString("X8"));
+            string name = info.Name.Length > 0 ? info.Name : L.T("room.default", info.RoomId.ToString("X8", CultureInfo.InvariantCulture));
             if (info.IsSelf || src.IsOwn(info.RoomId)) name += L.T("room.thisPc");
             else if (info.IsLocal) name += L.T("room.sourcePc");
             if (r.Name.Text != name) r.Name.Text = name;
@@ -169,7 +170,7 @@ namespace WireSnd.App.WinForms.Ui
             foreach (var info in list)
             {
                 // runtime-made controls: sizes in device pixels (the form has been scaled already)
-                string id = info.RoomId.ToString("X8");
+                string id = info.RoomId.ToString("X8", CultureInfo.InvariantCulture);
                 var r = new Row
                 {
                     Id = info.RoomId,

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using WireSnd.Core.HomeCinema;
@@ -55,7 +56,7 @@ namespace WireSnd.Tests.HomeCinema
                 sig += ideal * ideal;
             }
             double snrDb = 10 * Math.Log10(sig / err);
-            Assert.True(snrDb > 60, "SNR " + snrDb.ToString("0.0") + " dB");
+            Assert.True(snrDb > 60, "SNR " + snrDb.ToString("0.0", CultureInfo.InvariantCulture) + " dB");
         }
 
         [Fact]

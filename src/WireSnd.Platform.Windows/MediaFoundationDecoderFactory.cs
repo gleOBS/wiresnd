@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.IO;
@@ -194,7 +195,7 @@ namespace WireSnd.Platform.Windows
             {
                 var inner = com.LastError;
                 if (inner != null) return new IOException(L.T("mf.readErr", inner.Message), inner);
-                return new NotSupportedException(L.T("mf.notOpened", what, hr.ToString("X8")));
+                return new NotSupportedException(L.T("mf.notOpened", what, hr.ToString("X8", CultureInfo.InvariantCulture)));
             }
 
             void Check(int hr, string what)
@@ -230,7 +231,7 @@ namespace WireSnd.Platform.Windows
                 {
                     int hr = reader.ReadSample(FirstAudio, 0, out _, out uint flags, out _, out IMFSample sample);
                     if (disposed != 0) return false;
-                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException(L.T("mf.readErr", com.LastError.Message), com.LastError) : new IOException(L.T("mf.decodeErr", hr.ToString("X8")));
+                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException(L.T("mf.readErr", com.LastError.Message), com.LastError) : new IOException(L.T("mf.decodeErr", hr.ToString("X8", CultureInfo.InvariantCulture)));
                     if ((flags & 1) != 0) throw new IOException(L.T("mf.streamErr"));
                     if ((flags & 0x20) != 0)   // the output type changed in the middle: a stream we cannot follow
                     {

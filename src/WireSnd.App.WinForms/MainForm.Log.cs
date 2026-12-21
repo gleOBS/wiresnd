@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -61,7 +62,7 @@ namespace WireSnd.App.WinForms
                 {
                     AppLog.Write(line);
                     uiLines.Add((line.StartsWith("! ", StringComparison.Ordinal) ? "! " : "") +
-                        DateTime.Now.ToString("HH:mm:ss ") + (line.StartsWith("! ", StringComparison.Ordinal) ? line.Substring(2) : line));
+                        DateTime.Now.ToString("HH:mm:ss ", L.Culture) + (line.StartsWith("! ", StringComparison.Ordinal) ? line.Substring(2) : line));
                 }
                 if (uiDrainPosted) return;
                 if (IsDisposed || !IsHandleCreated) return;   // drained by the timer once there is a window
@@ -84,7 +85,7 @@ namespace WireSnd.App.WinForms
                 if (summary != null)
                 {
                     AppLog.Write(summary);
-                    uiLines.Add(DateTime.Now.ToString("HH:mm:ss ") + summary);
+                    uiLines.Add(DateTime.Now.ToString("HH:mm:ss ", L.Culture) + summary);
                 }
                 uiDrainPosted = false;
                 if (uiLines.Count == 0) return;
@@ -121,7 +122,7 @@ namespace WireSnd.App.WinForms
             AppLog.Write(L.T("log.pc", Environment.MachineName, WindowsName(), L.T(settings.LegacyUi ? "log.viewClassic" : "log.viewModern")));
             AppLog.Write(L.T("log.roles", L.T(settings.Source ? "log.on" : "log.off"), L.T(settings.Sink ? "log.on" : "log.off"), settings.CaptureMode));
             foreach (var o in settings.Outputs)
-                AppLog.Write(L.T("log.output", o.Name.Length > 0 ? o.Name : Environment.MachineName, o.RoomId.ToString("X8"),
+                AppLog.Write(L.T("log.output", o.Name.Length > 0 ? o.Name : Environment.MachineName, o.RoomId.ToString("X8", CultureInfo.InvariantCulture),
                     L.T(o.Enabled ? "log.on" : "log.off"), o.DeviceId.Length > 0 ? o.DeviceId : L.T("log.default"),
                     o.TrimMs, o.Volume, o.Muted ? L.T("log.mutedSuffix") : ""));
             AppLog.Write(L.T("log.capDevice", cmbCapture.SelectedItem));

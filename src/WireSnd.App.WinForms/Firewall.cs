@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Diagnostics;
 using System.Windows.Forms;
 
@@ -21,7 +22,7 @@ namespace WireSnd.App.WinForms
             try
             {
                 if (QueryRule(RuleName) && QueryRule(TcpRuleName)) return;
-                string args = string.Format(
+                string args = string.Format(CultureInfo.InvariantCulture,
                     "/c netsh advfirewall firewall delete rule name=\"{3}\"" +
                     " & netsh advfirewall firewall add rule name=\"{0}\" dir=in action=allow protocol=UDP localport=47000-47002 remoteip=localsubnet profile=any" +
                     " & netsh advfirewall firewall add rule name=\"{0}\" dir=in action=allow program=\"{1}\" protocol=UDP remoteip=localsubnet profile=any" +

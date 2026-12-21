@@ -229,7 +229,7 @@ namespace WireSnd.App.WinForms
                     scheme.SelectedIndex = schemes.IndexOf(SpeakerScheme.Custom);
                 };
                 controls.Add(role);
-                fields.Controls.Add(Row(Caption((c + 1).ToString()), role));
+                fields.Controls.Add(Row(Caption((c + 1).ToString(L.Culture)), role));
             }
             void SyncAssignments()
             {
