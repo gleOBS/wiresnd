@@ -7,6 +7,7 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>A room is a set of logical positions, independent of endpoint boundaries.</summary>
     public static class RoomLayout
     {
+        static readonly string[] FrontPair = { "FL", "FR" };
         static readonly string[] BackPair = { "BL", "BR" };
         static readonly string[] SidePair = { "SL", "SR" };
         public static readonly IReadOnlyList<string> Names = Array.AsReadOnly(new[]
@@ -63,7 +64,7 @@ namespace WireSnd.Core.HomeCinema
                         bool surround = satellites.Contains("SL") && satellites.Contains("SR") ||
                             satellites.Contains("BL") && satellites.Contains("BR");
                         bool front = satellites.Contains("FL") && satellites.Contains("FR");
-                        var others = (surround && !front ? new[] { "FL", "FR" } : SidePair).ToList();
+                        var others = (surround && !front ? FrontPair : SidePair).ToList();
                         var own = remaining.Except(others).ToList();
                         Set(quad, Map(quad, own, own.Count, true));
                         Set(pair, Map(pair, others, 2, true));

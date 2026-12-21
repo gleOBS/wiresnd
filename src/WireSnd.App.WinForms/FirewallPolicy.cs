@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WireSnd.App.WinForms
 {
@@ -22,7 +23,8 @@ namespace WireSnd.App.WinForms
         }
 
         // the labels of netsh are localized, the path is not
-        static bool Mentions(string output, string exePath) => output.IndexOf(exePath, StringComparison.OrdinalIgnoreCase) >= 0;
+        static bool Mentions(string output, string exePath) =>
+            Regex.IsMatch(output, Regex.Escape(exePath), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         static bool CanRepresent(Encoding encoding, string text) => encoding.GetString(encoding.GetBytes(text)) == text;
 
@@ -39,7 +41,7 @@ namespace WireSnd.App.WinForms
         /// command line; a folder name cannot hold a quote.
         /// </summary>
         public static bool CanPassToCmd(string exePath) =>
-            exePath.Count(c => c == '%') < 2 && exePath.IndexOf('"') < 0 && !exePath.Any(char.IsControl);
+            exePath.Count(c => c == '%') < 2 && !exePath.Any(c => c == '"' || char.IsControl(c));
 
         /// <summary>Arguments of cmd.exe: delete by name (no duplicates, no rules for an old path), then add.</summary>
         public static string RulesCommand(string exePath, string udpName, string tcpName, string oldName) =>

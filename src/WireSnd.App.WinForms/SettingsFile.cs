@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace WireSnd.App.WinForms
@@ -27,7 +28,7 @@ namespace WireSnd.App.WinForms
         /// <summary>Empty, zero-filled or without a single known "key=value" line.</summary>
         public static bool IsDamaged(string text)
         {
-            if (string.IsNullOrWhiteSpace(text) || text.IndexOf('\0') >= 0) return true;
+            if (string.IsNullOrWhiteSpace(text) || text.Any(c => c == '\0')) return true;
             foreach (var line in Lines(text))
             {
                 int eq = line.IndexOf('=');
@@ -54,7 +55,7 @@ namespace WireSnd.App.WinForms
 
         public static SettingsSource Read(string path, out string[] lines)
         {
-            lines = new string[0];
+            lines = Array.Empty<string>();
             bool main = File.Exists(path);
             if (main)
             {
