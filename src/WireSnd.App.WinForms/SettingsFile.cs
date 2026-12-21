@@ -115,6 +115,10 @@ namespace WireSnd.App.WinForms
             }
         }
 
+        /// <summary>The access rules that are safe to take from an older copy: blocks stay, permissions do not.</summary>
+        public static List<string> BlocksOnly(List<string> rules) =>
+            rules.FindAll(r => r.StartsWith("B|", StringComparison.Ordinal));
+
         /// <summary>Renames a damaged file, so that settings can be saved again.</summary>
         public static bool SetAside(string path)
         {

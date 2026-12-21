@@ -171,9 +171,14 @@ namespace WireSnd.App.WinForms
             }
             catch (IOException) { s = new Settings { loadFailed = true }; }
             catch (UnauthorizedAccessException) { s = new Settings { loadFailed = true }; }
-            // the backup is one save behind and may lack the latest block rules: players stay off
+            // the backup is one save behind and may lack the latest block: players stay off and every device is asked for again
             bool recovered = source == SettingsSource.Backup;
-            if (recovered) s.InputsEnabled = false;
+            if (recovered)
+            {
+                s.InputsEnabled = false;
+                s.InputOnlyAllowed = true;
+                s.InputRules = SettingsFile.BlocksOnly(s.InputRules);
+            }
             if (s.EnsureRoomIds() || recovered) s.Save();
             return s;
         }

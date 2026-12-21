@@ -109,6 +109,10 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void OlderCopyKeepsBlocksButNoPermissions() =>
+            Assert.Equal(["B|2|b"], SettingsFile.BlocksOnly(["A|1|a", "B|2|b", "A|3|c"]));
+
+        [Fact]
         public void SliderChangesAreWrittenOnceAfterTheyRest()
         {
             long now = 0;
