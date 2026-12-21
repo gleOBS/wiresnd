@@ -274,7 +274,6 @@ namespace WireSnd.App.WinForms
         {
             endpoints = restore ?? new DeviceSelection(profile.Hardware) { Microphone = endpoints?.Microphone };
             ClearControls(outputsPanel);
-            map.SetLayout(profile);
             meters.Clear();
             outputTimes.Clear();
             cmbOutputs.Clear();
@@ -753,14 +752,15 @@ namespace WireSnd.App.WinForms
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
             testTimer.Enabled = t != null;
             btnNext.Enabled = t != null;
-            if (t == null) { lblTest.AccessibleName = lblTest.Text = ""; map.Highlight(null); return; }
+            if (t == null) { map.AccessibleDescription = lblTest.AccessibleName = lblTest.Text = ""; map.Highlight(-1); return; }
             var (d, c) = t.Current;
             if (d < 0) return; // the last burst may have ended since the timer checked Done
             var dev = profile.Hardware.Devices[d];
             string role = Speakers.Describe(profile, dev)[c];
-            map.Highlight(role);
+            map.Highlight(selection.At(d, c));
             string chName = (c + 1) + " · " + role;
             lblTest.AccessibleName = lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+            map.AccessibleDescription = lblTest.Text;
         }
 
         /// <summary>

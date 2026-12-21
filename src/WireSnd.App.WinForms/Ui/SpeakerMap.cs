@@ -1,10 +1,9 @@
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using WireSnd.Core.HomeCinema;
-using WireSnd.Core.Localization;
 
 namespace WireSnd.App.WinForms.Ui
 {
@@ -12,12 +11,11 @@ namespace WireSnd.App.WinForms.Ui
     {
         static readonly Point[] Positions = { new Point(21, 17), new Point(79, 17), new Point(50, 16), new Point(65, 32),
             new Point(10, 53), new Point(90, 53), new Point(24, 84), new Point(76, 84) };
-        readonly HashSet<string> present = new HashSet<string>();
-        readonly int[] levels = new int[8];
-        readonly bool[] muted = new bool[8], missing = new bool[8];
-        string current;
-        int selected = -1;
-        public event Action<string> Picked;
+        SpeakerSelection layout;
+        int[][] groups = Array.Empty<int[]>();
+        SpeakerLevel[] levels = Array.Empty<SpeakerLevel>();
+        int selected = -1, testing = -1;
+        public event Action<int> Picked;
 
         public SpeakerMap()
         {
@@ -27,41 +25,40 @@ namespace WireSnd.App.WinForms.Ui
             AccessibleRole = AccessibleRole.Graphic;
         }
 
-        public void SetLayout(HomeCinemaProfile profile)
+        public void SetLayout(SpeakerSelection selection)
         {
-            present.Clear();
-            foreach (var d in profile.Hardware.Devices) present.UnionWith(Speakers.Describe(profile, d));
-            selected = Array.FindIndex(Speakers.Roles, x => x != "-" && present.Contains(x));
-            Highlight(null);
-            UpdateLevels(null);
+            layout = selection;
+            groups = Speakers.Roles.Take(8).Select(role => Enumerable.Range(0, layout.Positions.Count)
+                .Where(i => layout.Positions[i].Role == role).ToArray()).ToArray();
+            levels = new SpeakerLevel[layout.Positions.Count];
+            selected = testing = -1;
+            Invalidate();
         }
 
         public void UpdateLevels(SpeakerLevel[] readings)
         {
-            bool changed = readings == null;
+            bool changed = false;
             for (int i = 0; i < levels.Length; i++)
             {
-                var reading = readings?[i] ?? default;
-                int value = Math.Max(-60, Math.Min(0, reading.Db));
-                changed |= levels[i] != value || muted[i] != reading.Muted || missing[i] != reading.Missing;
+                var old = levels[i];
+                var value = readings[i];
+                changed |= old.Db != value.Db || old.Muted != value.Muted || old.Missing != value.Missing;
                 levels[i] = value;
-                muted[i] = reading.Muted;
-                missing[i] = reading.Missing;
             }
             if (changed) Invalidate();
         }
 
-        public void Highlight(string role)
+        public void Highlight(int index)
         {
-            current = role;
-            AccessibleName = L.T("hc.speaker") + " " + (role ?? (selected >= 0 ? Speakers.Roles[selected] : ""));
+            if (testing == index) return;
+            testing = index;
             Invalidate();
         }
 
-        public void SelectRole(string role)
+        public void SelectChannel(int index)
         {
-            selected = Array.IndexOf(Speakers.Roles, role, 0, 8);
-            Highlight(current);
+            selected = index;
+            Invalidate();
         }
 
         Rectangle BoundsFor(int i)
@@ -70,11 +67,9 @@ namespace WireSnd.App.WinForms.Ui
             return new Rectangle(Width * Positions[i].X / 100 - r, Height * Positions[i].Y / 100 - r, r * 2, r * 2);
         }
 
-        void Pick(int i)
+        void Pick(int index)
         {
-            if (i < 0 || i >= 8 || !present.Contains(Speakers.Roles[i])) return;
-            SelectRole(Speakers.Roles[i]);
-            Picked?.Invoke(Speakers.Roles[i]);
+            if (index >= 0) Picked?.Invoke(index);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -82,8 +77,13 @@ namespace WireSnd.App.WinForms.Ui
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             Focus();
-            for (int i = 0; i < 8; i++)
-                if (BoundsFor(i).Contains(e.Location)) { Pick(i); return; }
+            for (int i = 0; i < groups.Length; i++)
+            {
+                var b = BoundsFor(i);
+                int r = b.Width / 2;
+                int index = layout.Hit(Speakers.Roles[i], e.X - b.X - r, e.Y - b.Y - r, r, selected);
+                if (index >= 0) { Pick(index); return; }
+            }
         }
 
         protected override bool IsInputKey(Keys key) =>
@@ -93,14 +93,7 @@ namespace WireSnd.App.WinForms.Ui
         {
             int delta = e.KeyCode == Keys.Left || e.KeyCode == Keys.Up ? -1 :
                 e.KeyCode == Keys.Right || e.KeyCode == Keys.Down ? 1 : 0;
-            if (delta != 0)
-            {
-                for (int n = 1; n <= 8; n++)
-                {
-                    int i = (selected + n * delta + 16) % 8;
-                    if (present.Contains(Speakers.Roles[i])) { Pick(i); break; }
-                }
-            }
+            if (delta != 0) Pick(layout?.Move(selected, delta) ?? -1);
             else if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) Pick(selected);
             else { base.OnKeyDown(e); return; }
             e.SuppressKeyPress = true;
@@ -125,9 +118,9 @@ namespace WireSnd.App.WinForms.Ui
             {
                 g.DrawEllipse(line, w / 6, h / 6, w * 2 / 3, h * 2 / 3);
                 g.DrawLine(edge, w * 36 / 100, h / 35, w * 64 / 100, h / 35);
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < groups.Length; i++)
                 {
-                    if (!present.Contains(Speakers.Roles[i])) continue;
+                    if (groups[i].Length == 0) continue;
                     var b = BoundsFor(i);
                     g.DrawLine(line, x, y, b.Left + b.Width / 2, b.Top + b.Height / 2);
                 }
@@ -135,25 +128,54 @@ namespace WireSnd.App.WinForms.Ui
                 g.FillEllipse(idle, x - r, y - r, r * 2, r * 2);
                 g.DrawEllipse(edge, x - r / 3, y - r / 2, 2 * r / 3, 2 * r / 3);
                 g.DrawArc(edge, x - r * 2 / 3, y + r / 3, r * 4 / 3, r, 200, 140);
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < groups.Length; i++)
                 {
-                    string role = Speakers.Roles[i];
-                    if (!present.Contains(role)) continue;
-                    bool active = role == current;
+                    var group = groups[i];
+                    if (group.Length == 0) continue;
                     var bounds = BoundsFor(i);
-                    g.FillEllipse(active ? accent : idle, bounds);
-                    g.DrawEllipse(i == selected ? edge : line, bounds);
-                    if (levels[i] > -60)
+                    string role = Speakers.Roles[i];
+                    g.FillEllipse(idle, bounds);
+                    g.DrawEllipse(line, bounds);
+                    int pad = (int)(3 * unit);
+                    var ring = Rectangle.Inflate(bounds, pad, pad);
+                    bool split = group.Length == 2;
+                    int visible = group.Length > 2 && Array.IndexOf(group, testing) >= 0 ? testing :
+                        Array.IndexOf(group, selected) >= 0 ? selected : group[0];
+                    for (int side = 0; side < (split ? 2 : 1); side++)
                     {
-                        var ring = Rectangle.Inflate(bounds, (int)(3 * unit), (int)(3 * unit));
-                        g.DrawArc(level, ring, 130, (60 + levels[i]) * 4.6f);
+                        int index = split ? group[side] : visible;
+                        var reading = levels[index];
+                        var area = bounds;
+                        int start = split ? (side == 0 ? 90 : 270) : 130;
+                        if (split)
+                        {
+                            area.Width /= 2;
+                            area.X += side * area.Width;
+                        }
+                        bool active = testing == index;
+                        bool chosen = split ? selected == index : Array.IndexOf(group, selected) >= 0;
+                        if (active) g.FillPie(accent, bounds, start, split ? 180 : 360);
+                        if (chosen) g.DrawArc(edge, bounds, start, split ? 180 : 360);
+                        if (reading.Db > -60)
+                            g.DrawArc(level, ring, start, (60 + reading.Db) * (split ? 2.85f : 4.6f));
+                        string label = split ? (layout.Positions[index].Channel + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : role;
+                        string mark = active ? "▶" : reading.Missing ? "!" : reading.Muted ? "×" : "";
+                        if (mark.Length != 0) label += Environment.NewLine + mark;
+                        TextRenderer.DrawText(g, label, Font, area, active ? (SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White) :
+                            reading.Missing || reading.Muted ? Theme.Warn : Theme.Text,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                        if (Focused && chosen) ControlPaint.DrawFocusRectangle(g, area, Theme.Text, Theme.Nav);
                     }
-                    string label = missing[i] ? role + "!" : muted[i] ? role + "×" : role;
-                    TextRenderer.DrawText(g, label, Font, bounds, active ? (SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White) :
-                        missing[i] || muted[i] ? Theme.Warn : Theme.Text,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                    if (Focused && selected == i) ControlPaint.DrawFocusRectangle(g, bounds, Theme.Text, Theme.Nav);
+                    if (split) g.DrawLine(line, bounds.X + bounds.Width / 2, bounds.Top, bounds.X + bounds.Width / 2, bounds.Bottom);
+                    if (group.Length > 1)
+                    {
+                        int top = i >= 6 ? bounds.Top - 2 * pad - Font.Height : bounds.Bottom + 2 * pad;
+                        var caption = new Rectangle(bounds.X - pad, top, bounds.Width + 2 * pad, Font.Height);
+                        TextRenderer.DrawText(g, split ? role : "×" + group.Length, Font, caption, Theme.Text,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                    }
                 }
+                if (Focused && selected < 0) ControlPaint.DrawFocusRectangle(g, ClientRectangle, Theme.Text, Theme.Nav);
             }
         }
     }

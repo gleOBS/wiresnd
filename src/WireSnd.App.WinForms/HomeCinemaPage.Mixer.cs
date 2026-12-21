@@ -13,10 +13,13 @@ namespace WireSnd.App.WinForms
     {
         sealed class Position
         {
-            public int Device, Channel;
-            public string Role, Name;
+            public SpeakerPosition Target;
+            public int Device => Target.DeviceIndex;
+            public int Channel => Target.Channel;
+            public string Role => Target.Role;
+            public string Name;
             public ChannelTrim Edit;
-            public override string ToString() => Role + "   " + Name + "   ·   " + (Channel + 1);
+            public override string ToString() => L.T("hc.physical", Role, Channel + 1, Device + 1, Name);
         }
 
         readonly ComboBox speaker = new ComboBox { Width = 244, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -35,7 +38,9 @@ namespace WireSnd.App.WinForms
         readonly NumericUpDown expansion = Number(0, 100);
         readonly Dictionary<string, Label> fields = new Dictionary<string, Label>();
         readonly List<Position> positions = new List<Position>();
-        readonly SpeakerLevel[] roleLevels = new SpeakerLevel[8];
+        SpeakerSelection selection;
+        SpeakerLevel[] readings = Array.Empty<SpeakerLevel>();
+        SpeakerPosition remembered;
         bool editing;
         string roomName;
         Position Choice => speaker.SelectedItem as Position;
@@ -63,10 +68,7 @@ namespace WireSnd.App.WinForms
             apply.Click += (s, e) => ApplyMix();
             devicesOpen.CheckedChanged += (s, e) => devicesBox.Visible = step == 0 && devicesOpen.Checked;
             delaysOpen.CheckedChanged += (s, e) => delays.Visible = step == 4 || step == 0 && delaysOpen.Checked;
-            map.Picked += role =>
-            {
-                if (Choice?.Role != role) speaker.SelectedItem = positions.FirstOrDefault(x => x.Role == role);
-            };
+            map.Picked += index => speaker.SelectedIndex = index;
             speaker.SelectedIndexChanged += (s, e) => ChooseSpeaker();
             trimGain.ValueChanged += (s, e) => { if (!editing && Choice != null) Choice.Edit.GainDb = (double)trimGain.Value; };
             trimDelay.ValueChanged += (s, e) => { if (!editing && Choice != null) Choice.Edit.DelayMs = (double)trimDelay.Value; };
@@ -105,6 +107,7 @@ namespace WireSnd.App.WinForms
             int available = CinemaRefresh.AvailableWidth(ClientSize.Width, VerticalScroll.Visible, SystemInformation.VerticalScrollBarWidth);
             int w = Math.Max(ScaleWidth(300), Math.Min(ScaleWidth(740), available - ScaleWidth(68)));
             FitRows(root, w);
+            speakerStatus.MaximumSize = new Size(ScaleWidth(244), 0);
             pathText.MaximumSize = hints.MaximumSize = new Size(w, 0);
             txtStatus.Width = w;
             lblTest.Size = new Size(w - lblTest.Margin.Horizontal, lblTest.Font.Height + ScaleWidth(6));
@@ -135,9 +138,9 @@ namespace WireSnd.App.WinForms
             devicesBox.Visible = normal && devicesOpen.Checked;
             delays.Visible = step == 4 || normal && delaysOpen.Checked;
             tuning.Enabled = normal && calibration == null && !waitingForDevice && !Starting;
-            strip.Enabled = tuning.Enabled && Choice != null;
-            solo.Enabled = selected && !chkMute.Checked && Choice != null;
-            if (runtime?.Test == null) map.Highlight(null);
+            strip.Enabled = tuning.Enabled;
+            UpdateSpeakerControls();
+            if (runtime?.Test == null) map.Highlight(-1);
             if (!Choosing(this)) UpdatePath();
         }
 
@@ -155,29 +158,30 @@ namespace WireSnd.App.WinForms
             var rt = runtime;
             string source = rt == null ? L.T(Starting ? "in.starting" : "hc.stopped") : SourceText(rt.SourceLayout);
             string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + cmbPreset.Text : cmbPreset.Text;
-            pathText.Text = source + "   →   " + process + "   →   " + (roomName.Length == 0 ? L.T("hc.setup.custom") : roomName);
+            string room = roomName.Length == 0 ? L.T("hc.setup.custom") : roomName;
+            pathText.Text = source + "   →   " + process + "   →   " + room + " · " + L.T("hc.assigned", positions.Count);
         }
 
         void LoadMix()
         {
             var hw = profile.Hardware;
             roomName = RoomLayout.Describe(profile) ?? "";
-            int previous = speaker.SelectedIndex;
+            selection = SpeakerSelection.Build(profile);
+            readings = new SpeakerLevel[selection.Positions.Count];
+            map.SetLayout(selection);
             speaker.Items.Clear();
             positions.Clear();
-            for (int d = 0; d < hw.Devices.Count; d++)
+            foreach (var target in selection.Positions)
             {
-                var dev = hw.Devices[d];
-                var roles = Speakers.Describe(profile, dev);
-                for (int c = 0; c < dev.Channels; c++)
-                {
-                    if (roles[c] == "-") continue;
-                    positions.Add(new Position { Device = d, Channel = c, Name = dev.Name, Role = roles[c],
-                        Edit = c < dev.Trims.Count ? dev.Trims[c].Clone() : new ChannelTrim() });
-                }
+                var dev = hw.Devices[target.DeviceIndex];
+                int c = target.Channel;
+                positions.Add(new Position { Target = target, Name = dev.Name,
+                    Edit = c < dev.Trims.Count ? dev.Trims[c].Clone() : new ChannelTrim() });
             }
             speaker.Items.AddRange(positions.ToArray());
-            if (positions.Count > 0) speaker.SelectedIndex = Math.Max(0, Math.Min(previous, positions.Count - 1));
+            if (step == 0 && positions.Count > 0)
+                speaker.SelectedIndex = remembered == null ? 0 : selection.Find(remembered.DeviceKey, remembered.Channel);
+            ChooseSpeaker();
             dialogLevel.Value = (decimal)hw.DialogDb;
             subLevel.Value = (decimal)hw.BassDb;
             surroundLevel.Value = (decimal)hw.SurroundDb;
@@ -188,14 +192,29 @@ namespace WireSnd.App.WinForms
             FitCinema();
         }
 
+        void UpdateSpeakerControls()
+        {
+            bool chosen = Choice != null;
+            trimGain.Enabled = trimDelay.Enabled = trimMute.Enabled = applyTrim.Enabled = chosen;
+            solo.Enabled = selected && !chkMute.Checked && chosen;
+            map.AccessibleName = chosen ? L.T("hc.speaker") + " · " + Choice : L.T("hc.speaker");
+            if (!chosen)
+            {
+                selectedMeter.SetLevelDb(-90);
+                speakerStatus.Text = L.T("hc.pickChannel");
+            }
+        }
+
         void ChooseSpeaker()
         {
+            UpdateSpeakerControls();
+            map.SelectChannel(speaker.SelectedIndex);
             if (Choice == null) return;
+            if (step == 0) remembered = Choice.Target;
             editing = true;
             trimGain.Value = (decimal)Choice.Edit.GainDb;
             trimDelay.Value = (decimal)Choice.Edit.DelayMs;
             trimMute.Checked = Choice.Edit.Muted;
-            map.SelectRole(Choice.Role);
             editing = false;
         }
 
@@ -220,12 +239,11 @@ namespace WireSnd.App.WinForms
 
         void MonitorSpeakers(bool choosing)
         {
-            Array.Clear(roleLevels, 0, roleLevels.Length);
+            Array.Clear(readings, 0, readings.Length);
             bool testing = runtime?.Test != null;
-            foreach (var p in positions)
+            for (int i = 0; i < positions.Count; i++)
             {
-                int i = Array.IndexOf(Speakers.Roles, p.Role);
-                if (i < 0 || i >= 8) continue;
+                var p = positions[i];
                 var d = profile.Hardware.Devices[p.Device];
                 bool mute = !testing && p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
                 bool missing = !(cmbOutputs[p.Device].SelectedItem is AudioDeviceInfo);
@@ -234,12 +252,12 @@ namespace WireSnd.App.WinForms
                 {
                     if (missing || mute) db = -90;
                     selectedMeter.SetLevelDb(db);
-                    if (!choosing) speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("common.mute") :
+                    if (!choosing) speakerStatus.Text = missing ? L.T("hc.unavailable") : mute ? L.T("common.mute") :
                         db > -90 ? db + " dBFS" : "—";
                 }
-                roleLevels[i].Observe(db, mute, missing);
+                readings[i].Observe(db, mute, missing);
             }
-            map.UpdateLevels(roleLevels);
+            map.UpdateLevels(readings);
             if (step == 0 && !choosing) UpdatePath();
         }
     }
