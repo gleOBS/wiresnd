@@ -162,8 +162,13 @@ namespace WireSnd.Core.Session
         /// <summary>Tests simulate a lossy link by dropping received media packets here.</summary>
         internal Func<PacketHeader, bool> TestDrop;
 
-        public volatile string SourceName;
-        public long Packets, RedRecovered, RtxRecovered, NacksSent;
+        volatile string sourceName;
+        public string SourceName => sourceName;
+        long packets, redRecovered, rtxRecovered, nacksSent;
+        public long Packets => Interlocked.Read(ref packets);
+        public long RedRecovered => Interlocked.Read(ref redRecovered);
+        public long RtxRecovered => Interlocked.Read(ref rtxRecovered);
+        public long NacksSent => Interlocked.Read(ref nacksSent);
         public event Action<string> Log;
 
         // The room: name, volume, mute and trim. Both the user of this sink and other devices of the group may change
@@ -684,7 +689,7 @@ namespace WireSnd.Core.Session
         void SetSource(IPEndPoint ep, string name, SourceOrigin origin)
         {
             source = ep;
-            SourceName = name;
+            sourceName = name;
             sourceOrigin = origin;
             lock (delayGate) { lastApplyAtNs = 0; beaconStream = 0; }
             ClearRooms();
@@ -908,7 +913,7 @@ namespace WireSnd.Core.Session
 
         void ApplyBeacon(BeaconPacket b)
         {
-            if (!string.IsNullOrEmpty(b.Name)) SourceName = b.Name;
+            if (!string.IsNullOrEmpty(b.Name)) sourceName = b.Name;
             if (b.StreamId != 0) knownStream = b.StreamId;
             announcedDelay = b.DelayMs;
             announcedAuto = (b.Flags & BeaconPacket.FlagDelayAuto) != 0;
@@ -1114,7 +1119,7 @@ namespace WireSnd.Core.Session
                 bool stored = Buffer.Write(frameNo, h.SrcTimeNs, KindOf(h.Flags), primary);
                 if (h.Type == PacketType.Rtx)
                 {
-                    if (stored) RtxRecovered++;
+                    if (stored) Interlocked.Increment(ref rtxRecovered);
                 }
                 else
                 {
@@ -1132,11 +1137,11 @@ namespace WireSnd.Core.Session
                         long f = frameNo - back;
                         if (f < first) continue;   // from before we joined
                         var k = copy.Length == 0 ? FrameKind.Silence : restart ? FrameKind.Opus | FrameKind.Restart : FrameKind.Opus;
-                        if (Buffer.Write(f, h.SrcTimeNs - back * FrameNs, k, copy)) RedRecovered++;
+                        if (Buffer.Write(f, h.SrcTimeNs - back * FrameNs, k, copy)) Interlocked.Increment(ref redRecovered);
                     }
                     redSpan = span;
                 }
-                Packets++;
+                Interlocked.Increment(ref packets);
                 Interlocked.Exchange(ref lastPacketNs, now);
                 RequestMissing(now);
             }
@@ -1209,7 +1214,7 @@ namespace WireSnd.Core.Session
                 NackPacket.Write(nackPkt, streamId, (uint)f, mask);
                 int nlen = auth.SealControl(nackPkt, NackPacket.Size);
                 try { sock.SendTo(nackPkt, 0, nlen, SocketFlags.None, source); } catch (SocketException) { } catch (ObjectDisposedException) { return; }
-                NacksSent++;
+                Interlocked.Increment(ref nacksSent);
                 sent++;
                 f += 32;
             }
@@ -1548,9 +1553,9 @@ namespace WireSnd.Core.Session
             return new SinkStats(
                 Volatile.Read(ref p.ErrorMs), Volatile.Read(ref p.RatePpm), Volatile.Read(ref p.BufferedMs),
                 Interlocked.Read(ref p.Resyncs), lossPermille,
-                Interlocked.Read(ref RedRecovered), Interlocked.Read(ref RtxRecovered), Late, ConcealedFrames,
+                RedRecovered, RtxRecovered, Late, ConcealedFrames,
                 sourceDelayMs, c.Valid, c.Converged, c.RttP50Ns / 1e6, c.SkewPpm,
-                Interlocked.Read(ref Packets), p.Playing, hasOut, LevelDb);
+                Packets, p.Playing, hasOut, LevelDb);
         }
 
         /// <summary>Peak of what this sink plays (after volume), last ~200 ms, dBFS; -90 = silence.</summary>

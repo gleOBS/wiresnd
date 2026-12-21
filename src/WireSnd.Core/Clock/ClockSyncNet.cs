@@ -16,7 +16,8 @@ namespace WireSnd.Core.Clock
         readonly Thread thread;
         volatile bool disposed;
 
-        public long Requests;
+        long requests;
+        public long Requests => Interlocked.Read(ref requests);
         readonly IPacketAuth auth;
 
         public ClockSyncServer(int port = Ports.Clock, IMonotonicClock clock = null) : this(port, clock, (IPacketAuth)null) { }
@@ -56,7 +57,7 @@ namespace WireSnd.Core.Clock
                 int outLen = ClockPacket.Size;
                 if (auth != null) outLen = auth.SealControl(buf, outLen);
                 try { sock.SendTo(buf, 0, outLen, SocketFlags.None, ep); } catch (SocketException) { }
-                Interlocked.Increment(ref Requests);
+                Interlocked.Increment(ref requests);
             }
         }
 
@@ -103,8 +104,9 @@ namespace WireSnd.Core.Clock
         public int FastRate { get; set; } = 20;
         public int NormalRate { get; set; } = 4;
         public long FastPhaseNs { get; set; } = 3_000_000_000L;
+        volatile bool forceFast;
         /// <summary>Keep the fast rate all the time (profiling needs many RTT samples).</summary>
-        public volatile bool ForceFast;
+        public bool ForceFast { get => forceFast; set => forceFast = value; }
 
         public ClockSyncClient(IMonotonicClock clock = null)
         {

@@ -11,7 +11,9 @@ namespace WireSnd.Core.Dsp
         /// <summary>Fractional-delay kernel for the playout rate correction (ratio within 1 ± 0.5 %).</summary>
         public static readonly SincKernel Playout = new SincKernel(24, 256, 1.0, 8.0);
 
-        public readonly int Taps, Half, Phases;
+        public int Taps { get; }
+        public int Half { get; }
+        public int Phases { get; }
         readonly float[] table;
 
         /// <param name="cutoff">relative to the input Nyquist frequency; below 1 when downsampling</param>

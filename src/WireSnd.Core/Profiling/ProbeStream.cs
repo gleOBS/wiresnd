@@ -243,7 +243,8 @@ namespace WireSnd.Core.Profiling
         volatile bool disposed;
         long totalSent = -1;
 
-        public volatile bool Finished;
+        volatile bool finished;
+        public bool Finished => finished;
 
         public ProbeReceiver(IPEndPoint server, ProbeParams prm, IMonotonicClock clock = null)
         {
@@ -329,7 +330,7 @@ namespace WireSnd.Core.Profiling
                 else if (h.Type == PacketType.ProbeStop)
                 {
                     Interlocked.Exchange(ref totalSent, h.Seq);
-                    Finished = true;
+                    finished = true;
                 }
             }
         }

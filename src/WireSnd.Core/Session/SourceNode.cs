@@ -157,7 +157,12 @@ namespace WireSnd.Core.Session
         internal void TestSetWanted(int ms, string room) { wantedRoom = room; wantedBySinks = ms; }
 
         public string Name { get; }
-        public long FramesSent, SilentFrames, CaptureBlocks, Retransmits, BytesSent;
+        long framesSent, silentFrames, captureBlocks, retransmits, bytesSent;
+        public long FramesSent => Interlocked.Read(ref framesSent);
+        public long SilentFrames => Interlocked.Read(ref silentFrames);
+        public long CaptureBlocks => Interlocked.Read(ref captureBlocks);
+        public long Retransmits => Interlocked.Read(ref retransmits);
+        public long BytesSent => Interlocked.Read(ref bytesSent);
         public int SinkCount => targets.Length;
         public uint StreamId => streamId;
         public StreamCodec Codec => codec;
@@ -178,7 +183,7 @@ namespace WireSnd.Core.Session
 
         /// <summary>Immutable snapshot of the counters for the application's log. Any thread.</summary>
         public SourceStats Snapshot() => new SourceStats(SinkCount, delayMs, wantedBySinks, redDepth,
-            Interlocked.Read(ref Retransmits), Interlocked.Read(ref FramesSent), Interlocked.Read(ref SilentFrames), Interlocked.Read(ref BytesSent),
+            Retransmits, FramesSent, SilentFrames, BytesSent,
             meter.LevelDb);
 
         /// <summary>Peak of the captured signal over the last ~200 ms, dBFS; -90 = silence.</summary>
@@ -688,7 +693,7 @@ namespace WireSnd.Core.Session
             {
                 if (gen != captureGen) return;   // a capture that has been replaced
                 if (newCaptureBlock) { flags |= CaptureFlags.Discontinuity; newCaptureBlock = false; }
-                CaptureBlocks++;
+                Interlocked.Increment(ref captureBlocks);
                 long start = timeline.Place(frames, hostNs, (flags & CaptureFlags.Discontinuity) != 0, nextIndex);
                 int skip = 0;
                 if (start > nextIndex) Append(null, 0, (int)Math.Min(start - nextIndex, MaxSilenceFill));
@@ -759,15 +764,15 @@ namespace WireSnd.Core.Session
 
             foreach (var ep in targets)
             {
-                try { sock.SendTo(pkt, 0, len, SocketFlags.None, ep); BytesSent += len; }
+                try { sock.SendTo(pkt, 0, len, SocketFlags.None, ep); Interlocked.Add(ref bytesSent, len); }
                 catch (SocketException) { }
                 catch (ObjectDisposedException) { return; }
             }
             var ls = locals;
             for (int i = 0; i < ls.Length; i++) ls[i].LocalBuffer.WriteFloat(frameNo, srcNs, frame, silent);
 
-            FramesSent++;
-            if (silent) SilentFrames++;
+            Interlocked.Increment(ref framesSent);
+            if (silent) Interlocked.Increment(ref silentFrames);
         }
 
         /// <summary>Caller holds ringGate.</summary>
@@ -1356,7 +1361,7 @@ namespace WireSnd.Core.Session
                 try { sock.SendTo(rtxPkt, 0, len, SocketFlags.None, to); }
                 catch (SocketException) { }
                 catch (ObjectDisposedException) { return; }
-                Interlocked.Increment(ref Retransmits);
+                Interlocked.Increment(ref retransmits);
             }
         }
 
