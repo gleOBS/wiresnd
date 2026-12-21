@@ -15,16 +15,19 @@ namespace WireSnd.Core.Inputs
     public sealed class InputDevice
     {
         /// <summary>"mac:AA-BB-CC-DD-EE-FF" when the hardware address is known, else "ip:192.168.1.5"; Bluetooth: "bt:AABBCCDDEEFF".</summary>
-        public string Id = "";
+        public string Id { get; set; } = "";
         /// <summary>What the device calls itself; may be empty.</summary>
-        public string Name = "";
+        public string Name { get; set; } = "";
         /// <summary>null for Bluetooth.</summary>
-        public IPAddress Address;
+        public IPAddress Address { get; set; }
 
         /// <summary>True when the request came from this PC itself (one of its own addresses or loopback).</summary>
-        public bool IsLocal;
+        public bool IsLocal { get; set; }
         /// <summary>The raw User-Agent (or similar) the device sent; for the log only, never for access decisions.</summary>
-        public string UserAgent = "";
+        public string UserAgent { get; set; } = "";
+
+        // Sessions and display snapshots must not share a mutable identity with a receiver.
+        internal InputDevice Snapshot() => (InputDevice)MemberwiseClone();
 
         /// <summary>Identity of a LAN peer: by MAC when the neighbour table knows it, else by IP. This PC itself is always <see cref="LocalHost.Id"/>.</summary>
         public static InputDevice FromAddress(IPAddress address, string name)

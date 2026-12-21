@@ -9,11 +9,11 @@ namespace WireSnd.Core.Inputs
     /// <summary>What is playing through the <see cref="InputPlayer"/> right now.</summary>
     public sealed class InputNowPlaying
     {
-        public InputService Service;
-        public InputDevice Device;
-        public string Title = "";
+        public InputService Service { get; set; }
+        public InputDevice Device { get; set; }
+        public string Title { get; set; } = "";
         /// <summary>Audio arrived within the last two seconds.</summary>
-        public bool Active;
+        public bool Active { get; set; }
     }
 
     /// <summary>
@@ -65,7 +65,7 @@ namespace WireSnd.Core.Inputs
                 if (s == null) return null;
                 return new InputNowPlaying
                 {
-                    Service = s.Service, Device = s.Device, Title = s.Title,
+                    Service = s.Service, Device = s.Device.Snapshot(), Title = s.Title,
                     Active = NowMs() - s.LastWriteMs < 2000,
                 };
             }
@@ -73,7 +73,9 @@ namespace WireSnd.Core.Inputs
 
         public IInputSession Open(InputService service, InputDevice device)
         {
-            if (disposed || device == null || !Allowed(service, device)) return null;
+            if (disposed || device == null) return null;
+            device = device.Snapshot();
+            if (!Allowed(service, device)) return null;
             var s = new Session(this, service, device);
             Session old;
             lock (sync)
@@ -104,7 +106,7 @@ namespace WireSnd.Core.Inputs
         /// <summary>A gate that throws means "no".</summary>
         bool Allowed(InputService service, InputDevice device)
         {
-            try { return gate.IsAllowed(service, device); }
+            try { return gate.IsAllowed(service, device.Snapshot()); }
             catch (Exception) { return false; }
         }
 
