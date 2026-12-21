@@ -43,7 +43,7 @@ namespace WireSnd.App.WinForms
         int Dp(int v) => (int)Math.Round(v * DeviceDpi / 96f);
 
         /// <summary>A main on/off switch: a Windows 10 toggle in the modern view, a plain check box in the classic one.</summary>
-        CheckBox NewToggle(string text, string name) =>
+        ToggleSwitch NewToggle(string text, string name) =>
             new ToggleSwitch { Text = text, Name = name, AutoSize = true, Modern = !settings.LegacyUi };
 
         /// <summary>Names for tests and automation.</summary>
@@ -178,7 +178,7 @@ namespace WireSnd.App.WinForms
 
         // ---- modern -------------------------------------------------------------------------------------------
 
-        Control BuildModern()
+        TableLayoutPanel BuildModern()
         {
             var root = new TableLayoutPanel
             {
@@ -247,7 +247,7 @@ namespace WireSnd.App.WinForms
 
         // ---- classic ------------------------------------------------------------------------------------------
 
-        Control BuildLegacy()
+        TableLayoutPanel BuildLegacy()
         {
             var root = new TableLayoutPanel { Name = "viewLegacy", ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -280,7 +280,7 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>The one-line state at the bottom of every page.</summary>
-        Control StatusBar(bool modern)
+        Panel StatusBar(bool modern)
         {
             var bar = new Panel
             {
@@ -366,10 +366,10 @@ namespace WireSnd.App.WinForms
                 case 3: // Плееры: the page of its own, made by MainForm.Players.cs
                     playersRoot = BuildPlayersPage(modern);
                     playersRoot.Dock = DockStyle.Fill;
-                    p.Host.AutoScroll = false;
-                    p.Host.Controls.Remove(p.Table); p.Table.Dispose();
-                    p.Host.Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8));
-                    p.Host.Controls.Add(playersRoot);
+                    p.AutoScroll = false;
+                    p.Controls.Remove(p.Table); p.Table.Dispose();
+                    p.Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8));
+                    p.Controls.Add(playersRoot);
                     break;
 
                 case 5: // Программа
@@ -400,8 +400,8 @@ namespace WireSnd.App.WinForms
                         lblStatus.Dock = DockStyle.None;
                         lblStatus.Margin = new Padding(0, S(8), 0, S(8));
                         // this page does not scroll as a whole: the log takes the rest of the height
-                        p.Host.AutoScroll = false;
-                        p.Host.Controls.Remove(p.Table); p.Table.Dispose();
+                        p.AutoScroll = false;
+                        p.Controls.Remove(p.Table); p.Table.Dispose();
                         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty,
                             Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8)) };
                         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -424,11 +424,11 @@ namespace WireSnd.App.WinForms
                         log.Margin = Padding.Empty;
                         t.Controls.Add(log, 0, 2);
                         t.Resize += (s, e) => lblStatus.MaximumSize = new Size(Math.Max(Dp(200), t.ClientSize.Width - t.Padding.Horizontal), 0);
-                        p.Host.Controls.Add(t);
+                        p.Controls.Add(t);
                         break;
                     }
             }
-            return p.Host;
+            return p;
         }
 
         /// <summary>The page of section <paramref name="index"/> becomes the visible one.</summary>

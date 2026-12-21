@@ -286,8 +286,8 @@ namespace WireSnd.App.WinForms
                 SyncCheck(chkBluetooth, gate.GetService(InputService.Bluetooth));
                 SetText(lblAirPlayStatus, host.StatusOf(InputService.AirPlay));
                 SetText(lblDlnaStatus, host.StatusOf(InputService.Dlna));
-                bool btOk = host.BluetoothSupported;
-                SetText(lblBluetoothStatus, btOk ? host.StatusOf(InputService.Bluetooth) : host.BluetoothUnsupportedReason);
+                bool btOk = InputsHost.BluetoothSupported;
+                SetText(lblBluetoothStatus, btOk ? host.StatusOf(InputService.Bluetooth) : InputsHost.BluetoothUnsupportedReason);
 
                 bool onlyAllowed = gate.Mode == InputAccessMode.OnlyAllowed;
                 SyncRadio(rbOnlyAllowed, onlyAllowed);
@@ -426,7 +426,7 @@ namespace WireSnd.App.WinForms
         int playersStatusLeft;
 
         /// <summary>Content of the page; may be called again after the view is switched (same control instances).</summary>
-        Control BuildPlayersPage(bool modern)
+        Panel BuildPlayersPage(bool modern)
         {
             EnsurePlayersControls();
             playersWraps.Clear(); playersStatusWraps.Clear();

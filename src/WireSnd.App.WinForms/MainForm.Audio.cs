@@ -292,7 +292,7 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { AppLog.Write("SetOutput(null): " + e); }
         }
 
-        void ScheduleOutputTry(OutputRow r)
+        static void ScheduleOutputTry(OutputRow r)
         {
             r.NextTryMs = NowMs + BackoffMs(r.Attempt);
             r.Attempt++;

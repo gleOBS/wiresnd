@@ -51,7 +51,7 @@ namespace WireSnd.App.WinForms
             Increment = max == 100 ? 5 : 0.5m
         };
 
-        Control Field(string key, Control value)
+        FlowLayoutPanel Field(string key, Control value)
         {
             var label = fields[key] = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
             return Row(label, value);

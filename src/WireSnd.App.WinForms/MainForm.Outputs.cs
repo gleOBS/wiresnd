@@ -218,7 +218,7 @@ namespace WireSnd.App.WinForms
             if (text.Length > 0) Log(text);
         }
 
-        string ResolveId(string id) => id ?? WasapiDevices.DefaultRenderId() ?? "";
+        static string ResolveId(string id) => id ?? WasapiDevices.DefaultRenderId() ?? "";
 
         OutputRow DeviceTakenBy(OutputRow except, string id)
         {
