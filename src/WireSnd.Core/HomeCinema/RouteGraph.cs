@@ -12,17 +12,17 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class RouteNode
     {
-        public string Id;
-        public NodeKind Kind;
-        public string Name;
+        public string Id { get; set; }
+        public NodeKind Kind { get; set; }
+        public string Name { get; set; }
         /// <summary>Free group label: Front, Rear, Center, Bass, HDMI, Realtek or anything else.</summary>
-        public string Group;
+        public string Group { get; set; }
         /// <summary>Processing of the node: on an input before it branches, on a bus/output after its links are summed.</summary>
-        public List<FilterSpec> Filters = new List<FilterSpec>();
-        public double GainDb;
-        public bool Invert;
-        public double DelayMs;
-        public bool Mute;
+        public List<FilterSpec> Filters { get; set; } = new List<FilterSpec>();
+        public double GainDb { get; set; }
+        public bool Invert { get; set; }
+        public double DelayMs { get; set; }
+        public bool Mute { get; set; }
 
         public RouteNode Clone()
         {
@@ -41,26 +41,26 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class RouteLink
     {
-        public string Id;
-        public string From;
-        public string To;
-        public LinkAction Action = LinkAction.Send;
+        public string Id { get; set; }
+        public string From { get; set; }
+        public string To { get; set; }
+        public LinkAction Action { get; set; } = LinkAction.Send;
         /// <summary>Filters of the link (for Redirect: applied to the band after the split).</summary>
-        public List<FilterSpec> Filters = new List<FilterSpec>();
+        public List<FilterSpec> Filters { get; set; } = new List<FilterSpec>();
         /// <summary>Redirect/Suppress band; 0 = from the lowest frequency.</summary>
-        public double BandLowHz;
+        public double BandLowHz { get; set; }
         /// <summary>Redirect/Suppress band; 0 = up to the highest frequency.</summary>
-        public double BandHighHz;
-        public FilterFamily BandFamily = FilterFamily.LinkwitzRiley;
-        public int BandOrder = 4;
-        public double GainDb;
-        public bool Invert;
-        public double DelayMs;
-        public bool Mute;
+        public double BandHighHz { get; set; }
+        public FilterFamily BandFamily { get; set; } = FilterFamily.LinkwitzRiley;
+        public int BandOrder { get; set; } = 4;
+        public double GainDb { get; set; }
+        public bool Invert { get; set; }
+        public double DelayMs { get; set; }
+        public bool Mute { get; set; }
         /// <summary>When any link is soloed, only soloed links sound (audition of one route).</summary>
-        public bool Solo;
+        public bool Solo { get; set; }
         /// <summary>The link does not exist for processing (no copy and no split), but stays in the profile.</summary>
-        public bool Bypass;
+        public bool Bypass { get; set; }
 
         public RouteLink Clone()
         {
@@ -90,8 +90,8 @@ namespace WireSnd.Core.HomeCinema
         public const int MaxNodes = 128, MaxLinks = 512, MaxSections = 4096;
         public const double MaxDelayMs = 1000, MaxGainDb = 24;
 
-        public List<RouteNode> Nodes = new List<RouteNode>();
-        public List<RouteLink> Links = new List<RouteLink>();
+        public List<RouteNode> Nodes { get; set; } = new List<RouteNode>();
+        public List<RouteLink> Links { get; set; } = new List<RouteLink>();
 
         public RouteGraph Clone() => new RouteGraph { Nodes = Nodes.Select(n => n.Clone()).ToList(), Links = Links.Select(l => l.Clone()).ToList() };
 

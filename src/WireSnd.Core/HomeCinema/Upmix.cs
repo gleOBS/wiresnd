@@ -22,43 +22,46 @@ namespace WireSnd.Core.HomeCinema
     }
 
     /// <summary>
-    /// Upmix parameters. Every field has a real effect (documented on the field); 0…1 values are linear amounts.
+    /// Upmix parameters. Every parameter has a real effect (documented on the property); 0…1 values are linear amounts.
     /// </summary>
     public sealed class UpmixSettings
     {
-        public UpmixMode Mode = UpmixMode.MatrixLowLatency;
+        public UpmixMode Mode { get; set; } = UpmixMode.MatrixLowLatency;
         /// <summary>Dry/wet: 0 = Direct, 1 = full effect. The dry path is phase-aligned with the wet one.</summary>
-        public double Intensity = 1;
+        public double Intensity { get; set; } = 1;
         /// <summary>How much of the centred (equal and correlated L/R) content moves to the centre speaker.</summary>
-        public double DialogFocus = 0.7;
-        public double CenterGainDb;
+        public double DialogFocus { get; set; } = 0.7;
+        public double CenterGainDb { get; set; }
         /// <summary>0 = extracted centre leaves the fronts completely; 1 = fronts keep it too (wide, phantom + real centre).</summary>
-        public double CenterWidth = 0.3;
+        public double CenterWidth { get; set; } = 0.3;
         /// <summary>Fronts keep the original L/R untouched (centre is added, not taken out).</summary>
-        public bool PreserveFront;
+        public bool PreserveFront { get; set; }
         /// <summary>Side (L−R) scaling of the front pair: 1 = unchanged, &lt;1 narrower, &gt;1 wider (max 1.5).</summary>
-        public double FrontWidth = 1;
+        public double FrontWidth { get; set; } = 1;
         /// <summary>Level of the rear (ambience) channels.</summary>
-        public double SurroundLevelDb = -3;
+        public double SurroundLevelDb { get; set; } = -3;
         /// <summary>−1 = everything to the front, +1 = rears up to +6 dB, fronts down to −6 dB.</summary>
-        public double FrontRearBalance;
+        public double FrontRearBalance { get; set; }
         /// <summary>0 = rears are plain ±S (anti-phase), 1 = fully through different all-pass chains (wider, less "phasey").</summary>
-        public double Decorrelation = 0.5;
-        public double RearDelayMs = 10;
-        public double RearHighPassHz = 100;
+        public double Decorrelation { get; set; } = 0.5;
+        public double RearDelayMs { get; set; } = 10;
+        public double RearHighPassHz { get; set; } = 100;
         /// <summary>0 = none.</summary>
-        public double RearLowPassHz;
+        public double RearLowPassHz { get; set; }
         /// <summary>Centeredness (0…1) below which nothing is steered to the centre. Higher = only clearly centred sound.</summary>
-        public double Sensitivity = 0.3;
-        public double AttackMs = 15;
-        public double ReleaseMs = 200;
+        public double Sensitivity { get; set; } = 0.3;
+        public double AttackMs { get; set; } = 15;
+        public double ReleaseMs { get; set; } = 200;
         /// <summary>Band edges for Adaptive Cinema; voice band for Voice Surround.</summary>
-        public double BandLowHz = 200, BandHighHz = 4000;
+        public double BandLowHz { get; set; } = 200;
+        public double BandHighHz { get; set; } = 4000;
         /// <summary>Per-band strength of steering and ambience (low, mid, high) for the three-band modes.</summary>
-        public double LowBandIntensity, MidBandIntensity = 1, HighBandIntensity = 0.6;
+        public double LowBandIntensity { get; set; }
+        public double MidBandIntensity { get; set; } = 1;
+        public double HighBandIntensity { get; set; } = 0.6;
         /// <summary>Voice Surround and Adaptive Cinema: quiet copy of the mid signal on the rears so mono sound uses every speaker.</summary>
-        public bool AllSpeakerFill;
-        public double AllSpeakerFillDb = -18;
+        public bool AllSpeakerFill { get; set; }
+        public double AllSpeakerFillDb { get; set; } = -18;
 
         public UpmixSettings Clone() => (UpmixSettings)MemberwiseClone();
 

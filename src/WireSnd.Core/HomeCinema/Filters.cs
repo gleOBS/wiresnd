@@ -18,14 +18,14 @@ namespace WireSnd.Core.HomeCinema
     /// lower and Frequency2 the upper edge; for a Biquad band filter Frequency is the center and Q the width.</summary>
     public sealed class FilterSpec
     {
-        public FilterType Type = FilterType.FullRange;
-        public FilterFamily Family = FilterFamily.LinkwitzRiley;
-        public double Frequency = 1000;
-        public double Frequency2;
-        public double Q = 0.7071067811865476;
-        public double GainDb;
-        public int Order = 4;
-        public bool Bypass;
+        public FilterType Type { get; set; } = FilterType.FullRange;
+        public FilterFamily Family { get; set; } = FilterFamily.LinkwitzRiley;
+        public double Frequency { get; set; } = 1000;
+        public double Frequency2 { get; set; }
+        public double Q { get; set; } = 0.7071067811865476;
+        public double GainDb { get; set; }
+        public int Order { get; set; } = 4;
+        public bool Bypass { get; set; }
 
         public FilterSpec Clone() => (FilterSpec)MemberwiseClone();
 

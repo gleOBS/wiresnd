@@ -12,9 +12,9 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class ChannelTrim
     {
-        public double GainDb;
-        public double DelayMs;
-        public bool Muted;
+        public double GainDb { get; set; }
+        public double DelayMs { get; set; }
+        public bool Muted { get; set; }
         public ChannelTrim Clone() => (ChannelTrim)MemberwiseClone();
         public bool Valid => GainDb >= -60 && GainDb <= 6 && DelayMs >= 0 && DelayMs <= 2000;
     }
@@ -22,19 +22,19 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>One physical endpoint. Its output nodes in the routing graph are <c>Key + ":" + channelIndex</c>.</summary>
     public sealed class OutputDevice
     {
-        public string Key;
-        public string Name;
-        public string EndpointId;
-        public int Channels = 2;
-        public List<string> ChannelNames = new List<string>();
+        public string Key { get; set; }
+        public string Name { get; set; }
+        public string EndpointId { get; set; }
+        public int Channels { get; set; } = 2;
+        public List<string> ChannelNames { get; set; } = new List<string>();
         // Optional v1 extension. Empty means the saved route graph is authoritative.
-        public List<string> Assignments = new List<string>();
-        public double LatencyMs;
+        public List<string> Assignments { get; set; } = new List<string>();
+        public double LatencyMs { get; set; }
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
-        public bool Verified;
+        public bool Verified { get; set; }
         // Zero in legacy profiles or when Windows did not report a speaker mask.
-        public int ReportedMask;
-        public List<ChannelTrim> Trims = new List<ChannelTrim>();
+        public int ReportedMask { get; set; }
+        public List<ChannelTrim> Trims { get; set; } = new List<ChannelTrim>();
         public ChannelTrim Trim(int channel)
         {
             if (channel < 0 || channel >= Channels) throw new ArgumentOutOfRangeException(nameof(channel));
@@ -56,15 +56,17 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class HardwareProfile
     {
-        public string Name;
-        public int SurroundFill = 100;
-        public double DialogDb, BassDb, SurroundDb;
+        public string Name { get; set; }
+        public int SurroundFill { get; set; } = 100;
+        public double DialogDb { get; set; }
+        public double BassDb { get; set; }
+        public double SurroundDb { get; set; }
         public bool ValidMix => SurroundFill >= 0 && SurroundFill <= 100 &&
             DialogDb >= -24 && DialogDb <= 6 && BassDb >= -24 && BassDb <= 6 && SurroundDb >= -24 && SurroundDb <= 6;
 
-        public List<OutputDevice> Devices = new List<OutputDevice>();
+        public List<OutputDevice> Devices { get; set; } = new List<OutputDevice>();
         /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
-        public string CaptureEndpointId;
+        public string CaptureEndpointId { get; set; }
 
         public HardwareProfile Clone()
         {
@@ -76,15 +78,15 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class SoundPreset
     {
-        public string Id;
-        public string Name;
-        public UpmixSettings Upmix = new UpmixSettings();
-        public NativeSurroundPolicy Native = NativeSurroundPolicy.Original;
-        public bool NightMode;
-        public double NightThresholdDb = -30;
-        public double NightRatio = 3;
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public UpmixSettings Upmix { get; set; } = new UpmixSettings();
+        public NativeSurroundPolicy Native { get; set; } = NativeSurroundPolicy.Original;
+        public bool NightMode { get; set; }
+        public double NightThresholdDb { get; set; } = -30;
+        public double NightRatio { get; set; } = 3;
         /// <summary>Built-in preset (the UI offers "reset to factory").</summary>
-        public bool Factory;
+        public bool Factory { get; set; }
 
         public SoundPreset Clone()
         {
@@ -100,12 +102,12 @@ namespace WireSnd.Core.HomeCinema
         public const string Schema = "wiresnd.homecinema";
         public const int CurrentVersion = 1;
 
-        public string Name;
-        public HardwareProfile Hardware = new HardwareProfile();
-        public SoundPreset Sound = new SoundPreset();
-        public RouteGraph Routing = new RouteGraph();
-        public BassManagementSettings Bass = new BassManagementSettings();
-        public double LimiterThresholdDbfs = -1;
+        public string Name { get; set; }
+        public HardwareProfile Hardware { get; set; } = new HardwareProfile();
+        public SoundPreset Sound { get; set; } = new SoundPreset();
+        public RouteGraph Routing { get; set; } = new RouteGraph();
+        public BassManagementSettings Bass { get; set; } = new BassManagementSettings();
+        public double LimiterThresholdDbfs { get; set; } = -1;
     }
 
     public static class FactoryPresets
@@ -235,8 +237,8 @@ namespace WireSnd.Core.HomeCinema
     }
 
     /// <summary>
-    /// Profile file format: a JSON object with "schema" and "version" followed by every public field of the profile
-    /// classes in camelCase (enums as names). Unknown members are ignored, missing ones keep their defaults.
+    /// Profile file format: a JSON object with "schema" and "version" followed by every public settable property of the
+    /// profile classes in camelCase (enums as names). Unknown members are ignored, missing ones keep their defaults.
     /// </summary>
     public static class ProfileJson
     {
@@ -248,7 +250,7 @@ namespace WireSnd.Core.HomeCinema
             var root = JsonValue.NewObject()
                 .Set("schema", JsonValue.From(HomeCinemaProfile.Schema))
                 .Set("version", JsonValue.From(HomeCinemaProfile.CurrentVersion));
-            WriteFields(root, p);
+            WriteMembers(root, p);
             return Json.Write(root);
         }
 
@@ -317,10 +319,14 @@ namespace WireSnd.Core.HomeCinema
 
         // ---------------------------------------------------------------- reflection mapping
 
-        static IEnumerable<FieldInfo> Fields(Type t) =>
-            t.GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => !f.IsInitOnly).OrderBy(f => f.MetadataToken);
+        // The saved members: public properties that can be both read and written, in declaration order (which is the
+        // order of their metadata tokens). Computed, read-only and internal members are not part of the file.
+        static IEnumerable<PropertyInfo> SavedMembers(Type t) =>
+            t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0)
+                .OrderBy(p => p.MetadataToken);
 
-        static string JsonName(FieldInfo f) => char.ToLowerInvariant(f.Name[0]) + f.Name.Substring(1);
+        static string JsonName(PropertyInfo p) => char.ToLowerInvariant(p.Name[0]) + p.Name.Substring(1);
 
         static bool IsList(Type t, out Type item)
         {
@@ -328,9 +334,9 @@ namespace WireSnd.Core.HomeCinema
             return item != null;
         }
 
-        static void WriteFields(JsonValue obj, object o)
+        static void WriteMembers(JsonValue obj, object o)
         {
-            foreach (var f in Fields(o.GetType())) obj.Set(JsonName(f), ToJson(f.GetValue(o), f.FieldType));
+            foreach (var p in SavedMembers(o.GetType())) obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
         }
 
         static JsonValue ToJson(object v, Type t)
@@ -356,10 +362,10 @@ namespace WireSnd.Core.HomeCinema
             if (t.IsClass)
             {
                 var o = JsonValue.NewObject();
-                WriteFields(o, v);
+                WriteMembers(o, v);
                 return o;
             }
-            throw new NotSupportedException("profile field type " + t.Name + " is not supported");
+            throw new NotSupportedException("profile member type " + t.Name + " is not supported");
         }
 
         /// <summary>Reads v as type t; a missing member or a wrong type keeps <paramref name="def"/>.</summary>
@@ -410,19 +416,19 @@ namespace WireSnd.Core.HomeCinema
             {
                 if (v.Type != JsonType.Object) return Wrong();
                 var target = def ?? Activator.CreateInstance(t);
-                foreach (var f in Fields(t))
+                foreach (var member in SavedMembers(t))
                 {
-                    string name = JsonName(f);
+                    string name = JsonName(member);
                     var value = v[name];
                     // Missing v1 controls retain their defaults. A malformed mute, gain or
                     // limiter setting must never silently enable a route or raise its level.
                     if (value != null && (t == typeof(ChannelTrim) || t == typeof(RouteNode) ||
                         t == typeof(RouteLink) || t == typeof(HardwareProfile) || t == typeof(BassDestination) ||
                         t == typeof(HomeCinemaProfile)) &&
-                        (f.FieldType == typeof(bool) && value.Type != JsonType.Bool ||
-                         f.FieldType == typeof(double) && value.Type != JsonType.Number))
+                        (member.PropertyType == typeof(bool) && value.Type != JsonType.Bool ||
+                         member.PropertyType == typeof(double) && value.Type != JsonType.Number))
                         throw new FormatException(path + "." + name + ": invalid audio control");
-                    f.SetValue(target, ReadValue(value, f.FieldType, f.GetValue(target), path + "." + name, warnings));
+                    member.SetValue(target, ReadValue(value, member.PropertyType, member.GetValue(target), path + "." + name, warnings));
                 }
                 if (target is HardwareProfile hardware && v["devices"] is JsonValue devices &&
                     (devices.Type != JsonType.Array || devices.Count != hardware.Devices.Count))
@@ -441,7 +447,7 @@ namespace WireSnd.Core.HomeCinema
                 }
                 return target;
             }
-            throw new NotSupportedException("profile field type " + t.Name + " is not supported");
+            throw new NotSupportedException("profile member type " + t.Name + " is not supported");
         }
     }
 }

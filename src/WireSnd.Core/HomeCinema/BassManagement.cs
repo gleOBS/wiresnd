@@ -8,10 +8,10 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class BassDestination
     {
-        public string OutputId;
-        public double GainDb;
-        public bool Invert;
-        public double DelayMs;
+        public string OutputId { get; set; }
+        public double GainDb { get; set; }
+        public bool Invert { get; set; }
+        public double DelayMs { get; set; }
     }
 
     /// <summary>
@@ -22,27 +22,27 @@ namespace WireSnd.Core.HomeCinema
     /// </summary>
     public sealed class BassManagementSettings
     {
-        public bool Enabled = true;
-        public string BassBusId = "BASS";
-        public double CrossoverHz = 80;
-        public FilterFamily Family = FilterFamily.LinkwitzRiley;
-        public int Order = 4;
+        public bool Enabled { get; set; } = true;
+        public string BassBusId { get; set; } = "BASS";
+        public double CrossoverHz { get; set; } = 80;
+        public FilterFamily Family { get; set; } = FilterFamily.LinkwitzRiley;
+        public int Order { get; set; } = 4;
         /// <summary>Channels (input or bus ids) treated as Small: their bass goes to the bass bus.</summary>
-        public List<string> SmallChannels = new List<string>();
+        public List<string> SmallChannels { get; set; } = new List<string>();
         /// <summary>Per-channel crossover overrides (Hz).</summary>
-        public Dictionary<string, double> ChannelCrossoverHz = new Dictionary<string, double>();
-        public string LfeInputId = "LFE";
-        public LfePolicy Lfe = LfePolicy.LfeAndRedirected;
+        public Dictionary<string, double> ChannelCrossoverHz { get; set; } = new Dictionary<string, double>();
+        public string LfeInputId { get; set; } = "LFE";
+        public LfePolicy Lfe { get; set; } = LfePolicy.LfeAndRedirected;
         /// <summary>
         /// LFE level. Film tracks record LFE 10 dB low and a decoder normally adds +10 dB in band; whether this chain
         /// already does is unknown, so the safe start is 0 dB and the user raises it after listening/measuring.
         /// </summary>
-        public double LfeGainDb;
+        public double LfeGainDb { get; set; }
         /// <summary>LFE low-pass (Hz); 0 = none. Separate from the main channels' crossover.</summary>
-        public double LfeLowPassHz = 120;
-        public List<BassDestination> Destinations = new List<BassDestination>();
+        public double LfeLowPassHz { get; set; } = 120;
+        public List<BassDestination> Destinations { get; set; } = new List<BassDestination>();
         /// <summary>True for a system like the Z-540: no independent LFE input; the UI says so.</summary>
-        public bool SharedHardwareSubwoofer = true;
+        public bool SharedHardwareSubwoofer { get; set; } = true;
 
         public BassManagementSettings Clone()
         {
