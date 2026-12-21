@@ -431,9 +431,18 @@ namespace WireSnd.Core.Session
             }
             Buffer = new FrameJitterBuffer(new OpusFrameDecoder());
             clockClient = new ClockSyncClient(this.clock);
-            clockClient.Auth = auth;
-            Playout = new PlayoutEngine(Buffer, new SyncedClock(clockClient));
-            sock = UdpSockets.Create(0);
+            try
+            {
+                clockClient.Auth = auth;
+                Playout = new PlayoutEngine(Buffer, new SyncedClock(clockClient));
+                sock = UdpSockets.Create(0);
+            }
+            catch
+            {
+                // The clock client already owns a socket and two background threads.
+                clockClient.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Sink on the source PC; connect it with <see cref="SourceNode.AttachLocal"/>.</summary>

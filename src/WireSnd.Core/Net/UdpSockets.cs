@@ -139,18 +139,32 @@ namespace WireSnd.Core.Net
         /// <summary>Bound UDP socket with large buffers, no ICMP-reset errors and DSCP EF. Port 0 = ephemeral.</summary>
         public static Socket Create(int port, int receiveBufferBytes = 4 << 20)
         {
-            var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            try { s.ReceiveBufferSize = receiveBufferBytes; s.SendBufferSize = 1 << 20; } catch (SocketException) { }
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            return ConfigureAndBind(socket, port, receiveBufferBytes);
+        }
 
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        // Takes ownership immediately, including when Bind fails before Create can return.
+        internal static Socket ConfigureAndBind(Socket s, int port, int receiveBufferBytes)
+        {
+            try
             {
-                // otherwise an ICMP "port unreachable" makes the next ReceiveFrom throw WSAECONNRESET
-                try { s.IOControl(SIO_UDP_CONNRESET, new byte[4], null); } catch (SocketException) { }
-            }
-            try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, DscpEf); } catch (SocketException) { }
+                try { s.ReceiveBufferSize = receiveBufferBytes; s.SendBufferSize = 1 << 20; } catch (SocketException) { }
 
-            s.Bind(new IPEndPoint(IPAddress.Any, port));
-            return s;
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    // otherwise an ICMP "port unreachable" makes the next ReceiveFrom throw WSAECONNRESET
+                    try { s.IOControl(SIO_UDP_CONNRESET, new byte[4], null); } catch (SocketException) { }
+                }
+                try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, DscpEf); } catch (SocketException) { }
+
+                s.Bind(new IPEndPoint(IPAddress.Any, port));
+                return s;
+            }
+            catch
+            {
+                s.Dispose();
+                throw;
+            }
         }
     }
 }

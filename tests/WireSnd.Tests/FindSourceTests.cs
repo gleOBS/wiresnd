@@ -26,6 +26,21 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void FailedBindReleasesTheNewSocketAndPreservesThePortOwner()
+        {
+            using var owner = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            owner.ExclusiveAddressUse = true;
+            owner.Bind(new IPEndPoint(IPAddress.Any, 0));
+            int port = ((IPEndPoint)owner.LocalEndPoint).Port;
+            using var candidate = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            var handle = candidate.SafeHandle;
+            Assert.Throws<SocketException>(() => UdpSockets.ConfigureAndBind(candidate, port, 65536));
+            Assert.True(handle.IsClosed);
+            Assert.False(owner.SafeHandle.IsClosed);
+            Assert.Equal(port, ((IPEndPoint)owner.LocalEndPoint).Port);
+        }
+
+        [Fact]
         public void TheSinkFindsASourceWhoseBeaconDoesNotReachItByAsking()
         {
             var net = Kit.Ports();
