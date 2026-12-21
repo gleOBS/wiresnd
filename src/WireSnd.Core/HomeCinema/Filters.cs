@@ -130,6 +130,9 @@ namespace WireSnd.Core.HomeCinema
                 double y = c[k].B0 * x + z1[k];
                 z1[k] = c[k].B1 * x - c[k].A1 * y + z2[k];
                 z2[k] = c[k].B2 * x - c[k].A2 * y;
+                // After sound stops the state decays into subnormal numbers, which the CPU computes many times slower.
+                if (Math.Abs(z1[k]) < 1e-30) z1[k] = 0;
+                if (Math.Abs(z2[k]) < 1e-30) z2[k] = 0;
                 x = y;
             }
             return x;

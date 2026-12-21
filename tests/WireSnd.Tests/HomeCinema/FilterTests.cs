@@ -99,6 +99,16 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(Hc.AllFinite(x));
             Assert.True(x.Skip(150000).All(v => Math.Abs(v) < 1e-6));
         }
+
+        [Fact]
+        public void SilenceLeavesNoSubnormalFilterState()
+        {
+            var c = new BiquadCascade(FilterDesign.Design(FilterSpec.LowPass(80, FilterFamily.LinkwitzRiley, 4), 48000));
+            c.Process(1.0);
+            double last = 1;
+            for (int i = 0; i < 48000 * 10; i++) last = c.Process(0.0);
+            Assert.Equal(0.0, last);
+        }
     }
 
     public class CrossoverTests
