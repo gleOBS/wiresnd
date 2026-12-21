@@ -65,5 +65,50 @@ namespace WireSnd.Tests
                 }
             }
         }
+
+        sealed class SilentOutput : IAudioOutput
+        {
+            public Action Disposing;
+            public string DeviceId => "fake";
+            public event Action<Exception> Failed { add { } remove { } }
+            public void Start(IRenderSource source) { }
+            public void Dispose() => Disposing?.Invoke();
+        }
+
+        [Fact]
+        public void NoSubscribeFollowsTheUnsubscribeWhileASinkIsClosing()
+        {
+            using (var source = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                source.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                source.ReceiveTimeout = 500;
+                int ports = TestPorts.Base3();
+                var net = new NetConfig
+                {
+                    MediaPort = ((IPEndPoint)source.LocalEndPoint).Port, ClockPort = ports + 1,
+                    DiscoveryPort = ports + 2, MulticastGroup = null,
+                };
+                var output = new SilentOutput();
+                var sink = SinkNode.Network(output, IPAddress.Loopback, net);
+                // closing an audio device takes a while, and the keep-alive thread is still running
+                output.Disposing = () => sink.VolumePermille = 300;
+                sink.Start();
+                sink.Dispose();
+
+                var types = new List<PacketType>();
+                var buf = new byte[1500];
+                try
+                {
+                    while (true)
+                    {
+                        int n = source.Receive(buf);
+                        if (PacketHeader.TryRead(new ReadOnlySpan<byte>(buf, 0, n), out var h)) types.Add(h.Type);
+                    }
+                }
+                catch (SocketException) { }   // nothing more arrives
+                Assert.Contains(PacketType.Subscribe, types);
+                Assert.Equal(PacketType.Unsubscribe, types[types.Count - 1]);
+            }
+        }
     }
 }

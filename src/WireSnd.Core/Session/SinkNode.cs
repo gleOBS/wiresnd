@@ -104,6 +104,8 @@ namespace WireSnd.Core.Session
         Thread rx, tx, disc;
         volatile IPEndPoint source;
         volatile bool disposed;
+        readonly object leaveGate = new object();   // a Subscribe never follows the Unsubscribe of Dispose
+        bool left;                                  // under leaveGate
         volatile int sourceDelayMs, calibratedDelayMs, liveDelayMs, lossPermille, lossBurst;
         volatile bool sourceDelayAuto, calibrating;
         long lastPacketNs;
@@ -991,7 +993,11 @@ namespace WireSnd.Core.Session
             var b = new byte[SubscribePacket.MaxSize + ControlAuth.TrailerSize];
             int len = p.Write(b);
             len = auth.SealControl(b, len);
-            try { sock.SendTo(b, 0, len, SocketFlags.None, s); } catch (SocketException) { } catch (ObjectDisposedException) { }
+            lock (leaveGate)
+            {
+                if (left) return;
+                try { sock.SendTo(b, 0, len, SocketFlags.None, s); } catch (SocketException) { } catch (ObjectDisposedException) { }
+            }
         }
 
         void SendUnsubscribe()
@@ -1615,7 +1621,13 @@ namespace WireSnd.Core.Session
         public void Dispose()
         {
             if (disposed) return;
-            if (!IsLocal) SendUnsubscribe();
+            if (!IsLocal)
+                lock (leaveGate)
+                {
+                    // the source would list this room again: the keep-alive thread runs while the output is being closed
+                    left = true;
+                    SendUnsubscribe();
+                }
             disposed = true;
             Exception closeError = null;
             lock (outputGate)
