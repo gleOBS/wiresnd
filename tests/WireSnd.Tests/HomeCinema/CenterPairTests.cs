@@ -177,6 +177,13 @@ namespace WireSnd.Tests.HomeCinema
 
             var apart = new HardwareProfile { CaptureEndpointId = "source", Devices = { Device("a", "FL", "FC"), Device("b", "FR", "FC") } };
             Assert.Null(SpeakerSelection.Build(Speakers.Build(apart)).Pair(1));
+
+            // one more centre elsewhere does not hide the pair of the TV
+            var extra = Room("FC", "FC");
+            extra.Devices.Add(Device("mono", "FC"));
+            map = SpeakerSelection.Build(Speakers.Build(extra));
+            Assert.Equal((4, 5), map.Pair(5));
+            Assert.Null(map.Pair(6));
         }
 
         [Fact]

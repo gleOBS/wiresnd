@@ -77,7 +77,7 @@ namespace WireSnd.App.WinForms.Ui
         }
 
         // Two speakers of one device in one role (a stereo TV as the centre) are drawn as a screen with a left and a right half.
-        bool IsScreen(int i) => groups[i].Length == 2 && layout.Pair(groups[i][0]) != null;
+        bool IsScreen(int i) => Speakers.Roles[i] == "FC" && groups[i].Length == 2 && layout.Pair(groups[i][0]) != null;
 
         Rectangle ScreenFor(int i)
         {

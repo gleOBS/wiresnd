@@ -150,7 +150,7 @@ namespace WireSnd.App.WinForms
             profile = changed;
             router?.Dispose();
             router = null;
-            BuildDeviceControls();
+            BuildDeviceControls(endpoints);   // devices chosen but not started yet stay chosen
             edits();
             centerStereo.Value = profile.Hardware.CenterStereo;
             Pick(selection.Find(target.Target.DeviceKey, 0), true);

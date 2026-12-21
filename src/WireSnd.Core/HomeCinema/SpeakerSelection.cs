@@ -83,9 +83,9 @@ namespace WireSnd.Core.HomeCinema
         /// the lower channel is the left one. Null for anything else.</summary>
         public (int Left, int Right)? Pair(int index)
         {
-            if (index < 0 || index >= Positions.Count || Positions[index].RoleCount != 2) return null;
-            var pair = indicesByRole[Positions[index].Role];
-            return Positions[pair[0]].DeviceIndex == Positions[pair[1]].DeviceIndex ? (pair[0], pair[1]) : ((int, int)?)null;
+            if (index < 0 || index >= Positions.Count) return null;
+            var pair = indicesByRole[Positions[index].Role].Where(i => Positions[i].DeviceIndex == Positions[index].DeviceIndex).ToArray();
+            return pair.Length == 2 ? (pair[0], pair[1]) : ((int, int)?)null;
         }
 
         /// <summary>Arrow navigation follows the list, including each member of a shared role.</summary>
