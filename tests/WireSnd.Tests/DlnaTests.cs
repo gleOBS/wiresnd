@@ -617,6 +617,26 @@ namespace WireSnd.Tests
             }
         }
 
+        [Theory]
+        [InlineData(32)]
+        [InlineData(64)]
+        public void FloatingWaveSilencesNonFiniteSamplesBeforeResampling(int bits)
+        {
+            using (var srv = new AudioServer())
+            using (MediaOpenContext.Begin(new MediaNetPolicy { AllowLoopback = true }, CancellationToken.None))
+            {
+                var values = new[] { double.NaN, 0.25, double.PositiveInfinity, double.NegativeInfinity, double.MaxValue, -0.75 };
+                var data = values.SelectMany(x => bits == 32 ? BitConverter.GetBytes((float)x) : BitConverter.GetBytes(x)).ToArray();
+                srv.Routes["/float.wav"] = new Resource { Data = WavRaw(3, 2, bits, 44100, data) };
+                using (var decoder = new ManagedMediaDecoderFactory().Open(new Uri(srv.Url("/float.wav")), "audio/wav", 0))
+                {
+                    var samples = new float[6];
+                    Assert.Equal(3, decoder.Read(samples, 3));
+                    Assert.Equal(new[] { 0f, 0.25f, 0f, 0f, 0f, -0.75f }, samples);
+                }
+            }
+        }
+
         [Fact]
         public void ManagedDecoder_Formats_8_24_32_Float_Mono_AndSeek()
         {

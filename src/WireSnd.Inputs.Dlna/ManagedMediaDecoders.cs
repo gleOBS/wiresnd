@@ -285,15 +285,11 @@ namespace WireSnd.Inputs.Dlna
                     case PcmKind.S24: return ((b[o] << 8 | b[o + 1] << 16 | b[o + 2] << 24) >> 8) / 8388608f;
                     case PcmKind.S32: return (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) / 2147483648f;
                     case PcmKind.F32:
-                        {
-                            float v = BitConverter.ToSingle(b, o);
-                            return float.IsNaN(v) ? 0f : v;
-                        }
-                    default:
-                        {
-                            double v = BitConverter.ToDouble(b, o);
-                            return double.IsNaN(v) ? 0f : (float)v;
-                        }
+                    case PcmKind.F64:
+                        // A finite 64-bit sample can overflow when narrowed to the playback format.
+                        float v = fmt.Kind == PcmKind.F32 ? BitConverter.ToSingle(b, o) : (float)BitConverter.ToDouble(b, o);
+                        return float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
+                    default: throw new InvalidOperationException("unsupported PCM format");
                 }
             }
 
