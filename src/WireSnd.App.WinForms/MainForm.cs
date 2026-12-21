@@ -168,16 +168,24 @@ namespace WireSnd.App.WinForms
             };
         }
 
-        /// <summary>Asks for the inbound rule once (one UAC prompt); after that only reminds in the log.</summary>
+        /// <summary>
+        /// Asks for the inbound rule once (one UAC prompt), and once more after the program was moved; otherwise only
+        /// reminds in the log.
+        /// </summary>
         void CheckFirewall()
         {
-            if (Firewall.RuleExists()) return;
-            if (!settings.FirewallAsked)
+            var state = Firewall.State();
+            if (state == FirewallState.Current) return;
+            string path = Application.ExecutablePath;
+            if (FirewallPolicy.ShouldAsk(settings.FirewallAsked, settings.FirewallPath, path, state))
             {
                 settings.FirewallAsked = true;
-                settings.Save();
-                Firewall.EnsureRules();
-                if (Firewall.RuleExists()) return;
+                settings.FirewallPath = path;
+                if (settings.Save())   // a prompt that cannot be remembered would come back at every start
+                {
+                    Firewall.EnsureRules();
+                    if (Firewall.State() == FirewallState.Current) return;
+                }
             }
             Log(L.T("fw.missing"));
         }

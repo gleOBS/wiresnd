@@ -1,6 +1,7 @@
 using System;
-using System.Globalization;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 
 namespace WireSnd.App.WinForms
@@ -21,14 +22,9 @@ namespace WireSnd.App.WinForms
         {
             try
             {
-                if (QueryRule(RuleName) && QueryRule(TcpRuleName)) return;
-                string args = string.Format(CultureInfo.InvariantCulture,
-                    "/c netsh advfirewall firewall delete rule name=\"{3}\"" +
-                    " & netsh advfirewall firewall add rule name=\"{0}\" dir=in action=allow protocol=UDP localport=47000-47002 remoteip=localsubnet profile=any" +
-                    " & netsh advfirewall firewall add rule name=\"{0}\" dir=in action=allow program=\"{1}\" protocol=UDP remoteip=localsubnet profile=any" +
-                    " & netsh advfirewall firewall add rule name=\"{2}\" dir=in action=allow program=\"{1}\" protocol=TCP localport=5000-5999,8200-8299 remoteip=localsubnet profile=any",
-                    RuleName, Application.ExecutablePath, TcpRuleName, OldRuleName);
-                var psi = new ProcessStartInfo("cmd.exe", args)
+                if (State() == FirewallState.Current || !FirewallPolicy.CanPassToCmd(Application.ExecutablePath)) return;
+                var psi = new ProcessStartInfo("cmd.exe",
+                    FirewallPolicy.RulesCommand(Application.ExecutablePath, RuleName, TcpRuleName, OldRuleName))
                 {
                     Verb = "runas",
                     UseShellExecute = true,
@@ -40,25 +36,39 @@ namespace WireSnd.App.WinForms
             catch (Exception) { }
         }
 
-        public static bool RuleExists()
+        /// <summary>Whether both rules exist and are for the program where it is now.</summary>
+        public static FirewallState State()
         {
-            try { return QueryRule(RuleName) && QueryRule(TcpRuleName); }
-            catch (Exception) { return false; }
+            try
+            {
+                var encoding = OutputEncoding();
+                return FirewallPolicy.State(QueryRule(RuleName, encoding), QueryRule(TcpRuleName, encoding),
+                    Application.ExecutablePath, encoding);
+            }
+            catch (Exception) { return FirewallState.Missing; }
         }
 
-        static bool QueryRule(string name)
+        [DllImport("kernel32.dll")]
+        static extern uint GetOEMCP();
+
+        // netsh writes to a pipe in the OEM code page; a Cyrillic path compares only when it is read as that
+        static Encoding OutputEncoding() => Encoding.GetEncoding((int)GetOEMCP());
+
+        /// <returns>the text of the rules with this name, or null when there is none</returns>
+        static string QueryRule(string name, Encoding encoding)
         {
-            var psi = new ProcessStartInfo("netsh", "advfirewall firewall show rule name=\"" + name + "\"")
+            var psi = new ProcessStartInfo("netsh", "advfirewall firewall show rule name=\"" + name + "\" verbose")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
+                StandardOutputEncoding = encoding,
             };
             using (var p = Process.Start(psi))
             {
-                p.StandardOutput.ReadToEnd();
+                string output = p.StandardOutput.ReadToEnd();
                 p.WaitForExit();
-                return p.ExitCode == 0;
+                return p.ExitCode == 0 ? output : null;
             }
         }
     }

@@ -63,6 +63,7 @@ namespace WireSnd.App.WinForms
         public string InputName = "", InputOutputId = "";
         public List<string> InputRules = new List<string>();   // "A|id|name" allowed, "B|id|name" blocked
         public bool FirewallAsked;                     // the UAC prompt for the firewall rule is shown once
+        public string FirewallPath = "";               // the path of the program at that prompt; asked again after a move
         public bool CloseToTray = true;                // the close button hides the window; "Выход" in the tray menu quits
         public bool TrayHintShown;                     // the "still running in the tray" balloon is shown once
         public bool DarkTheme, CinemaMode, ResumeSource, ResumeSink;
@@ -125,6 +126,7 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("DelayAuto", out v)) s.DelayAuto = v == "1";
                 if (d.TryGetValue("DelayMs", out v)) s.DelayMs = Int(v, s.DelayMs, DelayPolicy.MinDelayMs, DelayPolicy.MaxDelayMs);
                 if (d.TryGetValue("FirewallAsked", out v)) s.FirewallAsked = v == "1";
+                if (d.TryGetValue("FirewallPath", out v)) s.FirewallPath = v;
                 if (d.TryGetValue("CloseToTray", out v)) s.CloseToTray = v == "1";
                 if (d.TryGetValue("TrayHintShown", out v)) s.TrayHintShown = v == "1";
                 if (d.TryGetValue("DarkTheme", out v)) s.DarkTheme = v == "1";
@@ -228,6 +230,7 @@ namespace WireSnd.App.WinForms
                     "DelayAuto=" + (DelayAuto ? "1" : "0"),
                     "DelayMs=" + DelayMs.ToString(CultureInfo.InvariantCulture),
                     "FirewallAsked=" + (FirewallAsked ? "1" : "0"),
+                    "FirewallPath=" + FirewallPath,
                     "CloseToTray=" + (CloseToTray ? "1" : "0"),
                     "TrayHintShown=" + (TrayHintShown ? "1" : "0"),
                     "DarkTheme=" + (DarkTheme ? "1" : "0"),
