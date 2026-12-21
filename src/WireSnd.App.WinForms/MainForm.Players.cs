@@ -119,7 +119,7 @@ namespace WireSnd.App.WinForms
                     cmbInputOutput.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
             catch (Exception ex) { LogError(L.T("pl.listFail", ex.Message)); }
-            Select(cmbInputOutput, inputs.OutputId);
+            Select(cmbInputOutput, inputs.OutputId, true);
             txtSpeakerName.Text = inputs.SpeakerName;
             playersSyncing = false;
 
@@ -144,6 +144,7 @@ namespace WireSnd.App.WinForms
                 settings.Save();
                 ApplyPlayersAdvanced();
             };
+            cmbInputOutput.DropDown += (s, e) => RefreshDevices();
             cmbInputOutput.SelectionChangeCommitted += (s, e) => PlayersGateChanged(() => inputs.OutputId = SelectedId(cmbInputOutput));
             txtSpeakerName.Leave += (s, e) => ApplySpeakerName();
             txtSpeakerName.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ApplySpeakerName(); } };

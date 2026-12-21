@@ -24,6 +24,7 @@ namespace WireSnd.App.WinForms
         bool RunWizard()
         {
             WizardResult res;
+            RefreshDevices();
             using (var w = new WizardForm(new WizardOptions
             {
                 Devices = deviceList,

@@ -23,6 +23,7 @@
     <Compile Include="..\..\src\WireSnd.App.WinForms\AppLogWriter.cs" Link="AppLogWriter.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\StoredGroupKey.cs" Link="StoredGroupKey.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\SettingsFile.cs" Link="SettingsFile.cs" />
+    <Compile Include="..\..\src\WireSnd.App.WinForms\DeviceList.cs" Link="DeviceList.cs" />
     <Compile Include="..\..\src\WireSnd.Probe\ProbeOptions.cs" Link="ProbeOptions.cs" />
   </ItemGroup>
 
