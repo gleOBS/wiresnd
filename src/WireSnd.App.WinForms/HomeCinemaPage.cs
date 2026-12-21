@@ -246,7 +246,13 @@ namespace WireSnd.App.WinForms
             lblPreset.Text = L.T("hc.preset");
             chkAllPresets.Text = L.T("hc.presetAll");
             bool translated = presetLanguage != L.Language;
-            if (translated) FillPresets();
+            if (translated)
+            {
+                FillPresets();
+                for (int i = 0; i < positions.Count; i++) speaker.Items[i] = positions[i];
+                foreach (var combo in cmbOutputs.Concat(new[] { cmbCapture, cmbMic }))
+                    if (combo.SelectedItem is MissingEndpoint missing) combo.Items[combo.SelectedIndex] = missing;
+            }
             ShowVolume();
             MixerTexts();
             LibraryTexts();
@@ -463,6 +469,14 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
+            if (profile.Hardware.Devices.Any(d => d.Assignments.Count == 0))
+            {
+                // Legacy channel roles come from links. Rebind without applying pending edits.
+                var restore = SnapshotMix();
+                LoadMix();
+                restore();
+                if (runtime?.Test is ChannelTest) ShowTest();
+            }
             Save();
             return null;
         }
@@ -695,8 +709,12 @@ namespace WireSnd.App.WinForms
                 if (device.Name != outs[i].Name)
                 {
                     device.Name = cmbOutputs[i].AccessibleName = meters[i].AccessibleName = outs[i].Name;
-                    foreach (var position in positions.Where(p => p.Device == i)) position.Name = device.Name;
-                    speaker.Refresh();
+                    for (int j = 0; j < positions.Count; j++)
+                    {
+                        if (positions[j].Device != i) continue;
+                        positions[j].Name = device.Name;
+                        speaker.Items[j] = positions[j];
+                    }
                 }
                 if (made[i].ChannelMask != 0) device.ReportedMask = (int)made[i].ChannelMask;
             }
@@ -761,7 +779,7 @@ namespace WireSnd.App.WinForms
             string role = Speakers.Describe(profile, dev)[c];
             map.Highlight(selection.At(d, c));
             string chName = (c + 1) + " · " + role;
-            lblTest.AccessibleName = lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+            lblTest.AccessibleName = lblTest.Text = L.T("hc.testNow", dev.Name, chName, d + 1);
             map.AccessibleDescription = lblTest.Text;
         }
 

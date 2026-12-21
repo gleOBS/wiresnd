@@ -132,6 +132,22 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void RebuildingAfterLegacyRouteEditKeepsPhysicalTargetButChangesRole()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var old = SpeakerSelection.Build(profile);
+            var picked = old.Positions[old.At(1, 1)];
+            var output = profile.Hardware.Devices[1].OutputId(1);
+            profile.Routing.Links.Single(link => link.To == output && link.From == "FC").From = "FR";
+            var current = SpeakerSelection.Build(profile);
+            var updated = current.Positions[current.Find(picked.DeviceKey, picked.Channel)];
+            Assert.Equal("FC", picked.Role);
+            Assert.Equal("FR", updated.Role);
+            Assert.Equal(1, current.Positions[current.At(1, 0)].RoleCount);
+            Assert.Equal(2, updated.RoleCount);
+        }
+
+        [Fact]
         public void EmptyProfileHasNoSelection()
         {
             var map = SpeakerSelection.Build(new HomeCinemaProfile());
