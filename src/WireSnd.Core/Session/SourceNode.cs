@@ -1274,25 +1274,28 @@ namespace WireSnd.Core.Session
             catch (SocketException) { }
         }
 
-        Socket mcastSock;   // housekeeping thread only
-
+        /// <summary>
+        /// Goes out of the media socket: a sink takes the port a beacon came from as the source's media port.
+        /// Housekeeping thread only (it owns the socket's multicast interface and <paramref name="work"/>).
+        /// </summary>
         void SendMulticast(List<IPAddress> ifaces, byte[] plain, int len, byte[] work)
         {
             var group = net.MulticastGroup;
             if (group == null || ifaces.Count == 0) return;
             try
             {
-                if (mcastSock == null) mcastSock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 var to = new IPEndPoint(group, net.DiscoveryPort);
                 foreach (var a in ifaces)
                 {
                     try
                     {
-                        mcastSock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, a.GetAddressBytes());
-                        SendSealed(mcastSock, plain, len, work, to);
+                        sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, a.GetAddressBytes());
+                        SendSealed(sock, plain, len, work, to);
                     }
                     catch (SocketException) { }
                 }
+                // back to the system's choice, so the interface picked last does not stay on the media socket
+                sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, IPAddress.Any.GetAddressBytes());
             }
             catch (SocketException) { }
         }
@@ -1389,7 +1392,6 @@ namespace WireSnd.Core.Session
                 }
             }
             probe.Dispose();
-            try { mcastSock?.Close(); } catch (Exception) { }
             sock.Close();
             clockServer.Dispose();
             lock (peers) controlTimer?.Dispose();

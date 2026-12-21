@@ -281,7 +281,29 @@ namespace WireSnd.Tests
                 if (sink.MulticastJoined == 0) return;   // no interface to join on: not checkable here
                 if (!Kit.WaitFor(() => sink.Source != null, 5000)) return;   // the interfaces do not loop multicast back: not checkable   // the PC's interfaces do not loop multicast back: not checkable
                 Assert.Equal(SourceOrigin.Group, sink.SourceFoundBy);
+                Assert.True(Kit.WaitFor(() => Kit.Count(log, "многоадресной группе") != 0, 1000));   // Source is published before its log
                 Assert.Equal(1, Kit.Count(log, "многоадресной группе"));
+            }
+        }
+
+        [Fact]
+        public void ASinkThatHearsOnlyTheGroupSubscribesToTheMediaPort()
+        {
+            var net = new NetConfig { MediaPort = TestPorts.Base3() };   // Kit.Ports turns the group off
+            net.ClockPort = net.MediaPort + 1;
+            net.DiscoveryPort = net.MediaPort + 2;
+            using (var src = new SourceNode(new Kit.PushCapture(), new SourceOptions { Name = "grp" }, net))
+            using (var sink = SinkNode.Network(null, null, net))
+            {
+                src.TestNoBroadcast = true;
+                sink.QuietNs = 60_000_000_000L;   // no asking: only the group can find it
+                src.Start();
+                sink.Start();
+                if (sink.MulticastJoined == 0) return;   // no interface to join on: not checkable here
+                if (!Kit.WaitFor(() => sink.Source != null, 5000)) return;   // multicast is not looped back: not checkable
+                Assert.Equal(SourceOrigin.Group, sink.SourceFoundBy);
+                Assert.Equal(net.MediaPort, sink.Source.Port);
+                Assert.True(Kit.WaitFor(() => src.SinkCount == 1, 5000), "the subscription did not reach the source");
             }
         }
     }
