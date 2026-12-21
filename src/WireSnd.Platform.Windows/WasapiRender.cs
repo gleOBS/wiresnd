@@ -186,7 +186,12 @@ namespace WireSnd.Platform.Windows
                 stage = L.T("wasapi.st.play");
                 while (!stop)
                 {
-                    if (!ev.WaitOne(200)) continue;
+                    if (!ev.WaitOne(200))
+                    {
+                        // a lost device may stop signalling: asking for the padding reports it
+                        if (!stop) client.GetCurrentPadding();
+                        continue;
+                    }
                     int avail = bufferFrames - (int)client.GetCurrentPadding();
                     if (avail <= 0) continue;
 
