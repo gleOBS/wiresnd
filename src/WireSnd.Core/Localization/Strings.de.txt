@@ -374,6 +374,7 @@ net.v.bad=Das Netzwerk (vermutlich eine WDS-Brücke) ist die Hauptursache der Ve
 net.v.gaps= Es gab Verbindungsausfälle von über 1 s: Kein Puffer deckt sie ab, nur andere Hardware oder ein anderer Kanal.
 net.v.good=Das Netzwerk ist in gutem Zustand: Es macht {0:0} ms von D = {1} ms aus.
 net.v.loss= Der Verlust von {0:0.#}% ist spürbar: Prüfen Sie den Kanal (fest 1/6/11, 20 MHz Breite, WMM an).
+net.v.noRtt=die Uhr der Quelle hat nicht geantwortet (UDP 47001), daher ließ sich das Netz nicht bewerten; D = {0} ms ist der Standardwert.
 net.v.short= Die Messung ist kurz: P99.9 ist ungenau; für eine Hardware-Entscheidung ist ein Lauf von 30 s oder mehr nötig.
 net.var=Variation der einfachen Verzögerung, ms: P50 {0:0.0}  P95 {1:0.0}  P99 {2:0.0}  P99.9 {3:0.0}  max {4:0.0}
 net.verdictLine=Fazit: {0}

@@ -374,6 +374,7 @@ net.v.bad=the network (most likely a WDS bridge) is the main source of delay: P9
 net.v.gaps= There were link dropouts longer than 1 s: no buffer can cover them, only different hardware or channel.
 net.v.good=the network is in good shape: it accounts for {0:0} ms of D = {1} ms.
 net.v.loss= Loss of {0:0.#}% is noticeable: check the channel (fixed 1/6/11, 20 MHz width, WMM on).
+net.v.noRtt=the clock of the source did not answer (UDP 47001), so the network could not be rated; D = {0} ms is the default.
 net.v.short= The measurement is short: P99.9 is inaccurate; for a hardware decision run 30 s or more.
 net.var=One-way delay variation, ms: P50 {0:0.0}  P95 {1:0.0}  P99 {2:0.0}  P99.9 {3:0.0}  max {4:0.0}
 net.verdictLine=Verdict: {0}

@@ -251,7 +251,9 @@ namespace WireSnd.Core.Profiling
         {
             double net = r.VarP999Ms + 2 * r.RttP95Ms;
             var sb = new StringBuilder();
-            if (net >= 40)
+            if (double.IsNaN(net))
+                sb.Append(L.T("net.v.noRtt", r.RecommendedDelayMs));
+            else if (net >= 40)
                 sb.Append(L.T("net.v.bad", r.VarP999Ms, 2 * r.RttP95Ms, net, r.RecommendedDelayMs, r.WiredDelayMs));
             else
                 sb.Append(L.T("net.v.good", net, r.RecommendedDelayMs));

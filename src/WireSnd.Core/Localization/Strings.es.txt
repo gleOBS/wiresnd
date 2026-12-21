@@ -374,6 +374,7 @@ net.v.bad=la red (probablemente un puente WDS) es la principal fuente de retardo
 net.v.gaps= Hubo cortes de conexión de más de 1 s: ningún búfer los cubre, solo cambiar de equipo o de canal.
 net.v.good=la red está en buen estado: aporta {0:0} ms de D = {1} ms.
 net.v.loss= La pérdida de {0:0.#}% es notable: conviene revisar el canal (fijo 1/6/11, ancho de 20 MHz, WMM activado).
+net.v.noRtt=el reloj de la fuente no respondió (UDP 47001), así que no se pudo evaluar la red; D = {0} ms es el valor predeterminado.
 net.v.short= La medición es corta: P99.9 es poco preciso; para decidir sobre el equipo hace falta una prueba de 30 s o más.
 net.var=Variación del retardo unidireccional, ms: P50 {0:0.0}  P95 {1:0.0}  P99 {2:0.0}  P99.9 {3:0.0}  máx {4:0.0}
 net.verdictLine=Veredicto: {0}

@@ -110,5 +110,20 @@ namespace WireSnd.Tests
                 Assert.Equal(PacketType.Unsubscribe, types[types.Count - 1]);
             }
         }
+
+        [Fact]
+        public void CalibrationWithoutClockRepliesDoesNotCallTheNetworkGood()
+        {
+            var rec = new ProbeRecording
+            {
+                Seq = new uint[] { 0, 1 }, SrcTimeNs = new long[] { 0, 20_000_000 }, ArrivalNs = new long[] { 1_000_000, 21_000_000 },
+                Count = 2, TotalSent = 2, Rate = 50, PacketSize = 600,
+            };
+
+            var report = NetworkAnalyzer.Analyze(rec, null, null, default);
+
+            Assert.StartsWith(WireSnd.Core.Localization.L.T("net.v.noRtt", report.RecommendedDelayMs), report.Verdict, StringComparison.Ordinal);
+            Assert.DoesNotContain("NaN", report.Verdict, StringComparison.Ordinal);
+        }
     }
 }
