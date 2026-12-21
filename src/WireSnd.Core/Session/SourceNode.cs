@@ -393,12 +393,12 @@ namespace WireSnd.Core.Session
         {
             if (sink == null) throw new ArgumentNullException(nameof(sink));
             if (!sink.IsLocal) throw new ArgumentException("SinkNode.Local(...) only", nameof(sink));
-            sink.AttachOwner(this, clock);
             sink.ApplySourceDelay(delayMs, delayAuto);
             lock (localGate)
             {
                 var cur = locals;
                 if (Array.IndexOf(cur, sink) >= 0) return;
+                sink.AttachOwner(this, clock);
                 if (firstLocal == null) firstLocal = sink;
                 var next = new SinkNode[cur.Length + 1];
                 Array.Copy(cur, next, cur.Length);
@@ -420,9 +420,11 @@ namespace WireSnd.Core.Session
                 var next = new SinkNode[cur.Length - 1];
                 Array.Copy(cur, 0, next, 0, i);
                 Array.Copy(cur, i + 1, next, i, cur.Length - i - 1);
-                locals = next;
+                // Emit runs under gate. Wait out any frame that already took the old
+                // snapshot, then publish the new one with no work on the audio thread.
+                lock (gate) locals = next;
+                sink.DetachOwner();
             }
-            sink.DetachOwner();
             return true;
         }
 

@@ -387,18 +387,18 @@ namespace WireSnd.Tests
                 Assert.False(src.SetSinkVolume("local:00000999", 1, false));
 
                 // detaching: this one gets nothing more, the others go on
-                long latestJack = jack.LocalBuffer.LatestFrame;
                 Assert.True(src.DetachLocal(jack));
+                long latestJack = jack.LocalBuffer.LatestFrame;
                 Assert.False(src.DetachLocal(jack));
                 Assert.Equal(2, src.LocalSinks.Count);
                 Assert.Equal(new[] { "local", "local:000000c3" }, src.GetSinks().Take(2).Select(s => s.Id).ToArray());
                 Assert.False(src.SetSinkVolume("local:000000b2", 1, false));
                 Assert.True(Kit.WaitFor(() => remote.GetRooms().Count == 3, 3000));
                 long latestTv = tv.LocalBuffer.LatestFrame;
-                Thread.Sleep(300);
+                // Observe at least 30 further frames on both live rooms, even on a busy runner.
+                Assert.True(Kit.WaitFor(() => tv.LocalBuffer.LatestFrame >= latestTv + 30 &&
+                    third.LocalBuffer.LatestFrame >= latestTv + 30, 3000));
                 Assert.Equal(latestJack, jack.LocalBuffer.LatestFrame);
-                Assert.True(tv.LocalBuffer.LatestFrame > latestTv);
-                Assert.True(third.LocalBuffer.LatestFrame > latestTv);
                 src.AttachLocal(jack);                       // and it can be attached again
                 Assert.Equal(3, src.LocalSinks.Count);
                 Assert.Throws<ArgumentException>(() => src.AttachLocal(remote));
