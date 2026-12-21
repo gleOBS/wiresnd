@@ -189,6 +189,7 @@ hc.menu=Cine en casa…
 hc.mic=Micrófono para medir los retardos (colóquelo en el punto de escucha):
 hc.multiroomBusy=Primero desactive Multiroom (fuente y altavoces).
 hc.mute=Silencio
+hc.unavailable=Dispositivo no disponible
 hc.noDevice=Elija la fuente y un dispositivo para cada salida.
 hc.notHeard={0}: no se oye. Coloque el micrófono en el punto de escucha, suba el volumen y repita.
 hc.notVerified=Empieza con un volumen bajo.

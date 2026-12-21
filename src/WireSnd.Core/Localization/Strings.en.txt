@@ -189,6 +189,7 @@ hc.menu=Home Cinema…
 hc.mic=Microphone for measuring the device delays (put it at the listening place):
 hc.multiroomBusy=Turn off Multiroom (source and speakers) first.
 hc.mute=Mute
+hc.unavailable=Device unavailable
 hc.noDevice=Choose the source and a device for every output.
 hc.notHeard={0}: not heard. Put the microphone at the listening place, raise the volume and try again.
 hc.notVerified=Start at a low volume.

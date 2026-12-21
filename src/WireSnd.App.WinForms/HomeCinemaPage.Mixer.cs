@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using WireSnd.Core.HomeCinema;
 using WireSnd.Core.Localization;
+using WireSnd.Platform.Windows;
 
 namespace WireSnd.App.WinForms
 {
@@ -227,7 +228,7 @@ namespace WireSnd.App.WinForms
                 if (i < 0 || i >= 8) continue;
                 var d = profile.Hardware.Devices[p.Device];
                 bool mute = !testing && p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
-                bool missing = cmbOutputs[p.Device].SelectedItem == null;
+                bool missing = !(cmbOutputs[p.Device].SelectedItem is AudioDeviceInfo);
                 int db = runtime?.TakeChannelDb(p.Device, p.Channel) ?? -90;
                 if (Choice == p && step == 0)
                 {

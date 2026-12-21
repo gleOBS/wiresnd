@@ -20,13 +20,14 @@ namespace WireSnd.App.WinForms
         ComboBox sourceChoice;
         HardwareProfile draft;
         HomeCinemaProfile original;
+        DeviceSelection originalEndpoints;
         int step;
 
         void InitSetup()
         {
             wizard.Controls.AddRange(new Control[] { heading, contents, Row(back, next, cancel) });
             setup.Click += (s, e) => BeginSetup();
-            refresh.Click += (s, e) => { BuildDeviceControls(refreshOnly: true); ApplyTexts(); style(this); };
+            refresh.Click += (s, e) => ReloadEndpoints(rebuilding: false);
             cancel.Click += (s, e) => CloseSetup(false);
             next.Click += (s, e) => MoveStep(1);
             back.Click += (s, e) => MoveStep(-1);
@@ -36,6 +37,7 @@ namespace WireSnd.App.WinForms
         {
             if (Active || !selected || step != 0) return;
             original = profile;
+            originalEndpoints = endpoints;
             draft = original.Hardware.Clone();
             ShowStep(1);
         }
@@ -52,7 +54,8 @@ namespace WireSnd.App.WinForms
             if (commit) { protectOriginal = false; Status(L.T("hc.router.applied")); Save(); }
             else Status(L.T("hc.stopped"));
             ClearControls(contents);
-            BuildDeviceControls();
+            BuildDeviceControls(commit ? null : originalEndpoints);
+            originalEndpoints = null;
             ApplyTexts();
             style(this);
             AutoScrollPosition = Point.Empty;

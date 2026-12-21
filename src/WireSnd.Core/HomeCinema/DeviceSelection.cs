@@ -1,0 +1,33 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WireSnd.Core.HomeCinema
+{
+    /// <summary>Accepted endpoint choices, separate from the profile until playback starts.</summary>
+    public sealed class DeviceSelection
+    {
+        readonly Dictionary<string, string> outputs = new Dictionary<string, string>(StringComparer.Ordinal);
+        public string Source { get; set; }
+        public string Microphone { get; set; }
+
+        public DeviceSelection(HardwareProfile hardware)
+        {
+            Source = hardware.CaptureEndpointId;
+            foreach (var device in hardware.Devices) outputs[device.Key] = device.EndpointId;
+        }
+
+        public string Output(OutputDevice device) => outputs[device.Key];
+
+        public bool TrySelect(OutputDevice device, string id, Func<string, (int Channels, uint Mask)> inspect)
+        {
+            var format = inspect(id);
+            if (RoomLayout.FormatChanged(device, format.Channels, format.Mask)) return false;
+            outputs[device.Key] = id;
+            return true;
+        }
+
+        public static T Resolve<T>(IEnumerable<T> devices, Func<T, string> key, string id) where T : class =>
+            string.IsNullOrEmpty(id) ? null : devices.FirstOrDefault(item => key(item) == id);
+    }
+}

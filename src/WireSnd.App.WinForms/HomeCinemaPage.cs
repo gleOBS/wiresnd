@@ -21,6 +21,11 @@ namespace WireSnd.App.WinForms
         readonly Control ui;
         readonly Func<bool> multiroomBusy;
         HomeCinemaProfile profile;
+        DeviceSelection endpoints;
+        sealed class MissingEndpoint
+        {
+            public override string ToString() => L.T("hc.unavailable");
+        }
         HomeCinemaRuntime runtime;
         readonly ComboBox cmbCapture = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
         readonly List<ComboBox> cmbOutputs = new List<ComboBox>();
@@ -125,6 +130,16 @@ namespace WireSnd.App.WinForms
             advanced.Controls.AddRange(new Control[] { chkAllPresets, Row(btnRouter, btnLoad, btnSave, btnProbe) });
             advanced.Visible = false;
             more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
+            cmbCapture.SelectionChangeCommitted += (s, e) =>
+            {
+                if (cmbCapture.SelectedItem is AudioDeviceInfo source) endpoints.Source = source.Id;
+                Restore(cmbCapture, endpoints.Source);
+            };
+            cmbMic.SelectionChangeCommitted += (s, e) =>
+            {
+                if (cmbMic.SelectedItem is AudioDeviceInfo mic) endpoints.Microphone = mic.Id;
+                Restore(cmbMic, endpoints.Microphone);
+            };
             InitSetup();
             InitMixer();
             InitLibrary();
@@ -255,18 +270,9 @@ namespace WireSnd.App.WinForms
                 lblOutputs[i].Text = L.T("hc.output", profile.Hardware.Devices[i].Name, profile.Hardware.Devices[i].Channels);
         }
 
-        void BuildDeviceControls(bool refreshOnly = false)
+        void BuildDeviceControls(DeviceSelection restore = null)
         {
-            List<AudioDeviceInfo> devices;
-            try { devices = WasapiDevices.RenderDevices(); }
-            catch (Exception e) { devices = new List<AudioDeviceInfo>(); Status(DeviceError(e)); }
-            Fill(cmbCapture, devices, profile.Hardware.CaptureEndpointId);
-            try
-            {
-                var mics = WasapiDevices.CaptureDevices();
-                Fill(cmbMic, mics, mics.FirstOrDefault(m => m.IsDefault)?.Id);
-            }
-            catch (Exception e) { Status(DeviceError(e)); }
+            endpoints = restore ?? new DeviceSelection(profile.Hardware) { Microphone = endpoints?.Microphone };
             ClearControls(outputsPanel);
             map.SetLayout(profile);
             meters.Clear();
@@ -279,20 +285,19 @@ namespace WireSnd.App.WinForms
             {
                 var lbl = Caption("");
                 var cmb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
-                Fill(cmb, devices, d.EndpointId);
                 cmb.Width = ScaleWidth(320);
                 cmb.AccessibleName = d.Name;
                 cmb.SelectionChangeCommitted += (s, e) =>
                 {
-                    if (!(cmb.SelectedItem is AudioDeviceInfo output)) return;
-                    try
+                    if (cmb.SelectedItem is AudioDeviceInfo output)
                     {
-                        int channels = WasapiMultichannelLoopbackCapture.OutputFormat(output.Id, out uint mask);
-                        if (!RoomLayout.FormatChanged(d, channels, mask)) return;
-                        Status(L.T("hc.setup.changed"));
+                        try
+                        {
+                            if (!endpoints.TrySelect(d, output.Id, InspectOutput)) Status(L.T("hc.setup.changed"));
+                        }
+                        catch (Exception ex) { Status(DeviceError(ex)); }
                     }
-                    catch (Exception ex) { Status(DeviceError(ex)); }
-                    Fill(cmb, devices, d.EndpointId);
+                    Restore(cmb, endpoints.Output(d));
                 };
                 // the device's own delay (TV processing, Bluetooth…): the engine delays the other devices to match it
                 var num = new NumericUpDown { Minimum = 0, Maximum = 2000, DecimalPlaces = 1, Width = ScaleWidth(80),
@@ -315,15 +320,67 @@ namespace WireSnd.App.WinForms
                 outputTimes.Add(0);
                 outputsPanel.Controls.Add(meter);
             }
-            if (refreshOnly) ChooseSpeaker();
-            else LoadMix();
+            ReloadEndpoints(rebuilding: true);
+            LoadMix();
+        }
+
+        static (int, uint) InspectOutput(string id)
+        {
+            int channels = WasapiMultichannelLoopbackCapture.OutputFormat(id, out uint mask);
+            return (channels, mask);
+        }
+
+        void ReloadEndpoints(bool rebuilding)
+        {
+            // Keep existing choices on enumeration failure. A successful empty list
+            // really does make every accepted endpoint unavailable.
+            List<AudioDeviceInfo> devices = null;
+            try { devices = WasapiDevices.RenderDevices(); }
+            catch (Exception e) { Status(DeviceError(e)); }
+            if (devices != null || rebuilding)
+            {
+                devices = devices ?? new List<AudioDeviceInfo>();
+                Fill(cmbCapture, devices, endpoints.Source);
+                for (int i = 0; i < cmbOutputs.Count; i++)
+                    Fill(cmbOutputs[i], devices, endpoints.Output(profile.Hardware.Devices[i]));
+            }
+            try
+            {
+                var mics = WasapiDevices.CaptureDevices();
+                if (endpoints.Microphone == null) endpoints.Microphone = mics.FirstOrDefault(m => m.IsDefault)?.Id;
+                Fill(cmbMic, mics, endpoints.Microphone);
+            }
+            catch (Exception e)
+            {
+                if (rebuilding) Fill(cmbMic, new List<AudioDeviceInfo>(), endpoints.Microphone);
+                Status(DeviceError(e));
+            }
         }
 
         static void Fill(ComboBox cmb, List<AudioDeviceInfo> devices, string selectedId)
         {
-            cmb.Items.Clear();
-            foreach (var d in devices) cmb.Items.Add(d);
-            cmb.SelectedItem = devices.FirstOrDefault(d => d.Id == selectedId);
+            cmb.BeginUpdate();
+            try
+            {
+                cmb.Items.Clear();
+                cmb.Items.AddRange(devices.ToArray());
+                Restore(cmb, selectedId);
+            }
+            finally { cmb.EndUpdate(); }
+        }
+
+        static void Restore(ComboBox cmb, string id)
+        {
+            var found = DeviceSelection.Resolve(cmb.Items.OfType<AudioDeviceInfo>(), d => d.Id, id);
+            int last = cmb.Items.Count - 1;
+            bool placeholder = last >= 0 && cmb.Items[last] is MissingEndpoint;
+            if (found == null && !string.IsNullOrEmpty(id))
+            {
+                cmb.SelectedIndex = placeholder ? last : cmb.Items.Add(new MissingEndpoint());
+                return;
+            }
+            if (cmb.SelectedItem != found) cmb.SelectedItem = found;
+            if (placeholder) cmb.Items.RemoveAt(last);
         }
 
         /// <summary>Three presets by default; the special ones only on request, or when the profile uses one.</summary>

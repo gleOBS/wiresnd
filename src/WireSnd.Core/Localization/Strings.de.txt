@@ -189,6 +189,7 @@ hc.menu=Heimkino…
 hc.mic=Mikrofon zum Messen der Verzögerungen (am Hörplatz aufstellen):
 hc.multiroomBusy=Schalten Sie zuerst Multiroom aus (Quelle und Lautsprecher).
 hc.mute=Stumm
+hc.unavailable=Gerät nicht verfügbar
 hc.noDevice=Wählen Sie die Quelle und für jede Ausgabe ein Gerät.
 hc.notHeard={0}: nicht gehört. Stellen Sie das Mikrofon an den Hörplatz, erhöhen Sie die Lautstärke und versuchen Sie es erneut.
 hc.notVerified=Mit geringer Lautstärke beginnen.
