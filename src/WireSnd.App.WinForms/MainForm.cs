@@ -327,13 +327,16 @@ namespace WireSnd.App.WinForms
             });
         }
 
+        // the source's clock did not answer: there is no round trip to show
+        static object Known(double ms) => double.IsNaN(ms) ? "—" : (object)ms;
+
         void CalibrationDone(SinkNode s, ProfileReport r, string error)
         {
             calibrating = false;
             if (!IsMine(s)) return;   // roles were restarted meanwhile
             if (r == null) { LogError(L.T("cal.fail", error)); return; }
             Log(L.T("cal.result",
-                r.RttP50Ms, r.RttP95Ms, r.VarP99Ms, r.VarMaxMs, r.LossPct,
+                Known(r.RttP50Ms), Known(r.RttP95Ms), r.VarP99Ms, r.VarMaxMs, r.LossPct,
                 r.MaxBurst > 1 ? L.T("cal.bursts", r.MaxBurst) : ""));
             Log(L.T("cal.recommended", r.RecommendedDelayMs, L.T(s.SourceDelayAuto ? "cal.autoNote" : "cal.manualNote")));
             Log(L.T("cal.verdict", r.Verdict));

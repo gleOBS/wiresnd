@@ -56,7 +56,7 @@ namespace WireSnd.Core.Clock
                 p.Write(buf);
                 int outLen = ClockPacket.Size;
                 if (auth != null) outLen = auth.SealControl(buf, outLen);
-                try { sock.SendTo(buf, 0, outLen, SocketFlags.None, ep); } catch (SocketException) { }
+                try { sock.SendTo(buf, 0, outLen, SocketFlags.None, ep); } catch (SocketException) { } catch (ObjectDisposedException) { return; }
                 Interlocked.Increment(ref requests);
             }
         }
