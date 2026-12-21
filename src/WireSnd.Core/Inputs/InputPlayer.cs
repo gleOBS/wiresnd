@@ -169,7 +169,7 @@ namespace WireSnd.Core.Inputs
             // Flush must invalidate both the resampler's history and a writer waiting for queue space.
             volatile int flushGeneration;
             int resamplerGeneration; // single writer
-            float[] tmp = new float[0];
+            float[] tmp = Array.Empty<float>();
 
             public readonly InputService Service;
             public readonly InputDevice Device;

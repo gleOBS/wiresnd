@@ -17,6 +17,7 @@ namespace WireSnd.Core.HomeCinema
     /// </summary>
     public static class FilterText
     {
+        static readonly char[] Whitespace = { ' ', '\t' };
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public static string Format(IEnumerable<FilterSpec> filters) => string.Join("; ", (filters ?? Enumerable.Empty<FilterSpec>()).Select(Format));
@@ -72,7 +73,7 @@ namespace WireSnd.Core.HomeCinema
         {
             bool bypass = part.StartsWith("!", StringComparison.Ordinal);
             if (bypass) part = part.Substring(1).Trim();
-            var t = part.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var t = part.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
             if (t.Length == 0) throw new FormatException("filter name is missing");
             string kind = t[0].ToLowerInvariant();
             var nums = new List<double>();

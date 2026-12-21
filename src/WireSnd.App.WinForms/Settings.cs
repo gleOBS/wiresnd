@@ -13,6 +13,7 @@ namespace WireSnd.App.WinForms
     /// <summary>One output of this PC as a room: a device, its own room id, name, volume, mute and trim.</summary>
     sealed class OutputSetting
     {
+        static readonly char[] OutputSeparator = { '|' };
         public string DeviceId = "";   // empty = the Windows default device
         public string Name = "";       // empty = the computer name
         public uint RoomId;            // stable id of this output as a room; 0 = not made yet
@@ -31,7 +32,7 @@ namespace WireSnd.App.WinForms
 
         internal static OutputSetting Parse(string v)
         {
-            var p = v.Split(new[] { '|' }, 7);
+            var p = v.Split(OutputSeparator, 7);
             if (p.Length < 7) return null;
             var o = new OutputSetting { Enabled = p[0] == "1", DeviceId = p[1] };
             if (uint.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out uint rid)) o.RoomId = rid;

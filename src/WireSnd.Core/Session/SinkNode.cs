@@ -122,7 +122,7 @@ namespace WireSnd.Core.Session
         long keyedHigh = -1;
         const int SeenSlots = 2048;
         static long[] NewSeen() { var a = new long[SeenSlots]; for (int i = 0; i < a.Length; i++) a[i] = -1; return a; }
-        volatile IPAddress[] hints = new IPAddress[0];
+        volatile IPAddress[] hints = Array.Empty<IPAddress>();
         volatile bool hintsChanged;
         Thread find;
         readonly HashSet<IPAddress> queried = new HashSet<IPAddress>();
@@ -1233,7 +1233,7 @@ namespace WireSnd.Core.Session
 
         readonly object roomsGate = new object();
         readonly Dictionary<uint, PendingCommand> pendingCommands = new Dictionary<uint, PendingCommand>();
-        RoomEntry[] currentEntries = new RoomEntry[0];
+        RoomEntry[] currentEntries = Array.Empty<RoomEntry>();
         uint listStream, listVersion;
         RoomEntry[][] listParts;
         int listPartsHave;
@@ -1512,7 +1512,7 @@ namespace WireSnd.Core.Session
             lock (roomsGate)
             {
                 had = currentEntries.Length > 0;
-                currentEntries = new RoomEntry[0];
+                currentEntries = Array.Empty<RoomEntry>();
                 listParts = null;
                 listStream = 0;
                 listVersion = 0;

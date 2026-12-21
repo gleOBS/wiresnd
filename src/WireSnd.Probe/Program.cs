@@ -229,7 +229,7 @@ namespace WireSnd.Probe
                     .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
                     .Select(a => a.ToString());
             }
-            catch (SocketException) { return new string[0]; }
+            catch (SocketException) { return Array.Empty<string>(); }
         }
 
         [DllImport("winmm.dll")]

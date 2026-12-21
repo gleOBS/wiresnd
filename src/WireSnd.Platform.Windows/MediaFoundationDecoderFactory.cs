@@ -18,6 +18,9 @@ namespace WireSnd.Platform.Windows
     /// </summary>
     public sealed class MediaFoundationDecoderFactory : IMediaDecoderFactory, IMediaFormatSupport
     {
+        static readonly string[] FlacTypes = { "audio/flac", "audio/x-flac" };
+        static readonly string[] AacTypes = { "audio/aac", "audio/aacp", "audio/x-aac", "audio/mp4", "audio/x-m4a", "audio/m4a" };
+        static readonly string[] Mp3Types = { "audio/mpeg", "audio/mp3", "audio/x-mpeg" };
         static readonly object init = new object();
         static int state;   // 0 not tried, 1 started, −1 unavailable
         static string[] mimes;
@@ -48,9 +51,9 @@ namespace WireSnd.Platform.Windows
                 {
                     try
                     {
-                        if (Mf.HasDecoder(Mf.AudioFormat(0x0055))) l.AddRange(new[] { "audio/mpeg", "audio/mp3", "audio/x-mpeg" });
-                        if (Mf.HasDecoder(Mf.AudioFormat(0x1610))) l.AddRange(new[] { "audio/aac", "audio/aacp", "audio/x-aac", "audio/mp4", "audio/x-m4a", "audio/m4a" });
-                        if (Mf.HasDecoder(Mf.AudioFormat(0xF1AC))) l.AddRange(new[] { "audio/flac", "audio/x-flac" });
+                        if (Mf.HasDecoder(Mf.AudioFormat(0x0055))) l.AddRange(Mp3Types);
+                        if (Mf.HasDecoder(Mf.AudioFormat(0x1610))) l.AddRange(AacTypes);
+                        if (Mf.HasDecoder(Mf.AudioFormat(0xF1AC))) l.AddRange(FlacTypes);
                         if (Mf.HasDecoder(Mf.AudioFormat(0x0161)) || Mf.HasDecoder(Mf.AudioFormat(0x0162))) l.Add("audio/x-ms-wma");
                     }
                     catch (Exception) { }
@@ -113,7 +116,7 @@ namespace WireSnd.Platform.Windows
             IMFSourceReader reader;
             int disposed;
             bool eof;
-            float[] pend = new float[0];
+            float[] pend = Array.Empty<float>();
             int pendPos, pendLen;   // floats
             readonly int rate;
             readonly long duration;

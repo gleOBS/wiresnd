@@ -18,6 +18,7 @@ namespace WireSnd.App.WinForms
     /// </summary>
     sealed class RouterPage : UserControl
     {
+        static readonly char[] ChannelSeparators = { ' ', ',', ';' };
         readonly Action<string> journal;
         readonly Action<Control> style;
         readonly HomeCinemaProfile profile;
@@ -243,7 +244,7 @@ namespace WireSnd.App.WinForms
             var bass = profile.Bass.Clone();
             bass.CrossoverHz = (double)numXover.Value;
             bass.LfeGainDb = (double)numLfe.Value;
-            bass.SmallChannels = txtSmall.Text.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
+            bass.SmallChannels = txtSmall.Text.Split(ChannelSeparators, StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
             var known = new HashSet<string>(RouteEditing.Sources(profile.Routing));
             foreach (var c in bass.SmallChannels) if (!known.Contains(c)) errors.Add(L.T("hc.router.unknownChannel", c));
             if (errors.Count > 0) return null;

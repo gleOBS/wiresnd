@@ -9,6 +9,7 @@ namespace WireSnd.Core.HomeCinema
 
     public static class Speakers
     {
+        static readonly string[] MatrixInputs = { "MID", "SIDE" };
         public static readonly string[] Roles = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "-" };
         const double Fold = -3.0103;
 
@@ -149,7 +150,7 @@ namespace WireSnd.Core.HomeCinema
             }
             hardware = hardware.Clone();
             var g = new RouteGraph();
-            foreach (var role in Roles.Take(8).Concat(new[] { "MID", "SIDE" })) g.AddNode(role, NodeKind.Input);
+            foreach (var role in Roles.Take(8).Concat(MatrixInputs)) g.AddNode(role, NodeKind.Input);
             var active = new HashSet<string>(hardware.Devices.SelectMany(d => d.Assignments));
             var bass = new BassManagementSettings { SharedHardwareSubwoofer = !active.Contains("LFE") };
             if (!bass.SharedHardwareSubwoofer)

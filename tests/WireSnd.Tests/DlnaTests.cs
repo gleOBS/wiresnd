@@ -114,7 +114,7 @@ namespace WireSnd.Tests
 
         sealed class Resource
         {
-            public byte[] Data = new byte[0];
+            public byte[] Data = Array.Empty<byte>();
             public string ContentType = "audio/wav";
             public bool Ranges = true;
             public string Redirect;
@@ -671,7 +671,7 @@ namespace WireSnd.Tests
                     Assert.Equal(-0.5f, b[0]); Assert.Equal(0.5f, b[1]);
                 }
                 // float 32 with a seek: frames 10 ms apart
-                var fl = new byte[0];
+                var fl = Array.Empty<byte>();
                 var fm = new MemoryStream();
                 for (int i = 0; i < 800; i++) { fm.Write(BitConverter.GetBytes((float)i / 800), 0, 4); fm.Write(BitConverter.GetBytes(-(float)i / 800), 0, 4); }
                 fl = fm.ToArray();
@@ -1408,7 +1408,7 @@ namespace WireSnd.Tests
             volatile bool stop;
             public int Requests, ClosedByClient;
             /// <summary>Sent right after the request; then silence.</summary>
-            public byte[] Head = new byte[0];
+            public byte[] Head = Array.Empty<byte>();
 
             public StallServer()
             {

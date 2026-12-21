@@ -38,6 +38,7 @@ namespace WireSnd.Core.Inputs
     /// </summary>
     public sealed class InputGate : IInputGate
     {
+        static readonly char[] RuleSeparator = { '|' };
         readonly object gate = new object();
         readonly Dictionary<string, KnownDevice> devices = new Dictionary<string, KnownDevice>(StringComparer.OrdinalIgnoreCase);
         readonly bool[] services = new bool[3];
@@ -299,7 +300,7 @@ namespace WireSnd.Core.Inputs
 
         static string[] SplitRule(string line)
         {
-            var p = (line ?? "").Split(new[] { '|' }, 4);
+            var p = (line ?? "").Split(RuleSeparator, 4);
             return p.Length >= 2 && ValidId(p[1]) && (p[0] == "A" || p[0] == "B" || p[0] == "N") ? p : null;
         }
 
@@ -307,7 +308,7 @@ namespace WireSnd.Core.Inputs
         {
             lock (gate)
             {
-                foreach (var line in lines ?? new string[0])
+                foreach (var line in lines ?? Array.Empty<string>())
                 {
                     var p = SplitRule(line);
                     if (p == null) continue;

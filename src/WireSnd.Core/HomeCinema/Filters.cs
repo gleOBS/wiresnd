@@ -110,7 +110,7 @@ namespace WireSnd.Core.HomeCinema
 
         public BiquadCascade(BiquadCoefficients[] sections)
         {
-            c = (BiquadCoefficients[])(sections ?? new BiquadCoefficients[0]).Clone();
+            c = sections == null || sections.Length == 0 ? Array.Empty<BiquadCoefficients>() : (BiquadCoefficients[])sections.Clone();
             z1 = new double[c.Length];
             z2 = new double[c.Length];
         }

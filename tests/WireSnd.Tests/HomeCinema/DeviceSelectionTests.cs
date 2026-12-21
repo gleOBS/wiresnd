@@ -50,7 +50,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Same(b, DeviceSelection.Resolve(new[] { b, a }, x => x.Id, draft.Output(device)));
             Assert.Same(b, DeviceSelection.Resolve(new[] { a, b }, x => x.Id, draft.Output(device)));
             Assert.Null(DeviceSelection.Resolve(Array.Empty<string>(), x => x, draft.Source));
-            Assert.Null(DeviceSelection.Resolve(new[] { "default" }, x => x, draft.Microphone));
+            Assert.Null(DeviceSelection.Resolve(new[] { new { Id = "default" } }, x => x.Id, draft.Microphone));
         }
     }
 }

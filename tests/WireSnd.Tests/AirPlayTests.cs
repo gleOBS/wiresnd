@@ -250,7 +250,7 @@ namespace WireSnd.Tests
     {
         public int Code;
         public Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
         public string H(string n) => Headers.TryGetValue(n, out var v) ? v : null;
     }
 

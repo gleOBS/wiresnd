@@ -88,7 +88,7 @@ namespace WireSnd.Tests
                 string text = "";
                 while (sw.ElapsedMilliseconds < 3000)
                 {
-                    var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "wiresnd-*.log") : new string[0];
+                    var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "wiresnd-*.log") : Array.Empty<string>();
                     if (files.Length == 1) { text = ReadShared(files[0]); if (text.Contains("lost?")) break; }
                     Thread.Sleep(30);
                 }

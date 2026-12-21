@@ -192,7 +192,7 @@ namespace WireSnd.Platform.Windows
         public IReadOnlyList<BluetoothPeer> GetPeers()
         {
             try { return set.Snapshot(); }
-            catch (Exception) { return new BluetoothPeer[0]; }
+            catch (Exception) { return Array.Empty<BluetoothPeer>(); }
         }
 
         /// <summary>For the status line: "подключено 1", "нет Bluetooth-адаптера", "нет сопряжённых устройств" …</summary>

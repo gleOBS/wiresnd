@@ -117,8 +117,8 @@ namespace WireSnd.Core.Session
         readonly SentFrame[] ring = new SentFrame[RingSize];
         readonly uint streamId = SecureRandom.NextId();
         readonly Dictionary<string, Peer> peers = new Dictionary<string, Peer>();
-        volatile EndPoint[] targets = new EndPoint[0];
-        volatile SinkNode[] locals = new SinkNode[0];
+        volatile EndPoint[] targets = Array.Empty<EndPoint>();
+        volatile SinkNode[] locals = Array.Empty<SinkNode>();
         readonly object localGate = new object();
         volatile GroupSecurity security;
         readonly GroupAuthChannel auth;

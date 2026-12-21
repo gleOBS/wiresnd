@@ -22,7 +22,7 @@ namespace WireSnd.Inputs.AirPlay
         public string Method = "";
         public string Uri = "";
         public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
 
         public string Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
     }
@@ -80,6 +80,7 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>Reads RTSP requests from a stream with hard limits.</summary>
     internal static class RtspReader
     {
+        static readonly string[] LineBreak = { "\r\n" };
         public const int MaxHeaderBytes = 16 * 1024;
         public const int MaxBodyBytes = 2 * 1024 * 1024;
         public const int MaxHeaderLines = 64;
@@ -109,7 +110,7 @@ namespace WireSnd.Inputs.AirPlay
                     if (state == 4) break;
                 }
                 var text = Encoding.UTF8.GetString(head.ToArray());
-                var lines = text.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                var lines = text.Split(LineBreak, StringSplitOptions.None);
                 if (lines.Length > MaxHeaderLines) return RtspReadResult.TooLarge;
                 var rl = lines[0].Split(' ');
                 if (rl.Length != 3 || !rl[2].StartsWith("RTSP/", StringComparison.Ordinal) || rl[0].Length == 0 || rl[0].Length > 32)
@@ -150,6 +151,7 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>The parts of an ANNOUNCE SDP that a receiver needs.</summary>
     internal sealed class SdpInfo
     {
+        static readonly char[] Whitespace = { ' ', '\t' };
         /// <summary>True for "AppleLossless" (a=rtpmap), false for uncompressed L16.</summary>
         public bool IsAlac;
         public bool IsL16;
@@ -217,7 +219,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>"96 AppleLossless" or "96 L16/44100/2". L16 must say 44100 Hz and 2 channels explicitly.</summary>
         static void ParseRtpmap(string val, SdpInfo r)
         {
-            var parts = val.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = val.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) return;
             string enc = parts[1];
             if (enc.StartsWith("AppleLossless", StringComparison.OrdinalIgnoreCase))
@@ -253,7 +255,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>"96 352 0 16 40 10 14 2 255 0 0 44100" → numbers; null when not all are numbers or there are fewer than 12.</summary>
         public static int[] ParseFmtp(string v)
         {
-            var parts = (v ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = (v ?? "").Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 12 || parts.Length > 32) return null;
             var res = new int[parts.Length];
             for (int i = 0; i < parts.Length; i++) if (!int.TryParse(parts[i], out res[i])) return null;

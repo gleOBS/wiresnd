@@ -12,7 +12,7 @@ namespace WireSnd.App.WinForms.Ui
     /// </summary>
     sealed class NavList : Control
     {
-        string[] texts = new string[0], glyphs = new string[0];
+        string[] texts = Array.Empty<string>(), glyphs = Array.Empty<string>();
         int selected = -1, hot = -1;
 
         public event EventHandler SelectedIndexChanged;

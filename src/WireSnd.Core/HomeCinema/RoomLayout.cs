@@ -7,6 +7,8 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>A room is a set of logical positions, independent of endpoint boundaries.</summary>
     public static class RoomLayout
     {
+        static readonly string[] BackPair = { "BL", "BR" };
+        static readonly string[] SidePair = { "SL", "SR" };
         public static readonly IReadOnlyList<string> Names = Array.AsReadOnly(new[]
             { "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "7.0", "7.1" });
 
@@ -17,8 +19,8 @@ namespace WireSnd.Core.HomeCinema
             var roles = new List<string> { "FL", "FR" };
             if (count % 2 == 1) roles.Add("FC");
             if (name[2] == '1') roles.Add("LFE");
-            if (count == 4 || count == 7) roles.AddRange(new[] { "BL", "BR" });
-            if (count >= 5) roles.AddRange(new[] { "SL", "SR" });
+            if (count == 4 || count == 7) roles.AddRange(BackPair);
+            if (count >= 5) roles.AddRange(SidePair);
             return roles.ToArray();
         }
 

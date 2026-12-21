@@ -66,10 +66,10 @@ namespace WireSnd.App.WinForms
                 {
                     var b = bluetooth;
                     if (b == null || !BluetoothSupported || !StatusOf(InputService.Bluetooth).StartsWith(L.T("in.running"), StringComparison.Ordinal))
-                        return new BluetoothPeer[0];
+                        return Array.Empty<BluetoothPeer>();
                     return b.GetPeers();
                 }
-                catch (Exception) { return new BluetoothPeer[0]; }
+                catch (Exception) { return Array.Empty<BluetoothPeer>(); }
             }
         }
 

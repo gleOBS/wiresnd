@@ -79,7 +79,7 @@ namespace WireSnd.Tests.HomeCinema
             }
             pair.Assignments[1] = "LFE";
             Assert.Equal("5.1", RoomLayout.Describe(new HomeCinemaProfile { Hardware = draft }));
-            Assert.Equal(new[] { "FL", "FR" }, saved.Devices[1].Assignments);
+            Assert.Collection(saved.Devices[1].Assignments, left => Assert.Equal("FL", left), right => Assert.Equal("FR", right));
         }
 
         [Fact]
