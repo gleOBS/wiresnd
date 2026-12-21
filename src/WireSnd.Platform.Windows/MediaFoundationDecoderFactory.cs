@@ -76,7 +76,7 @@ namespace WireSnd.Platform.Windows
                 {
                     // chunked / no Content-Length (the Windows media server does this): Media Foundation needs a size and seeking,
                     // so the body is read to memory first (bounded; a stream that never ends is refused)
-                    data = SpoolToMemory(stream);
+                    data = StreamSpooler.ReadAll(stream);
                 }
                 return new MfDecoder(stream, data, url, string.IsNullOrEmpty(mimeHint) ? stream.ContentType : mimeHint, startPositionMs);
             }
@@ -85,22 +85,6 @@ namespace WireSnd.Platform.Windows
                 stream.Dispose();
                 throw;
             }
-        }
-
-        const long MaxSpoolBytes = 256L * 1024 * 1024;
-
-        static MemoryStream SpoolToMemory(HttpMediaStream s)
-        {
-            var ms = new MemoryStream();
-            var buf = new byte[65536];
-            int n;
-            while ((n = s.Read(buf, 0, buf.Length)) > 0)
-            {
-                ms.Write(buf, 0, n);
-                if (ms.Length > MaxSpoolBytes) { ms.Dispose(); throw new NotSupportedException(L.T("mf.tooLong")); }
-            }
-            ms.Position = 0;
-            return ms;
         }
 
         // ---- decoder -----------------------------------------------------------------------------------
