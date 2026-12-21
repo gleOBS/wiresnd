@@ -250,6 +250,27 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Theory]
+        [InlineData(2, 0)]
+        [InlineData(2, 128)]
+        [InlineData(8, 127)]
+        [InlineData(8, 965)]
+        public void OversizedWriteRetainsInterleavedOrderAcrossWrap(int channels, int offset)
+        {
+            const int target = 960, capacity = 2048;
+            var bridge = new DeviceClockBridge(channels, Fs, target, capacity, new Clock());
+            int frames = capacity + offset;
+            var source = new float[frames * channels];
+            for (int i = 0; i < source.Length; i++) source[i] = i / 32768f;
+            bridge.Write(source, frames);
+            var result = new float[480 * channels];
+            bridge.Read(result, 480);
+            for (int i = 0; i < result.Length; i++)
+                Assert.Equal(source[(frames - target) * channels + i], result[i], 6);
+            Assert.Equal(0, bridge.Underruns);
+            Assert.Equal(1, bridge.Overruns);
+        }
+
+        [Theory]
         [InlineData(2, 128)]
         [InlineData(2, 480)]
         [InlineData(8, 480)]

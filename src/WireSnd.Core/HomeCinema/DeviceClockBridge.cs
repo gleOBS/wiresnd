@@ -110,8 +110,13 @@ namespace WireSnd.Core.HomeCinema
             // the readable end still describe the last fully committed packet until the copy ends.
             Interlocked.Exchange(ref reservedEnd, w + frames);
             int skip = frames > CapacityFrames ? frames - CapacityFrames : 0;
-            for (int i = skip; i < frames; i++)
-                Array.Copy(interleaved, i * ch, ring, ((w + i) & mask) * ch, ch);
+            // Only the retained tail can be read. It spans at most two contiguous ranges.
+            int start = (int)((w + skip) & mask);
+            int count = frames - skip;
+            int first = Math.Min(count, CapacityFrames - start);
+            Array.Copy(interleaved, skip * ch, ring, start * ch, first * ch);
+            if (count > first)
+                Array.Copy(interleaved, (skip + first) * ch, ring, 0, (count - first) * ch);
             w += frames;
             wFrames = w;
 
