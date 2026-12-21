@@ -74,8 +74,8 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class GraphValidation
     {
-        public readonly List<string> Errors = new List<string>();
-        public readonly List<string> Warnings = new List<string>();
+        public List<string> Errors { get; } = new List<string>();
+        public List<string> Warnings { get; } = new List<string>();
         public bool Ok => Errors.Count == 0;
         public override string ToString() => string.Join("\n", Errors.Select(e => "error: " + e).Concat(Warnings.Select(w => "warning: " + w)));
     }

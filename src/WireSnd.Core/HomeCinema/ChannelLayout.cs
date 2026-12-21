@@ -102,11 +102,11 @@ namespace WireSnd.Core.HomeCinema
     public sealed class DownmixOptions
     {
         /// <summary>Gain of a speaker folded into a neighbour pair (center into L/R, surround into front). ITU uses −3 dB.</summary>
-        public double FoldGainDb = -3.0103;
-        public LfeDownmix Lfe = LfeDownmix.Drop;
-        public double LfeGainDb;
+        public double FoldGainDb { get; set; } = -3.0103;
+        public LfeDownmix Lfe { get; set; } = LfeDownmix.Drop;
+        public double LfeGainDb { get; set; }
         /// <summary>Scale the whole matrix so that no output can exceed full scale when every input is at full scale.</summary>
-        public bool Normalize = true;
+        public bool Normalize { get; set; } = true;
     }
 
     /// <summary>

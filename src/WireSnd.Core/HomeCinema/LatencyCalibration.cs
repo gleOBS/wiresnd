@@ -15,13 +15,13 @@ namespace WireSnd.Core.HomeCinema
 
     public sealed class DeviceLatencyResult
     {
-        public int Device;
-        public int Channel = -1;
+        public int Device { get; set; }
+        public int Channel { get; set; } = -1;
         /// <summary>The device's own delay relative to the fastest device, ready for <see cref="OutputDevice.LatencyMs"/>.</summary>
-        public double LatencyMs;
+        public double LatencyMs { get; set; }
         /// <summary>Correlation peak over its surroundings; below <see cref="LatencyCalibration.MinConfidence"/> the sweep was not heard.</summary>
-        public double Confidence;
-        public bool Heard;
+        public double Confidence { get; set; }
+        public bool Heard { get; set; }
     }
 
     /// <summary>

@@ -81,7 +81,11 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>Normalised biquad: y = b0 x + b1 x1 + b2 x2 − a1 y1 − a2 y2.</summary>
     public struct BiquadCoefficients
     {
-        public double B0, B1, B2, A1, A2;
+        public double B0 { get; set; }
+        public double B1 { get; set; }
+        public double B2 { get; set; }
+        public double A1 { get; set; }
+        public double A2 { get; set; }
 
         public static readonly BiquadCoefficients Identity = new BiquadCoefficients { B0 = 1 };
 

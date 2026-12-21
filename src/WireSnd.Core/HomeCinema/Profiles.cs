@@ -229,9 +229,9 @@ namespace WireSnd.Core.HomeCinema
     public sealed class ProfileImport
     {
         /// <summary>The imported profile, or null when there are errors.</summary>
-        public HomeCinemaProfile Profile;
-        public List<string> Errors = new List<string>();
-        public List<string> Warnings = new List<string>();
+        public HomeCinemaProfile Profile { get; set; }
+        public List<string> Errors { get; set; } = new List<string>();
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     /// <summary>
