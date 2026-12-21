@@ -94,10 +94,15 @@ namespace WireSnd.App.WinForms
                 }
         }
 
+        bool fitPending;
+
         void FitCinema()
         {
             if (ClientSize.Width < 1 || map == null) return;
-            int w = Math.Max(ScaleWidth(300), Math.Min(ScaleWidth(740), ClientSize.Width - ScaleWidth(68)));
+            fitPending = Choosing(this);
+            if (fitPending) return;
+            int available = CinemaRefresh.AvailableWidth(ClientSize.Width, VerticalScroll.Visible, SystemInformation.VerticalScrollBarWidth);
+            int w = Math.Max(ScaleWidth(300), Math.Min(ScaleWidth(740), available - ScaleWidth(68)));
             FitRows(root, w);
             pathText.MaximumSize = hints.MaximumSize = new Size(w, 0);
             txtStatus.Width = w;
@@ -211,7 +216,7 @@ namespace WireSnd.App.WinForms
             else Status(L.T("hc.router.applied"));
         }
 
-        void MonitorSpeakers()
+        void MonitorSpeakers(bool choosing)
         {
             Array.Clear(roleLevels, 0, roleLevels.Length);
             bool testing = runtime?.Test != null;
@@ -227,13 +232,13 @@ namespace WireSnd.App.WinForms
                 {
                     if (missing || mute) db = -90;
                     selectedMeter.SetLevelDb(db);
-                    speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("common.mute") :
+                    if (!choosing) speakerStatus.Text = missing ? L.T("hc.noDevice") : mute ? L.T("common.mute") :
                         db > -90 ? db + " dBFS" : "—";
                 }
                 roleLevels[i].Observe(db, mute, missing);
             }
             map.UpdateLevels(roleLevels);
-            if (step == 0) UpdatePath();
+            if (step == 0 && !choosing) UpdatePath();
         }
     }
 }

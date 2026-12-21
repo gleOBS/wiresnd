@@ -118,6 +118,7 @@ namespace WireSnd.App.WinForms
             this.style = style;
             this.journal = journal;
             this.multiroomBusy = multiroomBusy;
+            VisibleChanged += (s, e) => refreshState.Reset();
             AutoScroll = true;
             AutoScaleMode = AutoScaleMode.Inherit;
             root.Padding = new Padding(16, 0, 16, 20);
@@ -175,6 +176,8 @@ namespace WireSnd.App.WinForms
             else if (profile.Hardware.Devices.Count == 0) Status(L.T("hc.startSetup"));
         }
 
+        string presetLanguage;
+
         sealed class PresetItem
         {
             public readonly SoundPreset Preset;
@@ -220,13 +223,14 @@ namespace WireSnd.App.WinForms
 
         public void ApplyTexts()
         {
+            refreshState.Reset();
             Text = L.T("hc.title");
             ModeChanged(selected);
             more.Text = L.T("pl.advanced");
             lblCapture.Text = cmbCapture.AccessibleName = input.AccessibleName = L.T("hc.capture");
             lblPreset.Text = L.T("hc.preset");
             chkAllPresets.Text = L.T("hc.presetAll");
-            FillPresets();   // the names are in the language of the window
+            if (presetLanguage != L.Language) FillPresets();
             ShowVolume();
             MixerTexts();
             LibraryTexts();
@@ -324,6 +328,7 @@ namespace WireSnd.App.WinForms
         /// <summary>Three presets by default; the special ones only on request, or when the profile uses one.</summary>
         void FillPresets()
         {
+            presetLanguage = L.Language;
             cmbPreset.BeginUpdate();
             cmbPreset.Items.Clear();
             foreach (var p in FactoryPresets.All())
@@ -697,7 +702,7 @@ namespace WireSnd.App.WinForms
             string role = Speakers.Describe(profile, dev)[c];
             map.Highlight(role);
             string chName = (c + 1) + " · " + role;
-            lblTest.Text = L.T("hc.testNow", dev.Name, chName);
+            if (!Choosing(this)) lblTest.Text = L.T("hc.testNow", dev.Name, chName);
         }
 
         /// <summary>

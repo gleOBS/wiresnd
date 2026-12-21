@@ -1,0 +1,33 @@
+namespace WireSnd.App.WinForms
+{
+    // The UI timer consumes the latest result after the native popup has closed.
+    // No posted callbacks or references to disposable wizard controls survive a page change.
+    internal sealed class CinemaRefresh
+    {
+        string pending;
+        public int Revision { get; private set; }
+
+        public void Reset()
+        {
+            Revision++;
+            pending = null;
+        }
+
+        public void Publish(int revision, string text)
+        {
+            if (revision == Revision) pending = text;
+        }
+
+        public string Take(bool choosing)
+        {
+            if (choosing) return null;
+            string result = pending;
+            pending = null;
+            return result;
+        }
+
+        // Reserve the scrollbar gutter on both sides of the AutoScroll threshold.
+        public static int AvailableWidth(int client, bool scrolling, int scrollbar) =>
+            scrolling ? client : client - scrollbar;
+    }
+}

@@ -1,0 +1,43 @@
+using WireSnd.App.WinForms;
+using Xunit;
+
+namespace WireSnd.Tests.HomeCinema
+{
+    public class CinemaRefreshTests
+    {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CancelOrCommitOnlyShowsLatestHintAfterReopening(bool commit)
+        {
+            var state = new CinemaRefresh();
+            int poll = state.Revision;
+            for (int tick = 0; tick < 40; tick++)
+            {
+                if (tick % 6 == 0) state.Publish(poll, tick.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Null(state.Take(true));
+            }
+            // A committed preset restarts the session. Escape leaves the existing poll valid.
+            if (commit) state.Reset();
+            Assert.Null(state.Take(true));
+            Assert.Equal(commit ? null : "36", state.Take(false));
+            Assert.Null(state.Take(false));
+            state.Publish(state.Revision, "current");
+            state.Reset();
+            state.Publish(state.Revision, "new page");
+            state.Publish(poll, "late");
+            Assert.Equal("new page", state.Take(false));
+            Assert.Null(state.Take(false));
+        }
+
+        [Theory]
+        [InlineData(614)]
+        [InlineData(615)]
+        [InlineData(616)]
+        public void ScrollbarCannotSwitchTheMapBetweenRows(int width)
+        {
+            Assert.Equal(width, CinemaRefresh.AvailableWidth(width + 17, false, 17));
+            Assert.Equal(width, CinemaRefresh.AvailableWidth(width, true, 17));
+        }
+    }
+}

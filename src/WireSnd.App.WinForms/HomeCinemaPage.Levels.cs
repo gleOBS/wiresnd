@@ -18,14 +18,29 @@ namespace WireSnd.App.WinForms
         readonly Label hints = new Label { AutoSize = true, MaximumSize = new Size(600, 0), ForeColor = Ui.Theme.Warn };
         long lastPoll, lastInput, lastOutput, runningSince;
 
+        readonly CinemaRefresh refreshState = new CinemaRefresh();
+
+        static bool Choosing(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.ContainsFocus) continue;
+                return child is ComboBox combo ? combo.DroppedDown : Choosing(child);
+            }
+            return false;
+        }
+
         bool pollingLevels;
         readonly List<long> outputTimes = new List<long>();
 
         public void UpdateLevels(long now)
         {
-            if (!Visible || !initialized || (step != 0 && step != 3)) return;
-            if (step == 3) { MonitorSpeakers(); return; }
-            MonitorSpeakers();
+            if (!Visible || !initialized) return;
+            bool choosing = Choosing(this);
+            if (fitPending && !choosing) FitCinema();
+            if (step != 0 && step != 3) return;
+            MonitorSpeakers(choosing);
+            if (step == 3) return;
             int sourceDb = runtime?.TakeSourceDb() ?? -90;
             input.SetLevelDb(sourceDb);
             if (sourceDb > -60) lastInput = now;
@@ -38,9 +53,11 @@ namespace WireSnd.App.WinForms
             if (!Running || calibration != null || runtime.Test != null)
             {
                 lastPoll = runningSince = lastInput = lastOutput = 0;
-                hints.Text = "";
+                if (!choosing && hints.Text.Length != 0) hints.Text = "";
                 return;
             }
+            string text = refreshState.Take(choosing);
+            if (text != null && hints.Text != text) hints.Text = text;
             if (runningSince == 0) runningSince = now;
             if (pollingLevels || now - runningSince < 1200 || now - lastPoll < 1500) return;
             lastPoll = now;
@@ -49,6 +66,7 @@ namespace WireSnd.App.WinForms
 
         async void CheckLevels(HomeCinemaRuntime session, long now)
         {
+            int revision = refreshState.Revision;
             var hardware = profile.Hardware;
             var ids = hardware.Devices.Select(d => d.EndpointId).ToArray();
             int?[] levels;
@@ -63,7 +81,7 @@ namespace WireSnd.App.WinForms
             }
             catch (Exception) { return; } // an unavailable meter is not silence
             finally { pollingLevels = false; }
-            if (IsDisposed || !Visible || runtime != session || calibration != null || runtime.Test != null || step != 0) return;
+            if (IsDisposed || !Visible || revision != refreshState.Revision || runtime != session || calibration != null || runtime.Test != null || step != 0) return;
             bool isDefault = defaultId == null || defaultId == hardware.CaptureEndpointId;
             var lines = new List<string>();
             var causes = CinemaLevels.Diagnose(lastInput > 0 && now - lastInput < 1800, lastOutput > 0 && now - lastOutput < 1800,
@@ -83,7 +101,7 @@ namespace WireSnd.App.WinForms
                 if (CinemaLevels.Diagnose(true, true, false, 0, true, percent).HasFlag(LevelHint.Windows))
                     lines.Add(L.T("hc.lowWindows", d.Name, percent));
             }
-            hints.Text = string.Join(Environment.NewLine, lines);
+            refreshState.Publish(revision, string.Join(Environment.NewLine, lines));
         }
     }
 }

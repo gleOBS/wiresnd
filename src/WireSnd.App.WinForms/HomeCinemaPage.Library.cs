@@ -30,9 +30,11 @@ namespace WireSnd.App.WinForms
             {
                 try
                 {
+                    var names = library.Names().ToArray();
+                    if (named.Items.Cast<string>().SequenceEqual(names)) return;
                     string value = named.Text;
                     named.Items.Clear();
-                    named.Items.AddRange(library.Names().ToArray());
+                    named.Items.AddRange(names);
                     named.Text = value;
                 }
                 catch (Exception) { Status(L.T("hc.libraryError")); }
