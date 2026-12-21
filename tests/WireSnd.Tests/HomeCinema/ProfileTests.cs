@@ -80,6 +80,77 @@ namespace WireSnd.Tests.HomeCinema
     {
         const double Fs = 48000;
 
+        // Independent of the writer: a round trip generated from today's types alone would
+        // miss a member accidentally removed from both sides of the reflection mapping.
+        [Fact]
+        public void VersionOneKeepsEveryPersistedMemberAcrossTwoImports()
+        {
+            const string original = """
+                {
+                  "schema": "wiresnd.homecinema", "version": 1, "name": "Example",
+                  "hardware": {
+                    "name": "Pair", "surroundFill": 37, "dialogDb": -2, "bassDb": -3, "surroundDb": -4,
+                    "devices": [{
+                      "key": "pair", "name": "Pair", "endpointId": "synthetic-output", "channels": 2,
+                      "channelNames": ["One","Two"], "assignments": ["FC","FC"],
+                      "latencyMs": 12.5, "verified": true, "reportedMask": 3,
+                      "trims": [{"gainDb": -2.5, "delayMs": 1.5, "muted": true}]
+                    }],
+                    "captureEndpointId": "synthetic-source"
+                  },
+                  "sound": {
+                    "id": "example", "name": "Mix",
+                    "upmix": {
+                      "mode": "AdaptiveCinema", "intensity": 0.75, "dialogFocus": 0.25,
+                      "centerGainDb": -0.5, "centerWidth": 0.5, "preserveFront": true,
+                      "frontWidth": 0.875, "surroundLevelDb": -5, "frontRearBalance": 0.125,
+                      "decorrelation": 0.75, "rearDelayMs": 14, "rearHighPassHz": 90, "rearLowPassHz": 8500,
+                      "sensitivity": 0.25, "attackMs": 11, "releaseMs": 150, "bandLowHz": 175, "bandHighHz": 3500,
+                      "lowBandIntensity": 0.25, "midBandIntensity": 0.75, "highBandIntensity": 0.5,
+                      "allSpeakerFill": true, "allSpeakerFillDb": -16
+                    },
+                    "native": "DownmixToStereoAndUpmix", "nightMode": true, "nightThresholdDb": -22,
+                    "nightRatio": 2, "factory": true
+                  },
+                  "routing": {
+                    "nodes": [{
+                      "id": "FC", "kind": "Input", "name": "Center", "group": "Front",
+                      "filters": [{"type": "Peak", "family": "Biquad", "frequency": 900, "frequency2": 1400,
+                                   "q": 1.25, "gainDb": -1, "order": 2, "bypass": true}],
+                      "gainDb": -2, "invert": true, "delayMs": 3, "mute": true
+                    }, {
+                      "id": "pair:0", "kind": "Output", "name": "First", "group": "Front",
+                      "filters": [], "gainDb": -1, "invert": false, "delayMs": 2, "mute": false
+                    }],
+                    "links": [{
+                      "id": "route", "from": "FC", "to": "pair:0", "action": "Redirect", "filters": [],
+                      "bandLowHz": 50, "bandHighHz": 150, "bandFamily": "Butterworth", "bandOrder": 2,
+                      "gainDb": -3, "invert": true, "delayMs": 4, "mute": true, "solo": true, "bypass": true
+                    }]
+                  },
+                  "bass": {
+                    "enabled": false, "bassBusId": "Low", "crossoverHz": 95, "family": "Butterworth", "order": 2,
+                    "smallChannels": ["FC"], "channelCrossoverHz": {"FC": 87.5}, "lfeInputId": "Sub",
+                    "lfe": "RedirectedOnly", "lfeGainDb": -5, "lfeLowPassHz": 110,
+                    "destinations": [{"outputId": "pair:0", "gainDb": -4, "invert": true, "delayMs": 8}],
+                    "sharedHardwareSubwoofer": false
+                  },
+                  "limiterThresholdDbfs": -2.5
+                }
+                """;
+
+            string expected = Json.Write(Json.Parse(original));
+            string json = original;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var imported = ProfileJson.Read(json);
+                Assert.Empty(imported.Errors);
+                Assert.Empty(imported.Warnings);
+                json = ProfileJson.Write(imported.Profile);
+                Assert.Equal(expected, json);
+            }
+        }
+
         [Fact]
         public void OwnerSetupRoundTripsExactly()
         {
