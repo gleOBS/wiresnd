@@ -1912,6 +1912,24 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void RepeatedStopWhileOpeningReleasesEachRequest()
+        {
+            using (var srv = new StallServer())
+            using (var rig = new Rig())
+            {
+                for (int attempt = 1; attempt <= 3; attempt++)
+                {
+                    Assert.Equal(200, rig.SetAndPlay(srv.Url("/hang.wav")).Status);
+                    Assert.True(Until(() => srv.Requests == attempt, 3000));
+                    Assert.Equal(200, rig.Avt("Stop").Status);
+                    Assert.Equal(200, rig.Avt("Stop").Status);
+                    Assert.True(Until(() => srv.ClosedByClient == attempt, 2000));
+                    Assert.Equal("STOPPED", rig.State);
+                }
+            }
+        }
+
+        [Fact]
         public void SourceThatStopsSendingData_FailsAfterTheNoDataLimit()
         {
             using (var srv = new StallServer())
