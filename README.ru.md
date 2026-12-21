@@ -5,7 +5,7 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 823](https://img.shields.io/badge/tests-823-brightgreen)
+![Тесты: 1030](https://img.shields.io/badge/tests-1030-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)
@@ -37,6 +37,10 @@ WireSnd берёт звук одного ПК с Windows и воспроизво
   приёмник Bluetooth A2DP (Windows 10 2004+).
 - По умолчанию выключено; правила «разрешить/заблокировать» для каждого устройства. Выключенная служба не открывает
   портов и не объявляется в сети.
+
+**Домашний кинотеатр (предварительная версия)**
+- Один ПК играет схему от 2.0 до 7.1 через несколько выходов Windows сразу, например звуковую карту и телевизор по HDMI.
+- Мастер настройки, проверка каналов, измерение задержек микрофоном, сохранённые профили.
 
 **Безопасность**
 - Когда задан ключ связки, WireSnd подписывает команды и шифрует звук. Подключиться к связке и управлять ею могут только ПК с этим ключом.

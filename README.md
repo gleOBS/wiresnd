@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 823](https://img.shields.io/badge/tests-823-brightgreen)
+![Tests: 1030](https://img.shields.io/badge/tests-1030-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -35,6 +35,10 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
 - AirPlay 1 receiver (iPhone, iPad, Mac), DLNA/UPnP MediaRenderer (Android players, Windows "Cast to device"),
   Bluetooth A2DP receiver (Windows 10 2004+).
 - Off by default; per-device allow/block rules. A disabled service opens no ports and announces nothing.
+
+**Home Cinema (preview)**
+- One PC plays 2.0 to 7.1 through several Windows outputs at once, for example a sound card and an HDMI TV.
+- Setup wizard, channel test, delay measurement with a microphone, saved profiles.
 
 **Security**
 - With a group key, WireSnd authenticates control traffic and encrypts audio. Only PCs with that key can join or control the group.
