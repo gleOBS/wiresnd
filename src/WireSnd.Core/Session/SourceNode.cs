@@ -1299,6 +1299,7 @@ namespace WireSnd.Core.Session
                 sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, IPAddress.Any.GetAddressBytes());
             }
             catch (SocketException) { }
+            catch (ObjectDisposedException) { }   // Dispose closed the socket between two interfaces
         }
 
         // ---- "who is the source?": a sink asks, the source answers with an addressed beacon ----
