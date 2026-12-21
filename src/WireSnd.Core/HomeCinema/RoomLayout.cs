@@ -57,6 +57,18 @@ namespace WireSnd.Core.HomeCinema
                 if (pair.Channels == 2)
                 {
                     var satellites = Speakers.Suggest((uint)quad.ReportedMask, 4, out _);
+                    // Only an explicit mask can suggest LFE here; that slot never gets a satellite.
+                    if (satellites.Contains("LFE"))
+                    {
+                        bool surround = satellites.Contains("SL") && satellites.Contains("SR") ||
+                            satellites.Contains("BL") && satellites.Contains("BR");
+                        bool front = satellites.Contains("FL") && satellites.Contains("FR");
+                        var others = (surround && !front ? new[] { "FL", "FR" } : SidePair).ToList();
+                        var own = remaining.Except(others).ToList();
+                        Set(quad, Map(quad, own, own.Count, true));
+                        Set(pair, Map(pair, others, 2, true));
+                        return;
+                    }
                     if (!satellites.Contains("FL") || !satellites.Contains("FR") ||
                         !(satellites.Contains("SL") && satellites.Contains("SR") ||
                           satellites.Contains("BL") && satellites.Contains("BR")))

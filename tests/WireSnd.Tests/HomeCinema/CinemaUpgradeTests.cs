@@ -496,5 +496,69 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal<float>([1f, 1f], data[0]);
             Assert.Equal((0, 0), signal.Current);
         }
+
+        static HardwareProfile QuadAndPair(int mask, bool pairFirst)
+        {
+            var hw = pairFirst ? Hardware(2, 4) : Hardware(4, 2);
+            hw.Devices.Single(d => d.Channels == 4).ReportedMask = mask;
+            return hw;
+        }
+
+        public static TheoryData<int, bool, string, string, string> LfeQuadRooms()
+        {
+            var data = new TheoryData<int, bool, string, string, string>();
+            foreach (var (mask, quad, pair) in new[]
+            {
+                (0x0F, "FL FR FC LFE", "SL SR"), (0x10B, "FL FR LFE FC", "SL SR"),
+                (0x3C, "FC LFE BL BR", "FL FR"), (0x60C, "FC LFE SL SR", "FL FR")
+            })
+                foreach (bool pairFirst in new[] { false, true })
+                {
+                    data.Add(mask, pairFirst, "5.0", quad.Replace("LFE", "-"), pair);
+                    data.Add(mask, pairFirst, "5.1", quad, pair);
+                }
+            return data;
+        }
+
+        [Theory]
+        [MemberData(nameof(LfeQuadRooms))]
+        public void ReportedSubwooferSlotNeverReceivesASatellite(
+            int mask, bool pairFirst, string room, string quadRoles, string pairRoles)
+        {
+            var hw = QuadAndPair(mask, pairFirst);
+            var order = hw.Devices.ToList();
+            RoomLayout.Assign(hw, room);
+            Assert.Equal(order, hw.Devices);
+            var quad = hw.Devices.Single(d => d.Channels == 4);
+            var pair = hw.Devices.Single(d => d.Channels == 2);
+            Assert.Equal(quadRoles.Split(' '), quad.Assignments);
+            Assert.Equal(pairRoles.Split(' '), pair.Assignments);
+
+            var profile = Speakers.Build(hw);
+            Assert.Equal(room, RoomLayout.Describe(profile));
+            var engine = new HomeCinemaEngine(profile, 48000, ChannelLayout.Stereo);
+            var input = Enumerable.Range(0, 9600).Select(i => (float)(0.25 * Math.Sin(i * (i % 2 == 0 ? 0.01 : 0.013)))).ToArray();
+            var outputs = hw.Devices.Select(d => new float[d.Channels * 4800]).ToArray();
+            for (int i = 0; i < 4; i++) engine.Process(input, 4800, outputs);
+            for (int d = 0; d < hw.Devices.Count; d++)
+                for (int c = 0; c < hw.Devices[d].Channels; c++)
+                {
+                    bool sounds = outputs[d].Where((_, i) => i % hw.Devices[d].Channels == c).Any(x => x != 0);
+                    Assert.Equal(hw.Devices[d].Assignments[c] != "-", sounds);
+                }
+        }
+
+        [Theory]
+        [InlineData(0, false, "5.0", "FC FC")]
+        [InlineData(0, true, "5.1", "FC LFE")]
+        [InlineData(0x33, false, "5.1", "FC LFE")]
+        [InlineData(0x33, true, "5.0", "FC FC")]
+        public void QuadWithoutReportedSubwooferKeepsFourSatellites(int mask, bool pairFirst, string room, string pairRoles)
+        {
+            var hw = QuadAndPair(mask, pairFirst);
+            RoomLayout.Assign(hw, room);
+            Assert.Equal("FL FR BL BR".Split(' '), hw.Devices.Single(d => d.Channels == 4).Assignments);
+            Assert.Equal(pairRoles.Split(' '), hw.Devices.Single(d => d.Channels == 2).Assignments);
+        }
     }
 }
