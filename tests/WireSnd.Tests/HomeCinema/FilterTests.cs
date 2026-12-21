@@ -109,6 +109,21 @@ namespace WireSnd.Tests.HomeCinema
             for (int i = 0; i < 48000 * 10; i++) last = c.Process(0.0);
             Assert.Equal(0.0, last);
         }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        public void BesselWorksUpToTheHighestAllowedFrequency(int order)
+        {
+            foreach (var hz in new[] { 10000.0, 16000, FilterSpec.MaxFrequency(48000) })
+            {
+                var lp = FilterDesign.Design(FilterSpec.LowPass(hz, FilterFamily.Bessel, order), 48000);
+                var hp = FilterDesign.Design(FilterSpec.HighPass(hz, FilterFamily.Bessel, order), 48000);
+                Assert.InRange(FilterDesign.Db(FilterDesign.Response(lp, hz, 48000)), -3.2, -2.8);
+                Assert.InRange(FilterDesign.Db(FilterDesign.Response(hp, hz, 48000)), -3.2, -2.8);
+            }
+        }
     }
 
     public class CrossoverTests

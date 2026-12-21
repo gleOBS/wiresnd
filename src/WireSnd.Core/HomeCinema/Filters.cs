@@ -262,7 +262,8 @@ namespace WireSnd.Core.HomeCinema
                 case FilterFamily.Bessel:
                     foreach (var (m, q) in BesselSections[order])
                     {
-                        double fc = high ? f / m : f * m;
+                        // Scale the pre-warped cutoff, not the frequency in Hz: f · m can pass Nyquist and turn unstable.
+                        double fc = fs / Math.PI * Math.Atan(Math.Tan(Math.PI * f / fs) * (high ? 1 / m : m));
                         s.Add(double.IsNaN(q) ? (high ? HighPass1(fs, fc) : LowPass1(fs, fc)) : (high ? HighPass2(fs, fc, q) : LowPass2(fs, fc, q)));
                     }
                     break;
