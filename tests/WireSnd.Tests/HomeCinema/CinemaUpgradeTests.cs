@@ -18,6 +18,18 @@ namespace WireSnd.Tests.HomeCinema
         };
 
         [Fact]
+        public void InvalidSetupArgumentsIdentifyTheRejectedField()
+        {
+            var hardware = Hardware(2);
+            Assert.Throws<ArgumentException>("name", () => RoomLayout.Fits(hardware, "invalid"));
+            Assert.Throws<ArgumentException>("name", () => RoomLayout.Assign(hardware, "7.1"));
+            Assert.Throws<ArgumentException>("channels", () => Speakers.Layout(SpeakerScheme.Quad, 2));
+            var library = new ProfileLibrary(System.IO.Path.GetTempPath());
+            Assert.Throws<ArgumentException>("name", () => library.Read("../invalid"));
+            Assert.Throws<ArgumentNullException>("profile", () => library.Write("invalid", null, false));
+        }
+
+        [Fact]
         public void InvalidFrameCountsDoNotStartProcessingOrChangeSamples()
         {
             var hw = Hardware(2);

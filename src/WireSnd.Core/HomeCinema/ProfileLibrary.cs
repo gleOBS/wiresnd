@@ -19,7 +19,7 @@ namespace WireSnd.Core.HomeCinema
 
         string FileFor(string name)
         {
-            if (!Valid(name)) throw new ArgumentException(nameof(name));
+            if (!Valid(name)) throw new ArgumentException("Invalid profile name", nameof(name));
             return Path.Combine(directory, Prefix + name + ".json");
         }
 
@@ -34,8 +34,9 @@ namespace WireSnd.Core.HomeCinema
         public void Write(string name, HomeCinemaProfile profile, bool replace)
         {
             string path = FileFor(name);
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
             string json = ProfileJson.Write(profile);
-            if (ProfileJson.Read(json).Profile == null) throw new ArgumentException(nameof(profile));
+            if (ProfileJson.Read(json).Profile == null) throw new ArgumentException("Invalid profile data", nameof(profile));
             Directory.CreateDirectory(directory);
             string temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
             try

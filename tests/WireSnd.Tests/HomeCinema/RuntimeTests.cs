@@ -123,7 +123,7 @@ namespace WireSnd.Tests.HomeCinema
             }
             public void Dispose() => Disposed = true;
             public float[] Channel(int c) => Played.Where((v, i) => i % Channels == c).ToArray();
-            public void Fail() => Failed?.Invoke(new Exception("x"));
+            public void Fail() => Failed?.Invoke(new InvalidOperationException("output failed"));
         }
 
         [Fact]
@@ -152,7 +152,7 @@ namespace WireSnd.Tests.HomeCinema
             runtime.Failed += errors.Add;
             runtime.Start();
             runtime.Dispose();
-            cap.Fail(new Exception("late capture"));
+            cap.Fail(new InvalidOperationException("late capture"));
             secondary.Fail();
             Assert.Empty(errors);
             Assert.False(cap.HasListeners);

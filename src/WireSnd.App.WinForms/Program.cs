@@ -44,7 +44,7 @@ namespace WireSnd.App.WinForms
             {
                 var ex = e.ExceptionObject as Exception;
                 Dump(L.T(e.IsTerminating ? "app.exTerminating" : "app.exUnhandled"),
-                    ex ?? new Exception(Convert.ToString(e.ExceptionObject)));
+                    ex ?? new InvalidOperationException(Convert.ToString(e.ExceptionObject, L.Culture)));
             };
             TaskScheduler.UnobservedTaskException += (s, e) =>
             {

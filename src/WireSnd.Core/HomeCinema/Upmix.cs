@@ -31,7 +31,7 @@ namespace WireSnd.Core.HomeCinema
         public double Intensity = 1;
         /// <summary>How much of the centred (equal and correlated L/R) content moves to the centre speaker.</summary>
         public double DialogFocus = 0.7;
-        public double CenterGainDb = 0;
+        public double CenterGainDb;
         /// <summary>0 = extracted centre leaves the fronts completely; 1 = fronts keep it too (wide, phantom + real centre).</summary>
         public double CenterWidth = 0.3;
         /// <summary>Fronts keep the original L/R untouched (centre is added, not taken out).</summary>
@@ -47,7 +47,7 @@ namespace WireSnd.Core.HomeCinema
         public double RearDelayMs = 10;
         public double RearHighPassHz = 100;
         /// <summary>0 = none.</summary>
-        public double RearLowPassHz = 0;
+        public double RearLowPassHz;
         /// <summary>Centeredness (0…1) below which nothing is steered to the centre. Higher = only clearly centred sound.</summary>
         public double Sensitivity = 0.3;
         public double AttackMs = 15;
@@ -55,7 +55,7 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Band edges for Adaptive Cinema; voice band for Voice Surround.</summary>
         public double BandLowHz = 200, BandHighHz = 4000;
         /// <summary>Per-band strength of steering and ambience (low, mid, high) for the three-band modes.</summary>
-        public double LowBandIntensity = 0, MidBandIntensity = 1, HighBandIntensity = 0.6;
+        public double LowBandIntensity, MidBandIntensity = 1, HighBandIntensity = 0.6;
         /// <summary>Voice Surround and Adaptive Cinema: quiet copy of the mid signal on the rears so mono sound uses every speaker.</summary>
         public bool AllSpeakerFill;
         public double AllSpeakerFillDb = -18;

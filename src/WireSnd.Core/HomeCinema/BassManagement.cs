@@ -37,7 +37,7 @@ namespace WireSnd.Core.HomeCinema
         /// LFE level. Film tracks record LFE 10 dB low and a decoder normally adds +10 dB in band; whether this chain
         /// already does is unknown, so the safe start is 0 dB and the user raises it after listening/measuring.
         /// </summary>
-        public double LfeGainDb = 0;
+        public double LfeGainDb;
         /// <summary>LFE low-pass (Hz); 0 = none. Separate from the main channels' crossover.</summary>
         public double LfeLowPassHz = 120;
         public List<BassDestination> Destinations = new List<BassDestination>();

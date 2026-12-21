@@ -48,7 +48,7 @@ namespace WireSnd.Core.HomeCinema
                 case SpeakerScheme.Rear: names = new[] { "SL", "SR" }; break;
                 default: names = Array.Empty<string>(); break;
             }
-            if (names.Length > channels) throw new ArgumentException(nameof(channels));
+            if (names.Length > channels) throw new ArgumentException("Too few channels for this speaker scheme", nameof(channels));
             return names.Concat(Enumerable.Repeat("-", channels - names.Length)).ToList();
         }
 

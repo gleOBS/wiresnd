@@ -12,7 +12,7 @@ namespace WireSnd.Core.HomeCinema
 
         static string[] Roles(string name)
         {
-            if (!Names.Contains(name)) throw new ArgumentException(nameof(name));
+            if (!Names.Contains(name)) throw new ArgumentException("Unknown room layout", nameof(name));
             int count = name[0] - '0';
             var roles = new List<string> { "FL", "FR" };
             if (count % 2 == 1) roles.Add("FC");
@@ -44,7 +44,7 @@ namespace WireSnd.Core.HomeCinema
         // Reserve at least one position per selected device. This only modifies the wizard's draft.
         public static void Assign(HardwareProfile hardware, string name)
         {
-            if (!Fits(hardware, name)) throw new ArgumentException(nameof(name));
+            if (!Fits(hardware, name)) throw new ArgumentException("Layout does not fit the selected outputs", nameof(name));
             var remaining = Roles(name).ToList();
             // A quad plus a stereo TV is common. Keep the four satellites together even if
             // the TV is the master. Two speakers sharing FC receive the existing fold gain.
