@@ -16,11 +16,11 @@ namespace WireSnd.Core.Net
 
     public sealed class NetConfig
     {
-        public int MediaPort = Ports.Media;
-        public int ClockPort = Ports.Clock;
-        public int DiscoveryPort = Ports.Discovery;
+        public int MediaPort { get; set; } = Ports.Media;
+        public int ClockPort { get; set; } = Ports.Clock;
+        public int DiscoveryPort { get; set; } = Ports.Discovery;
         /// <summary>Multicast group the source also announces itself on (discovery port) and sinks join; null = off.</summary>
-        public IPAddress MulticastGroup = IPAddress.Parse("239.255.47.2");
+        public IPAddress MulticastGroup { get; set; } = IPAddress.Parse("239.255.47.2");
     }
 
     public static class UdpSockets

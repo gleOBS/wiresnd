@@ -81,11 +81,11 @@ namespace WireSnd.Core.Session
         const long CommandTimeoutNs = 5_000_000_000L;   // …until the list shows its result, for 5 s at most
 
         /// <summary>Jitter buffer of the network mode; null for the sink on the source PC.</summary>
-        public readonly FrameJitterBuffer Buffer;
+        public FrameJitterBuffer Buffer { get; }
         /// <summary>Direct PCM feed from the source on this PC; null in network mode.</summary>
-        public readonly PcmFrameBuffer LocalBuffer;
-        public readonly PlayoutEngine Playout;
-        public readonly bool IsLocal;
+        public PcmFrameBuffer LocalBuffer { get; }
+        public PlayoutEngine Playout { get; }
+        public bool IsLocal { get; }
 
         readonly object outputGate = new object();   // output and started: SetOutput vs Start vs Dispose
         IAudioOutput output;

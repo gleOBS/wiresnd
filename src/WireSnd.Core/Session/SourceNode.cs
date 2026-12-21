@@ -23,13 +23,13 @@ namespace WireSnd.Core.Session
 
     public sealed class SourceOptions
     {
-        public string Name = "";
-        public StreamCodec Codec = StreamCodec.Opus;
-        public int Bitrate = 160_000;
-        public bool DelayAuto = true;
-        public int DelayMs = DelayPolicy.DefaultDelayMs;
+        public string Name { get; set; } = "";
+        public StreamCodec Codec { get; set; } = StreamCodec.Opus;
+        public int Bitrate { get; set; } = 160_000;
+        public bool DelayAuto { get; set; } = true;
+        public int DelayMs { get; set; } = DelayPolicy.DefaultDelayMs;
         /// <summary>Pass phrase of the group; empty = no protection (see <see cref="SourceNode.GroupKey"/>).</summary>
-        public string GroupKey = "";
+        public string GroupKey { get; set; } = "";
     }
 
     /// <summary>
@@ -156,7 +156,7 @@ namespace WireSnd.Core.Session
         /// <summary>Tests: what the sinks ask for, without running the housekeeping that recomputes it.</summary>
         internal void TestSetWanted(int ms, string room) { wantedRoom = room; wantedBySinks = ms; }
 
-        public readonly string Name;
+        public string Name { get; }
         public long FramesSent, SilentFrames, CaptureBlocks, Retransmits, BytesSent;
         public int SinkCount => targets.Length;
         public uint StreamId => streamId;

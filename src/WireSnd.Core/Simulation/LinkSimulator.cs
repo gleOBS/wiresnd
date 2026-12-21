@@ -5,14 +5,17 @@ namespace WireSnd.Core.Simulation
     /// <summary>One direction of a link: base delay, exponential jitter, rare spikes, Gilbert–Elliott bursty loss.</summary>
     public sealed class LinkProfile
     {
-        public string Name = "custom";
-        public double BaseDelayMs;
-        public double JitterMeanMs;
-        public double SpikeProb;
-        public double SpikeMinMs, SpikeMaxMs;
-        public double PGoodToBad, PBadToGood;
-        public double LossInGood, LossInBad;
-        public bool Fifo = true;
+        public string Name { get; set; } = "custom";
+        public double BaseDelayMs { get; set; }
+        public double JitterMeanMs { get; set; }
+        public double SpikeProb { get; set; }
+        public double SpikeMinMs { get; set; }
+        public double SpikeMaxMs { get; set; }
+        public double PGoodToBad { get; set; }
+        public double PBadToGood { get; set; }
+        public double LossInGood { get; set; }
+        public double LossInBad { get; set; }
+        public bool Fifo { get; set; } = true;
 
         public static LinkProfile Ideal() => new LinkProfile { Name = "ideal", BaseDelayMs = 0.1 };
 

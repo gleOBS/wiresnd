@@ -12,9 +12,9 @@ namespace WireSnd.Core.Profiling
 {
     public sealed class ProbeParams
     {
-        public int DurationMs = 30_000;
-        public int Rate = 50;            // packets per second (20 ms frames)
-        public int PacketSize = 1200;    // ~160 kbit/s Opus frame + two RED copies
+        public int DurationMs { get; set; } = 30_000;
+        public int Rate { get; set; } = 50;            // packets per second (20 ms frames)
+        public int PacketSize { get; set; } = 1200;    // ~160 kbit/s Opus frame + two RED copies
 
         internal static bool Valid(long durationMs, int rate, int size) =>
             durationMs > 0 && durationMs <= 3_600_000 && rate >= 1 && rate <= 1000 && size >= 64 && size <= 1472;
@@ -32,13 +32,13 @@ namespace WireSnd.Core.Profiling
     /// <summary>Raw arrivals in arrival order.</summary>
     public sealed class ProbeRecording
     {
-        public uint[] Seq;
-        public long[] SrcTimeNs;     // sender clock
-        public long[] ArrivalNs;     // receiver clock
-        public int Count;
-        public long TotalSent = -1;  // from ProbeStop; -1 if it never arrived
-        public int Rate;
-        public int PacketSize;
+        public uint[] Seq { get; set; }
+        public long[] SrcTimeNs { get; set; }     // sender clock
+        public long[] ArrivalNs { get; set; }     // receiver clock
+        public int Count { get; set; }
+        public long TotalSent { get; set; } = -1;  // from ProbeStop; -1 if it never arrived
+        public int Rate { get; set; }
+        public int PacketSize { get; set; }
     }
 
     /// <summary>Source side of the profiler: streams media-sized packets to whoever asks.</summary>
