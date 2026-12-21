@@ -88,7 +88,8 @@ namespace WireSnd.Probe
                     try { Clock?.Dispose(); }
                     finally
                     {
-                        if (TimerActive) timeEndPeriod(1);
+                        if (TimerActive && timeEndPeriod(1) != 0)
+                            System.Diagnostics.Trace.TraceWarning("timeEndPeriod failed");
                         TimerActive = false;
                     }
                 }

@@ -97,8 +97,8 @@ namespace WireSnd.Platform.Windows
                 try
                 {
                     var d = en.GetDefaultAudioEndpoint(flow, ERole.Multimedia);
-                    defaultId = d.GetId();
-                    CoreAudio.Release(d);
+                    try { defaultId = d.GetId(); }
+                    finally { CoreAudio.Release(d); }
                 }
                 catch (COMException) { }   // no output devices at all
 
@@ -132,7 +132,11 @@ namespace WireSnd.Platform.Windows
                 var key = CoreAudio.PKEY_Device_FriendlyName;
                 store.GetValue(ref key, out var pv);
                 try { return pv.vt == 31 ? Marshal.PtrToStringUni(pv.pointer) : null; }   // VT_LPWSTR
-                finally { CoreAudio.PropVariantClear(ref pv); }
+                finally
+                {
+                    if (CoreAudio.PropVariantClear(ref pv) < 0)
+                        System.Diagnostics.Trace.TraceWarning("PropVariantClear failed for the friendly name");
+                }
             }
             catch (COMException) { return null; }
             finally { CoreAudio.Release(store); }
