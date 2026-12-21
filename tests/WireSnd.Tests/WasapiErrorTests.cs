@@ -24,7 +24,7 @@ namespace WireSnd.Tests
 
             Assert.Equal(hr, described.HResult);
             Assert.Contains(WasapiError.Decode(hr), described.Message);
-            Assert.Contains("0x" + code.ToString("X8"), described.Message);
+            Assert.Contains("0x" + code.ToString("X8", System.Globalization.CultureInfo.InvariantCulture), described.Message);
         }
 
         [Fact]

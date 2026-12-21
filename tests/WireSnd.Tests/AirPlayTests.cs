@@ -1570,7 +1570,7 @@ namespace WireSnd.Tests
         {
             // 37 one-byte characters and a four-byte one: one byte over the 63 of a DNS label
             using var mdns = new MdnsResponder("_raop._tcp.local", "021122334455@", new string('a', 47) + "\U0001F3B5", "h.local", 5000,
-                new[] { "a=b" }, new MdnsOptions { Interfaces = new List<MdnsInterface>() }, null);
+                Array.Empty<string>(), new MdnsOptions { Interfaces = new List<MdnsInterface>() }, null);
             string label = mdns.InstanceLabel;
             Assert.Equal(label, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(label)));
             Assert.Equal("021122334455@" + new string('a', 47), label);

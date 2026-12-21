@@ -125,7 +125,7 @@ namespace WireSnd.Tests.HomeCinema
             var saved = Profile(0);
             Assert.Equal(0, Speakers.Build(saved.Hardware.Clone(), saved).Hardware.CenterStereo);
             var moved = saved.Hardware.Clone();
-            moved.Devices[0].Assignments = new[] { "FL", "FR", "SL", "SR" }.ToList();
+            moved.Devices[0].Assignments = ["FL", "FR", "SL", "SR"];
             Assert.Equal(0, Speakers.Build(moved, saved).Hardware.CenterStereo);
         }
 
