@@ -76,8 +76,9 @@ namespace WireSnd.Platform.Windows
         [MethodImpl(MethodImplOptions.NoInlining)]
         static string ProbeApi() => WinRtBluetoothBackend.ProbeApi();
 
+        // Keep WinRT types out of Start's signature dependencies, even when the JIT resolves this call.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static WinRtBluetoothBackend CreateBackend(IBluetoothHost host) => new WinRtBluetoothBackend(host);
+        static IBluetoothBackend CreateBackend(IBluetoothHost host) => new WinRtBluetoothBackend(host);
 #else
         static IBluetoothBackend CreateBackend(IBluetoothHost host) => throw new PlatformNotSupportedException(unsupportedReason);
 #endif
@@ -155,7 +156,7 @@ namespace WireSnd.Platform.Windows
             IBluetoothBackend b;
             try { b = CreateBackend(new Host(this)); }
             catch (Exception ex) { throw new InvalidOperationException(L.T("bt.unavailable", ex.GetType().Name), ex); }
-                        lock (sync)
+            lock (sync)
             {
                 if (disposed) { SafeDispose(b); return; }
                 backend = b;
