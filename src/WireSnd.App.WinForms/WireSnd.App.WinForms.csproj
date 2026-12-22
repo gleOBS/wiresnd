@@ -8,8 +8,8 @@
     <RootNamespace>WireSnd.App.WinForms</RootNamespace>
     <ApplicationIcon>WireSnd.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3.2</Version>
-    <InformationalVersion>0.3.2</InformationalVersion>
+    <Version>0.3.3</Version>
+    <InformationalVersion>0.3.3</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
