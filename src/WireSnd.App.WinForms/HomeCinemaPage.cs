@@ -13,7 +13,7 @@ using WireSnd.Platform.Windows;
 
 namespace WireSnd.App.WinForms
 {
-    sealed partial class HomeCinemaPage : UserControl
+    sealed partial class HomeCinemaPage : Ui.ScrollPage
     {
         static string ProfilePath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WireSnd", "homecinema.json");
@@ -491,7 +491,7 @@ namespace WireSnd.App.WinForms
                 style(router);
             }
             else router.Visible = !router.Visible;
-            if (router.Visible) ScrollControlIntoView(router);
+            if (router.Visible) Reveal(router);
         }
 
         /// <summary>The router editor checked the graph; a running engine takes it with a crossfade, no restart.</summary>

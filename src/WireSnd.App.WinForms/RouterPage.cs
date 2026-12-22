@@ -189,7 +189,8 @@ namespace WireSnd.App.WinForms
             response.Visible = true;
             response.Select();
             for (Control p = Parent; p != null; p = p.Parent)
-                if (p is ScrollableControl scroll && scroll.AutoScroll) scroll.ScrollControlIntoView(response);
+                if (p is Ui.ScrollPage page) page.Reveal(response);
+                else if (p is ScrollableControl scroll && scroll.AutoScroll) scroll.ScrollControlIntoView(response);
             if (errors.Count > 0) txtResult.Text = string.Join(Environment.NewLine, errors);
             else if (built == null) txtResult.Text = L.T("hc.router.invalid");
         }
