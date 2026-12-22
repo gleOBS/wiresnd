@@ -47,7 +47,8 @@ namespace WireSnd.App.WinForms
         SpeakerLevel[] readings = Array.Empty<SpeakerLevel>();
         SpeakerPosition remembered;
         readonly CinemaChannelChoice channelChoice = new CinemaChannelChoice();
-        bool editing, rememberedBoth;
+        int rememberedOther = -1;
+        bool editing;
         string roomName;
         Position Choice => channelChoice.Index < 0 ? null : positions[channelChoice.Index];
 
@@ -292,10 +293,9 @@ namespace WireSnd.App.WinForms
                     Edit = c < dev.Trims.Count ? dev.Trims[c].Clone() : new ChannelTrim() });
             }
             speaker.Items.AddRange(positions.ToArray());
-            int index = step != 0 || positions.Count == 0 ? -1 :
-                remembered == null ? 0 : selection.Find(remembered.DeviceKey, remembered.Channel);
-            channelChoice.Select(index, rememberedBoth && selection.Pair(index) != null);
-            speaker.SelectedIndex = index;
+            if (step == 0) channelChoice.Restore(selection, remembered, rememberedOther);
+            else channelChoice.Select(-1, false);
+            speaker.SelectedIndex = channelChoice.Index;
             ChooseSpeaker();
             dialogLevel.Value = (decimal)hw.DialogDb;
             subLevel.Value = (decimal)hw.BassDb;
@@ -334,7 +334,7 @@ namespace WireSnd.App.WinForms
             if (step == 0)
             {
                 remembered = Choice.Target;
-                rememberedBoth = channelChoice.Both;
+                rememberedOther = Other?.Channel ?? -1;
             }
             editing = true;
             sideBoth.Checked = Other != null;

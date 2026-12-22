@@ -1,3 +1,5 @@
+using WireSnd.Core.HomeCinema;
+
 namespace WireSnd.App.WinForms
 {
     // Native list navigation may change SelectedIndex before Enter or Escape.
@@ -6,6 +8,16 @@ namespace WireSnd.App.WinForms
     {
         public int Index { get; private set; } = -1;
         public bool Both { get; private set; }
+
+        public void Restore(SpeakerSelection map, SpeakerPosition previous, int otherChannel)
+        {
+            int index = previous == null ? (map.Positions.Count == 0 ? -1 : 0) :
+                map.Find(previous.DeviceKey, previous.Channel);
+            // The same primary channel can belong to a different pair after setup.
+            bool both = otherChannel >= 0 && map.Pair(index) is (int left, int right) &&
+                map.Positions[index == left ? right : left].Channel == otherChannel;
+            Select(index, both);
+        }
 
         public bool Select(int index, bool both, bool preview = false)
         {

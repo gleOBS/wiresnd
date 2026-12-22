@@ -1,10 +1,36 @@
 using WireSnd.App.WinForms;
+using WireSnd.Core.HomeCinema;
 using Xunit;
 
 namespace WireSnd.Tests.HomeCinema
 {
     public class CinemaRefreshTests
     {
+        [Fact]
+        public void ReopeningSetupCannotExtendPairedEditsToANewSpeaker()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var tv = profile.Hardware.Devices[1];
+            tv.Channels = 3;
+            tv.Assignments = ["FC", "FC", "-"];
+            var original = SpeakerSelection.Build(profile);
+            var primary = original.Positions[original.Find(tv.Key, 0)];
+            var choice = new CinemaChannelChoice();
+            profile.Hardware.Devices.Reverse();
+            choice.Restore(SpeakerSelection.Build(profile), primary, 1);
+            Assert.Equal(0, choice.Index);
+            Assert.True(choice.Both);
+
+            tv.Assignments = ["FC", "-", "FC"];
+            choice.Restore(SpeakerSelection.Build(profile), primary, 1);
+            Assert.Equal(0, choice.Index);
+            Assert.False(choice.Both);
+            tv.Assignments = ["-", "FC", "FC"];
+            choice.Restore(SpeakerSelection.Build(profile), primary, 1);
+            Assert.Equal(-1, choice.Index);
+            Assert.False(choice.Both);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
