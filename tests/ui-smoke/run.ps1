@@ -9,6 +9,9 @@ using System; using System.Runtime.InteropServices;
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
 }
 '@
@@ -21,8 +24,8 @@ $pages = @(
   @{ Name = 'phones';     Page = 3; Cinema = 0; Dark = 0 }
   @{ Name = 'cinema';     Page = 4; Cinema = 1; Dark = 0 }
   @{ Name = 'cinema-dark';Page = 4; Cinema = 1; Dark = 1 }
-  @{ Name = 'cinema-more';Page = 4; Cinema = 1; Dark = 0; Click = 'pl.advanced'; Focus = 'hc.stereoBass' }
-  @{ Name = 'cinema-more-dark';Page = 4; Cinema = 1; Dark = 1; Click = 'pl.advanced'; Focus = 'hc.stereoBass' }
+  @{ Name = 'cinema-more';Page = 4; Cinema = 1; Dark = 0; Click = 'pl.advanced'; Down = $true }
+  @{ Name = 'cinema-more-dark';Page = 4; Cinema = 1; Dark = 1; Click = 'pl.advanced'; Down = $true }
   @{ Name = 'cinema-setup';Page = 4; Cinema = 1; Dark = 1; Auto = 0; Click = 'hc.setup' }
   @{ Name = 'program';    Page = 5; Cinema = 0; Dark = 0 }
   @{ Name = 'log';        Page = 6; Cinema = 0; Dark = 0 }
@@ -40,6 +43,7 @@ function Find-Control($window, $language, $key) {
 foreach ($language in 'en', 'ru') {
   foreach ($p in $pages) {
     $name = "$($p.Name)-$language"
+    $handle = [IntPtr]::Zero
     Get-ChildItem $data | Remove-Item -Recurse -Force
     Copy-Item (Join-Path $PSScriptRoot 'homecinema.json') $data
     @("LastPage=$($p.Page)", "CinemaMode=$($p.Cinema)", "CinemaAutoPlay=$(if ($p.ContainsKey('Auto')) { $p.Auto } else { 1 })", "DarkTheme=$($p.Dark)", 'WizardDone=1',
@@ -53,12 +57,14 @@ foreach ($language in 'en', 'ru') {
       $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
       if ($p.Click) {
         $control = Find-Control $window $language $p.Click
-        $pattern = $null
-        if ($control.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
-        else { $control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        $handle = [IntPtr]$control.Current.NativeWindowHandle
+        [void][Win]::PostMessage($handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
         Start-Sleep -Milliseconds 700
       }
-      if ($p.Focus) { (Find-Control $window $language $p.Focus).SetFocus(); Start-Sleep -Milliseconds 700 }
+      for ($h = $handle; $p.Down -and $h -ne [IntPtr]::Zero; $h = [Win]::GetParent($h)) {
+        [void][Win]::SendMessage($h, 0x115, [IntPtr]7, [IntPtr]::Zero)   # WM_VSCROLL, SB_BOTTOM
+      }
+      if ($p.Down) { Start-Sleep -Milliseconds 700 }
     } catch { $bad += "$name`: $_" }
     $r = New-Object Win+Rect
     [void][Win]::GetWindowRect($app.MainWindowHandle, [ref]$r)

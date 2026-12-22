@@ -16,7 +16,7 @@ namespace WireSnd.App.WinForms.Ui
         public static Color NavSelected => SystemInformation.HighContrast ? SystemColors.ControlDark : Dark ? Color.FromArgb(53, 58, 67) : Color.FromArgb(219, 229, 242);
         public static Color Text => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.WhiteSmoke : Color.FromArgb(28, 33, 41);
         public static Color TextSub => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(195, 199, 208) : Color.FromArgb(87, 94, 105);
-        public static Color TextDisabled => SystemInformation.HighContrast ? SystemColors.GrayText : Dark ? Color.Silver : Color.Gray;
+        public static Color TextDisabled => SystemInformation.HighContrast ? SystemColors.GrayText : Dark ? Color.FromArgb(140, 146, 158) : Color.Gray;
         public static Color Warn => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(255, 180, 137) : Color.FromArgb(171, 52, 25);
         public static Color Divider => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(76, 80, 90) : Color.FromArgb(218, 224, 232);
         public static Color ButtonBack => SystemInformation.HighContrast ? SystemColors.Window : Dark ? Color.FromArgb(36, 42, 52) : Color.White;
