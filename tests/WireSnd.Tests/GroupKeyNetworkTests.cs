@@ -85,7 +85,16 @@ namespace WireSnd.Tests
         }
 
         /// <summary>Where sample 0 of <see cref="Sig"/> (the one pushed first) sits on the scale of a buffer, or -1.</summary>
-        public static long FindStart(IPlayoutSource buf, long firstSample = 0, long from = 0, long to = 96000)
+        public static long FindStart(IPlayoutSource buf)
+        {
+            // Discovery can take longer than two seconds. Search the same two seconds
+            // around the just-sent signal, without reading ahead into unwritten frames.
+            if (!buf.TryGetAnchor(out long latest, out _)) return -1;
+            long end = (latest + 1) * PcmFrameBuffer.FrameSamples;
+            return FindStart(buf, 0, Math.Max(0, end - 96000), end - 3);
+        }
+
+        public static long FindStart(IPlayoutSource buf, long firstSample, long from, long to)
         {
             var probe = new float[8];
             for (long idx = from; idx < to; idx++)

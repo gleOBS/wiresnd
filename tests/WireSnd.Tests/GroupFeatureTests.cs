@@ -350,6 +350,21 @@ namespace WireSnd.Tests
         // ---- 7a/d: several local sinks on one source ----
 
         [Fact]
+        public void SignalSearchIncludesAudioSentAfterSlowRoomDiscovery()
+        {
+            var b = new PcmFrameBuffer();
+            const int frame = 260;
+            var signal = new float[960];
+            for (int i = 0; i < signal.Length; i++) signal[i] = Kit.Sig(i / 2, i % 2);
+            b.WriteFloat(frame, 2_600_000_000L, signal, false);
+            b.WriteSilence(frame + 70, 3_300_000_000L);
+
+            Assert.Equal(frame * 480, Kit.FindStart(b));
+            Assert.Equal(-1, Kit.FindStart(b, 0, 0, 96000));
+            Kit.AssertSignal(b, frame * 480, 0, 480);
+        }
+
+        [Fact]
         public void SeveralLocalSinksGetTheSameSamplesAndAreControlledSeparately()
         {
             var net = Kit.Ports();
