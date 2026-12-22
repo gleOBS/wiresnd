@@ -8,6 +8,27 @@ namespace WireSnd.Tests.HomeCinema
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
+        public void BrowsingChannelsKeepsThePairUntilCommit(bool commit)
+        {
+            var choice = new CinemaChannelChoice();
+            Assert.True(choice.Select(4, true));
+            for (int tick = 0; tick < 40; tick++)
+            {
+                Assert.False(choice.Select(tick % 6, false, preview: true));
+                Assert.Equal(4, choice.Index);
+                Assert.True(choice.Both);
+            }
+            if (commit) Assert.True(choice.Select(5, false));
+            Assert.Equal(commit ? 5 : 4, choice.Index);
+            Assert.Equal(!commit, choice.Both);
+            Assert.False(choice.Select(choice.Index, choice.Both));
+            Assert.True(choice.Select(4, false)); // closed-list keyboard or a single half on the map
+            Assert.False(choice.Both);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
         public void CancelOrCommitOnlyShowsLatestHintAfterReopening(bool commit)
         {
             var state = new CinemaRefresh();

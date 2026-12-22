@@ -337,6 +337,8 @@ namespace WireSnd.App.WinForms
             return (channels, mask);
         }
 
+        readonly HashSet<string> availableOutputs = new HashSet<string>(StringComparer.Ordinal);
+
         void ReloadEndpoints(bool rebuilding)
         {
             // Keep existing choices on enumeration failure. A successful empty list
@@ -347,6 +349,8 @@ namespace WireSnd.App.WinForms
             if (devices != null || rebuilding)
             {
                 devices = devices ?? new List<AudioDeviceInfo>();
+                availableOutputs.Clear();
+                foreach (var device in devices) availableOutputs.Add(device.Id);
                 Fill(cmbCapture, devices, endpoints.Source);
                 for (int i = 0; i < cmbOutputs.Count; i++)
                     Fill(cmbOutputs[i], devices, endpoints.Output(profile.Hardware.Devices[i]));
@@ -746,7 +750,7 @@ namespace WireSnd.App.WinForms
                         speaker.Items[j] = positions[j];
                     }
                 }
-                device.ReportedMask = made[i].ChannelMask != 0 ? (int)made[i].ChannelMask : checkedHardware.Devices[i].ReportedMask;
+                device.ReportedMask = DeviceSelection.KnownMask(checkedHardware.Devices[i], made[i].ChannelMask);
             }
             if (!waitingForDevice) Save();
             opened = true;

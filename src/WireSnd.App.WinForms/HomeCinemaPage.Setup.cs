@@ -169,7 +169,8 @@ namespace WireSnd.App.WinForms
                     {
                         Name = info.Name, EndpointId = info.Id, Key = old?.Key ?? Guid.NewGuid().ToString("N"),
                         Trims = old?.Clone().Trims ?? new List<ChannelTrim>(),
-                        Channels = count, Assignments = roles, LatencyMs = old?.LatencyMs ?? 0, ReportedMask = (int)mask, Verified = unchanged && old.Verified && old.ReportedMask != 0
+                        Channels = count, Assignments = roles, LatencyMs = old?.LatencyMs ?? 0, ReportedMask = DeviceSelection.KnownMask(old, mask),
+                        Verified = unchanged && old.Verified && old.ReportedMask != 0
                     });
                 }
             }

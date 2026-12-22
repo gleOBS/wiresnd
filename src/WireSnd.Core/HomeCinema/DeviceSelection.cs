@@ -40,6 +40,10 @@ namespace WireSnd.Core.HomeCinema
 
         public string Output(OutputDevice device) => outputs[device.Key].Id;
 
+        // Pass the previous description only for the same endpoint and channel count.
+        public static int KnownMask(OutputDevice previous, uint reported) =>
+            reported != 0 ? (int)reported : previous?.ReportedMask ?? 0;
+
         public bool TrySelect(OutputDevice device, string id, Func<string, (int Channels, uint Mask)> inspect)
         {
             var format = inspect(id);

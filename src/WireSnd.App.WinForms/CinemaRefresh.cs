@@ -1,5 +1,21 @@
 namespace WireSnd.App.WinForms
 {
+    // Native list navigation may change SelectedIndex before Enter or Escape.
+    // Keep the map, meters and trim edits bound to the last committed channel.
+    internal sealed class CinemaChannelChoice
+    {
+        public int Index { get; private set; } = -1;
+        public bool Both { get; private set; }
+
+        public bool Select(int index, bool both, bool preview = false)
+        {
+            if (preview || Index == index && Both == both) return false;
+            Index = index;
+            Both = both;
+            return true;
+        }
+    }
+
     // The UI timer consumes the latest result after the native popup has closed.
     // No posted callbacks or references to disposable wizard controls survive a page change.
     internal sealed class CinemaRefresh

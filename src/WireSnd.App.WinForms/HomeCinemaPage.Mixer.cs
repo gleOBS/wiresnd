@@ -5,7 +5,6 @@ using System.Linq;
 using System.Windows.Forms;
 using WireSnd.Core.HomeCinema;
 using WireSnd.Core.Localization;
-using WireSnd.Platform.Windows;
 
 namespace WireSnd.App.WinForms
 {
@@ -47,9 +46,10 @@ namespace WireSnd.App.WinForms
         SpeakerSelection selection;
         SpeakerLevel[] readings = Array.Empty<SpeakerLevel>();
         SpeakerPosition remembered;
-        bool editing, bothSides;
+        readonly CinemaChannelChoice channelChoice = new CinemaChannelChoice();
+        bool editing, rememberedBoth;
         string roomName;
-        Position Choice => speaker.SelectedItem as Position;
+        Position Choice => channelChoice.Index < 0 ? null : positions[channelChoice.Index];
 
         static NumericUpDown Number(int min, int max) => new NumericUpDown
         {
@@ -77,7 +77,13 @@ namespace WireSnd.App.WinForms
             devicesOpen.CheckedChanged += (s, e) => devicesBox.Visible = step == 0 && devicesOpen.Checked;
             delaysOpen.CheckedChanged += (s, e) => delays.Visible = step == 4 || step == 0 && delaysOpen.Checked;
             map.Picked += Pick;
-            speaker.SelectedIndexChanged += (s, e) => ChooseSpeaker();
+            speaker.SelectedIndexChanged += (s, e) =>
+            {
+                // Keyboard navigation with the list closed can change the index directly.
+                int index = speaker.SelectedIndex;
+                if (index >= 0 && index != channelChoice.Index && channelChoice.Select(index, false, speaker.DroppedDown))
+                    ChooseSpeaker();
+            };
             speaker.SelectionChangeCommitted += (s, e) => Pick(speaker.SelectedIndex, false);   // the list names one speaker
             sideLeft.CheckedChanged += (s, e) => PickSide(sideLeft, false, false);
             sideBoth.CheckedChanged += (s, e) => PickSide(sideBoth, false, true);
@@ -104,8 +110,8 @@ namespace WireSnd.App.WinForms
         {
             get
             {
-                if (!bothSides || !(selection?.Pair(speaker.SelectedIndex) is (int left, int right))) return null;
-                return positions[speaker.SelectedIndex == left ? right : left];
+                if (!channelChoice.Both || !(selection?.Pair(channelChoice.Index) is (int left, int right))) return null;
+                return positions[channelChoice.Index == left ? right : left];
             }
         }
 
@@ -118,14 +124,14 @@ namespace WireSnd.App.WinForms
 
         void Pick(int index, bool both)
         {
-            bothSides = both;
-            if (speaker.SelectedIndex == index) ChooseSpeaker();
-            else speaker.SelectedIndex = index;
+            if (!channelChoice.Select(index, both)) return;
+            speaker.SelectedIndex = index;
+            ChooseSpeaker();
         }
 
         void PickSide(RadioButton button, bool right, bool both)
         {
-            if (!editing && button.Checked && selection.Pair(speaker.SelectedIndex) is (int l, int r)) Pick(right ? r : l, both);
+            if (!editing && button.Checked && selection.Pair(channelChoice.Index) is (int l, int r)) Pick(right ? r : l, both);
         }
 
         bool CenterOnOneSpeaker => Choice != null &&
@@ -286,8 +292,10 @@ namespace WireSnd.App.WinForms
                     Edit = c < dev.Trims.Count ? dev.Trims[c].Clone() : new ChannelTrim() });
             }
             speaker.Items.AddRange(positions.ToArray());
-            if (step == 0 && positions.Count > 0)
-                speaker.SelectedIndex = remembered == null ? 0 : selection.Find(remembered.DeviceKey, remembered.Channel);
+            int index = step != 0 || positions.Count == 0 ? -1 :
+                remembered == null ? 0 : selection.Find(remembered.DeviceKey, remembered.Channel);
+            channelChoice.Select(index, rememberedBoth && selection.Pair(index) != null);
+            speaker.SelectedIndex = index;
             ChooseSpeaker();
             dialogLevel.Value = (decimal)hw.DialogDb;
             subLevel.Value = (decimal)hw.BassDb;
@@ -319,11 +327,15 @@ namespace WireSnd.App.WinForms
         void ChooseSpeaker()
         {
             UpdateSpeakerControls();
-            map.SelectChannel(speaker.SelectedIndex, Other != null);
-            sides.Visible = selection?.Pair(speaker.SelectedIndex) != null;
+            map.SelectChannel(channelChoice.Index, Other != null);
+            sides.Visible = selection?.Pair(channelChoice.Index) != null;
             oneSpeaker.Visible = bothSpeakers.Visible = step == 0 && CenterOnOneSpeaker;
             if (Choice == null) return;
-            if (step == 0) remembered = Choice.Target;
+            if (step == 0)
+            {
+                remembered = Choice.Target;
+                rememberedBoth = channelChoice.Both;
+            }
             editing = true;
             sideBoth.Checked = Other != null;
             sideLeft.Checked = Other == null && Choice.Side == "hc.side.left";
@@ -368,7 +380,7 @@ namespace WireSnd.App.WinForms
                 var p = positions[i];
                 var d = profile.Hardware.Devices[p.Device];
                 bool mute = !testing && p.Channel < d.Trims.Count && d.Trims[p.Channel].Muted;
-                bool missing = !(cmbOutputs[p.Device].SelectedItem is AudioDeviceInfo);
+                bool missing = !availableOutputs.Contains(endpoints.Output(d));
                 int db = runtime?.TakeChannelDb(p.Device, p.Channel) ?? -90;
                 if (other != null && step == 0 && (p == Choice || p == other))
                 {

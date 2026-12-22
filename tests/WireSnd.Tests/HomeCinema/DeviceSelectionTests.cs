@@ -19,6 +19,11 @@ namespace WireSnd.Tests.HomeCinema
             Assert.False(choices.TrySelect(device, "B", _ => (2, 12u)));
             var accepted = choices.Preview(profile).Hardware.Devices[1];
             Assert.Equal("B", accepted.EndpointId);
+            // A second query in the wizard can return an unknown mask.
+            accepted.ReportedMask = DeviceSelection.KnownMask(accepted, 0);
+            Assert.Equal(3, accepted.ReportedMask);
+            Assert.Equal(12, DeviceSelection.KnownMask(accepted, 12));
+            Assert.Equal(0, DeviceSelection.KnownMask(null, 0));
             Assert.True(RoomLayout.FormatChanged(accepted, 2, 12u));
             Assert.False(RoomLayout.FormatChanged(accepted, 2, 0u));
             Assert.False(RoomLayout.FormatChanged(accepted, 2, 3u));
