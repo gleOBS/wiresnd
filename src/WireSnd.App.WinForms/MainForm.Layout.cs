@@ -201,7 +201,7 @@ namespace WireSnd.App.WinForms
             var navPanel = new Panel { Name = "panelNav", Dock = DockStyle.Fill, BackColor = Theme.Nav, Tag = "keepback", Margin = Padding.Empty, Padding = new Padding(0, S(8), 0, 0) };
             navPanel.Controls.Add(nav);
             // the button of the flyout above the sections: docked after the list, so it takes its place first
-            btnRoomsMenu.Text = "≡   " + L.T("nav.rooms");
+            btnRoomsMenu.Text = "≡   " + L.T("nav.roomsPanel");
             btnRoomsMenu.AutoSize = false;
             btnRoomsMenu.Dock = DockStyle.Top;
             btnRoomsMenu.Height = S(44);
@@ -293,7 +293,7 @@ namespace WireSnd.App.WinForms
             bar.Controls.Add(lblStatusBar);
             if (!modern)
             {
-                btnRoomsMenu.Text = L.T("nav.rooms") + " ≡";
+                btnRoomsMenu.Text = L.T("nav.roomsPanel") + " ≡";
                 btnRoomsMenu.AutoSize = true;
                 btnRoomsMenu.Dock = DockStyle.Right;
                 bar.Controls.Add(btnRoomsMenu);
@@ -301,6 +301,7 @@ namespace WireSnd.App.WinForms
             if (modern)
             {
                 bar.BackColor = Theme.Nav;
+                lblStatusBar.ForeColor = Theme.Text;
                 bar.Tag = "keepback";
                 bar.Paint += (s, e) => { using (var pen = new Pen(Theme.Divider)) e.Graphics.DrawLine(pen, 0, 0, bar.Width, 0); };
             }
@@ -501,6 +502,8 @@ namespace WireSnd.App.WinForms
             else if (modern && tag == "title") c.Font = Theme.Title;
             else if (tag == "bold") c.Font = modern ? Theme.Bold : Theme.ClassicBold;
             else if (tag == "monoModern") c.ResetFont();
+
+            if (modern) DisabledInk.Attach(c);
 
             // colours
             if (c is Label || c is CheckBox || c is RadioButton || c is GroupBox)

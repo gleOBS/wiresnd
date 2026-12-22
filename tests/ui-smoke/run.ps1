@@ -3,7 +3,7 @@
 param([string] $Exe, [string] $Out)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This script replaces the WireSnd settings of the current user; it runs only in CI.' }
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Win {
@@ -21,22 +21,45 @@ $pages = @(
   @{ Name = 'phones';     Page = 3; Cinema = 0; Dark = 0 }
   @{ Name = 'cinema';     Page = 4; Cinema = 1; Dark = 0 }
   @{ Name = 'cinema-dark';Page = 4; Cinema = 1; Dark = 1 }
+  @{ Name = 'cinema-more';Page = 4; Cinema = 1; Dark = 0; Click = 'pl.advanced'; Focus = 'hc.stereoBass' }
+  @{ Name = 'cinema-more-dark';Page = 4; Cinema = 1; Dark = 1; Click = 'pl.advanced'; Focus = 'hc.stereoBass' }
+  @{ Name = 'cinema-setup';Page = 4; Cinema = 1; Dark = 1; Auto = 0; Click = 'hc.setup' }
   @{ Name = 'program';    Page = 5; Cinema = 0; Dark = 0 }
   @{ Name = 'log';        Page = 6; Cinema = 0; Dark = 0 }
 )
 $bad = @()
+$strings = Join-Path $PSScriptRoot '../../src/WireSnd.Core/Localization'
+function Find-Control($window, $language, $key) {
+  $line = Get-Content (Join-Path $strings "Strings.$language.txt") -Encoding utf8 | Where-Object { $_.StartsWith("$key=") } | Select-Object -First 1
+  $text = $line.Substring($key.Length + 1)
+  $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $text
+  $found = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $named) | Where-Object { $_.Current.ControlType.ProgrammaticName -ne 'ControlType.Text' }
+  if (-not $found) { throw "no control named '$text'" }
+  return @($found)[0]
+}
 foreach ($language in 'en', 'ru') {
   foreach ($p in $pages) {
     $name = "$($p.Name)-$language"
     Get-ChildItem $data | Remove-Item -Recurse -Force
     Copy-Item (Join-Path $PSScriptRoot 'homecinema.json') $data
-    @("LastPage=$($p.Page)", "CinemaMode=$($p.Cinema)", 'CinemaAutoPlay=1', "DarkTheme=$($p.Dark)", 'WizardDone=1',
+    @("LastPage=$($p.Page)", "CinemaMode=$($p.Cinema)", "CinemaAutoPlay=$(if ($p.ContainsKey('Auto')) { $p.Auto } else { 1 })", "DarkTheme=$($p.Dark)", 'WizardDone=1',
       'CloseToTray=0', "Language=$language") | Set-Content (Join-Path $data 'settings.ini') -Encoding utf8
     $app = Start-Process $Exe '--no-firewall' -PassThru
     for ($i = 0; $i -lt 60 -and -not $app.HasExited -and $app.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 250; $app.Refresh() }
     Start-Sleep -Seconds 3   # Home Cinema has tried to start and waits for its devices
     if ($app.HasExited -or $app.MainWindowHandle -eq 0) { $bad += "$name`: no window"; if (-not $app.HasExited) { $app.Kill() }; continue }
     if (-not $app.Responding) { $bad += "$name`: does not respond" }
+    try {
+      $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+      if ($p.Click) {
+        $control = Find-Control $window $language $p.Click
+        $pattern = $null
+        if ($control.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
+        else { $control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        Start-Sleep -Milliseconds 700
+      }
+      if ($p.Focus) { (Find-Control $window $language $p.Focus).SetFocus(); Start-Sleep -Milliseconds 700 }
+    } catch { $bad += "$name`: $_" }
     $r = New-Object Win+Rect
     [void][Win]::GetWindowRect($app.MainWindowHandle, [ref]$r)
     $bmp = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)

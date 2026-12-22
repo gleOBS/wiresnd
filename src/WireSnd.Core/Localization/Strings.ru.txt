@@ -765,3 +765,5 @@ hc.auto.speech=речь
 hc.auto.music=музыка
 hc.auto.mixed=фильм или игра
 hc.stereoBass=Бас на задние в стерео, %
+nav.roomsPanel=Панель комнат
+hc.waiting=Жду устройство

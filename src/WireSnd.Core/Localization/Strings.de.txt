@@ -765,3 +765,5 @@ hc.auto.speech=Sprache
 hc.auto.music=Musik
 hc.auto.mixed=Film oder Spiel
 hc.stereoBass=Bass hinten bei Stereo, %
+nav.roomsPanel=Raumleiste
+hc.waiting=Warte auf das Gerät
