@@ -80,7 +80,7 @@ namespace WireSnd.Core.Clock
         readonly object gate = new object();
         readonly (uint Seq, long T1)?[] pending = new (uint, long)?[256];
         readonly uint clientId = WireSnd.Core.Net.SecureRandom.NextId();
-        volatile EndPoint server;
+        volatile IPEndPoint server;
         volatile bool disposed;
         long fastUntilNs;
         uint seq;
@@ -168,7 +168,7 @@ namespace WireSnd.Core.Clock
             var buf = new byte[ClockPacket.Size + 32];
             while (!disposed)
             {
-                EndPoint s;
+                IPEndPoint s;
                 ClockPacket p = default;
                 lock (gate)
                 {
