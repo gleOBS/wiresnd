@@ -757,3 +757,4 @@ hc.bothSpeakersConfirm=Beide Lautsprecher dieses Ausgangs geben den Center wiede
 set.unreadable=Die Einstellungsdatei konnte nicht gelesen werden. Es gelten die Standardwerte, und nichts wird gespeichert. Schließen Sie das Programm, das %AppData%\\WireSnd\\settings.ini belegt, und starten Sie WireSnd neu.
 set.damaged=Die Einstellungsdatei war beschädigt und es gibt keine gültige Kopie. Es gelten die Standardwerte; die beschädigte Datei wurde als settings.ini.damaged aufbewahrt.
 set.recovered=Die Einstellungsdatei war beschädigt oder fehlte, daher wurde die vorherige Kopie geladen. Die Wiedergabe vom Telefon ist aus, und erlaubte Geräte müssen erneut erlaubt werden.
+hc.rearBass=LFE auf die hinteren, %

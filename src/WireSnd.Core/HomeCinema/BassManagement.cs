@@ -57,6 +57,56 @@ namespace WireSnd.Core.HomeCinema
     public static class BassManagement
     {
         public const string LinkPrefix = "BM.";
+        static readonly string[] RearRoles = { "SL", "SR", "BL", "BR" };
+
+        static List<string> Outputs(HomeCinemaProfile p, Func<string, bool> role)
+        {
+            var ids = new List<string>();
+            foreach (var d in p.Hardware.Devices)
+            {
+                var roles = Speakers.Describe(p, d);
+                for (int c = 0; c < roles.Count; c++) if (role(roles[c])) ids.Add(d.OutputId(c));
+            }
+            return ids;
+        }
+
+        // The rears are measured against the front: 100 % = as loud as there.
+        static BassDestination FrontBass(HomeCinemaProfile p)
+        {
+            if (p.Bass == null || !p.Bass.Enabled || !p.Bass.SharedHardwareSubwoofer) return null;
+            var fronts = Outputs(p, r => r == "FL" || r == "FR");
+            return p.Bass.Destinations.FirstOrDefault(x => fronts.Contains(x.OutputId));
+        }
+
+        /// <summary>The bass goes to the front speakers of a system without an LFE input, and there are rear ones to add it to.</summary>
+        public static bool CanFeedRears(HomeCinemaProfile p) => FrontBass(p) != null && Outputs(p, RearRoles.Contains).Count > 0;
+
+        /// <summary>How much of the bass (LFE) the rear speakers get, in percent of the front level.</summary>
+        public static int RearShare(HomeCinemaProfile p)
+        {
+            var front = FrontBass(p);
+            if (front == null) return 0;
+            var rears = Outputs(p, RearRoles.Contains);
+            var fed = p.Bass.Destinations.Where(x => rears.Contains(x.OutputId)).ToList();
+            return fed.Count == 0 ? 0 : (int)Math.Round(100 * Math.Min(1, Math.Pow(10, (fed.Max(x => x.GainDb) - front.GainDb) / 20)));
+        }
+
+        /// <summary>Adds the bass to every rear speaker at <paramref name="percent"/> of the front level, or takes it away (0).
+        /// The front speakers keep theirs.</summary>
+        public static void SetRearShare(HomeCinemaProfile p, int percent)
+        {
+            if (percent < 0 || percent > 100) throw new ArgumentOutOfRangeException(nameof(percent));
+            if (!CanFeedRears(p)) return;
+            double gain = FrontBass(p).GainDb + 20 * Math.Log10(Math.Max(1, percent) * 0.01);
+            foreach (string id in Outputs(p, RearRoles.Contains))
+            {
+                if (percent == 0) { p.Bass.Destinations.RemoveAll(x => x.OutputId == id); continue; }
+                var to = p.Bass.Destinations.FirstOrDefault(x => x.OutputId == id);
+                if (to == null) p.Bass.Destinations.Add(to = new BassDestination { OutputId = id });
+                to.GainDb = gain;
+            }
+            Apply(p.Routing, p.Bass);
+        }
 
         /// <summary>
         /// Replace the bass-management links of the graph (ids starting with "BM.") according to the settings.

@@ -36,7 +36,7 @@ namespace WireSnd.App.WinForms
         readonly Button applyTrim = new Button { AutoSize = true };
         readonly NumericUpDown trimGain = Number(-60, 6), trimDelay = Number(0, 2000);
         readonly NumericUpDown dialogLevel = Number(-24, 6), subLevel = Number(-24, 6), surroundLevel = Number(-24, 6);
-        readonly NumericUpDown expansion = Number(0, 100), centerStereo = Number(0, 100);
+        readonly NumericUpDown expansion = Number(0, 100), centerStereo = Number(0, 100), rearBass = Number(0, 100);
         readonly RadioButton sideLeft = new RadioButton { AutoSize = true }, sideBoth = new RadioButton { AutoSize = true },
             sideRight = new RadioButton { AutoSize = true };
         readonly FlowLayoutPanel sides = Row();
@@ -69,7 +69,8 @@ namespace WireSnd.App.WinForms
             strip.Controls.AddRange(new Control[] { speaker, sides, oneSpeaker, bothSpeakers, selectedMeter, speakerStatus,
                 Field("hc.trim", trimGain), Field("hc.extraDelay", trimDelay), trimMute, Row(solo, applyTrim) });
             tuning.Controls.AddRange(new Control[] { Row(Field("hc.dialog", dialogLevel), Field("hc.sub", subLevel)),
-                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)), Field("hc.centerStereo", centerStereo) });
+                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)), 
+                Row(Field("hc.centerStereo", centerStereo), Field("hc.rearBass", rearBass)) });
             var apply = new Button { AutoSize = true };
             tuning.Controls.Add(apply);
             apply.Click += (s, e) => ApplyMix();
@@ -153,6 +154,7 @@ namespace WireSnd.App.WinForms
             BuildDeviceControls(endpoints);   // devices chosen but not started yet stay chosen
             edits();
             centerStereo.Value = profile.Hardware.CenterStereo;
+            rearBass.Value = BassManagement.RearShare(profile);
             Pick(selection.Find(target.Target.DeviceKey, 0), true);
             ApplyTexts();
             style(this);
@@ -247,7 +249,7 @@ namespace WireSnd.App.WinForms
         {
             var edits = positions.ToArray();
             decimal dialog = dialogLevel.Value, bass = subLevel.Value, surround = surroundLevel.Value, fill = expansion.Value,
-                stereo = centerStereo.Value;
+                stereo = centerStereo.Value, rear = rearBass.Value;
             return () =>
             {
                 foreach (var p in edits)
@@ -260,6 +262,7 @@ namespace WireSnd.App.WinForms
                 surroundLevel.Value = surround;
                 expansion.Value = fill;
                 centerStereo.Value = stereo;
+                rearBass.Value = rear;
                 ChooseSpeaker();
             };
         }
@@ -291,6 +294,8 @@ namespace WireSnd.App.WinForms
             surroundLevel.Value = (decimal)hw.SurroundDb;
             expansion.Value = hw.SurroundFill;
             centerStereo.Value = hw.CenterStereo;
+            rearBass.Value = BassManagement.RearShare(profile);
+            rearBass.Enabled = BassManagement.CanFeedRears(profile);
             centerStereo.Enabled = hw.Devices.Any(d => Speakers.CenterPair(Speakers.Describe(profile, d), out _, out _));
             subLevel.Enabled = positions.Any(p => p.Role == "LFE") || profile.Bass == null || profile.Bass.Destinations.Count > 0;
             dialogLevel.Enabled = positions.Any(p => p.Role == "FC");
@@ -344,6 +349,8 @@ namespace WireSnd.App.WinForms
             hw.SurroundDb = (double)surroundLevel.Value;
             hw.SurroundFill = (int)expansion.Value;
             hw.CenterStereo = (int)centerStereo.Value;
+            // Untouched, it leaves gains made by hand as they are.
+            if ((int)rearBass.Value != BassManagement.RearShare(profile)) BassManagement.SetRearShare(profile, (int)rearBass.Value);
             Save();
             if (Running) { StopRuntime(null); StartRuntime(); }
             else Status(L.T("hc.router.applied"));

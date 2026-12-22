@@ -757,3 +757,4 @@ hc.bothSpeakersConfirm=Both speakers of this output will play the center, and th
 set.unreadable=The settings file could not be read. Default settings are in use and nothing will be saved. Close the program that holds %AppData%\\WireSnd\\settings.ini and restart WireSnd.
 set.damaged=The settings file was damaged and there is no good copy. Default settings are in use; the damaged file was kept as settings.ini.damaged.
 set.recovered=The settings file was damaged or missing, so the previous copy was loaded. Phone playback is off and allowed devices have to be allowed again.
+hc.rearBass=LFE to the rears, %

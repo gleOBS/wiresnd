@@ -183,8 +183,7 @@ namespace WireSnd.App.WinForms
             var updates = new List<Action>();
             var layout = new ComboBox { Width = ScaleWidth(120), DropDownStyle = ComboBoxStyle.DropDownList,
                 AccessibleName = L.T("hc.roomLayout") };
-            foreach (var name in RoomLayout.Names)
-                if (RoomLayout.Fits(draft, name)) layout.Items.Add(name);
+            foreach (var name in RoomLayout.Offered(draft)) layout.Items.Add(name);
             if (layout.Items.Count > 0)
             {
                 layout.SelectionChangeCommitted += (s, e) =>

@@ -43,6 +43,18 @@ namespace WireSnd.Core.HomeCinema
         public static bool Fits(HardwareProfile hardware, string name) =>
             hardware.Devices.Sum(x => x.Channels) >= Roles(name).Length && hardware.Devices.Count <= Roles(name).Length;
 
+        /// <summary>The layouts to offer. With one or two outputs, a layout that would give one speaker of a stereo output to
+        /// the centre and the other to LFE is left out: that output is a TV, and a TV is no subwoofer. Separate centre/subwoofer
+        /// jacks are still assigned by channel.</summary>
+        public static List<string> Offered(HardwareProfile hardware) => Names.Where(name =>
+        {
+            if (!Fits(hardware, name)) return false;
+            if (hardware.Devices.Count > 2) return true;
+            var trial = hardware.Clone();
+            Assign(trial, name);
+            return !trial.Devices.Any(d => Speakers.CenterOnOneSpeaker(d.Assignments));
+        }).ToList();
+
         // First keep positions reported by Windows. Then distribute the missing roles in physical order.
         // Reserve at least one position per selected device. This only modifies the wizard's draft.
         public static void Assign(HardwareProfile hardware, string name)

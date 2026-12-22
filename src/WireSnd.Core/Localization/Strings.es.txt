@@ -757,3 +757,4 @@ hc.bothSpeakersConfirm=Ambos altavoces de esta salida reproducirán el central y
 set.unreadable=No se pudo leer el archivo de configuración. Se usan los valores predeterminados y no se guardará nada. Cierre el programa que ocupa %AppData%\\WireSnd\\settings.ini y reinicie WireSnd.
 set.damaged=El archivo de configuración estaba dañado y no hay una copia válida. Se usan los valores predeterminados; el archivo dañado se conserva como settings.ini.damaged.
 set.recovered=El archivo de configuración estaba dañado o faltaba, así que se cargó la copia anterior. La reproducción desde teléfonos está desactivada y hay que volver a permitir los dispositivos.
+hc.rearBass=LFE a los traseros, %

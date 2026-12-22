@@ -473,6 +473,7 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
+            rearBass.Value = BassManagement.RearShare(profile);
             DropStaleAttempt();
             if (profile.Hardware.Devices.Any(d => d.Assignments.Count == 0))
             {

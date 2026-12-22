@@ -165,6 +165,60 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Throws<ArgumentException>(() => Speakers.CenterOnBothSpeakers(repaired, 1));
         }
 
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(50, 0.25)]
+        [InlineData(100, 0.5)]
+        public void LfeIsAddedToTheRearsAndTheFrontsKeepTheirs(int percent, double expected)
+        {
+            var p = Profile(0);
+            Assert.True(BassManagement.CanFeedRears(p));
+            Assert.Equal(0, BassManagement.RearShare(p));
+            double front = Play(p, 3, 50)[0][0];
+            BassManagement.SetRearShare(p, percent);
+            Assert.Equal(percent, BassManagement.RearShare(p));
+
+            var back = ProfileJson.Read(ProfileJson.Write(p)).Profile;
+            Assert.Equal(percent, BassManagement.RearShare(back));
+            var levels = Play(back, 3, 50);
+            Assert.Equal(front, levels[0][0], 6);
+            foreach (int rear in new[] { 2, 3 }) Assert.InRange(levels[0][rear], expected * 0.95, expected * 1.05 + 0.02);
+            Assert.True(levels[1][0] < 0.02 && levels[1][1] < 0.02);   // never on the TV
+            Assert.True(Play(back, 3, 1000)[0][2] < 0.02);
+
+            BassManagement.SetRearShare(p, 0);
+            Assert.Equal(2, p.Bass.Destinations.Count);
+            Assert.Equal(0, BassManagement.RearShare(p));
+        }
+
+        [Fact]
+        public void RearLfeNeedsRearsAndASharedSubwoofer()
+        {
+            Assert.True(BassManagement.CanFeedRears(DefaultProfiles.OwnerSetup()));
+            var separate = Speakers.Build(Room("FC", "LFE"));
+            Assert.False(BassManagement.CanFeedRears(separate));
+            BassManagement.SetRearShare(separate, 100);
+            Assert.Single(separate.Bass.Destinations);
+            var front = new HardwareProfile { CaptureEndpointId = "source", Devices = { Device("box", "FL", "FR") } };
+            Assert.False(BassManagement.CanFeedRears(Speakers.Build(front)));
+        }
+
+        [Fact]
+        public void LayoutsThatMakeTheTvASubwooferAreNotOffered()
+        {
+            var offered = RoomLayout.Offered(Room("FC", "FC"));
+            Assert.Contains("5.0", offered);
+            Assert.DoesNotContain("5.1", offered);
+
+            var one = new HardwareProfile { CaptureEndpointId = "source", Devices = { Device("box", "FL", "FR", "FC", "LFE", "SL", "SR") } };
+            Assert.Contains("5.1", RoomLayout.Offered(one));
+            var jacks = new HardwareProfile
+            {
+                CaptureEndpointId = "source", Devices = { Device("a", "FL", "FR"), Device("b", "SL", "SR"), Device("c", "FC", "LFE") }
+            };
+            Assert.Contains("5.1", RoomLayout.Offered(jacks));
+        }
+
         [Fact]
         public void PairIsOneDeviceWithTwoSpeakersOfARole()
         {
