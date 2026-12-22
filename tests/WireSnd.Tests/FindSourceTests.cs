@@ -26,6 +26,51 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void EphemeralSocketCanRecoverFromTemporaryBufferPressure()
+        {
+            int attempts = 0;
+            using var result = UdpSockets.OpenWithRetry(0, () =>
+            {
+                if (++attempts == 1) throw new SocketException((int)SocketError.NoBufferSpaceAvailable);
+                return new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            });
+            Assert.Equal(2, attempts);
+            Assert.False(result.SafeHandle.IsClosed);
+        }
+
+        [Theory]
+        [InlineData(0, SocketError.NoBufferSpaceAvailable, 3)]
+        [InlineData(1, SocketError.NoBufferSpaceAvailable, 1)]
+        [InlineData(0, SocketError.AddressAlreadyInUse, 1)]
+        [InlineData(0, SocketError.AccessDenied, 1)]
+        public void SocketSetupPropagatesErrorsWithinTheAttemptLimit(int port, SocketError error, int expected)
+        {
+            int attempts = 0;
+            var failure = Assert.Throws<SocketException>(() => UdpSockets.OpenWithRetry(port, () =>
+            {
+                attempts++;
+                throw new SocketException((int)error);
+            }));
+            Assert.Equal(error, failure.SocketErrorCode);
+            Assert.Equal(expected, attempts);
+        }
+
+        [Fact]
+        public void FailedBindReleasesTheNewSocketAndPreservesThePortOwner()
+        {
+            using var owner = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            owner.ExclusiveAddressUse = true;
+            owner.Bind(new IPEndPoint(IPAddress.Any, 0));
+            int port = ((IPEndPoint)owner.LocalEndPoint).Port;
+            using var candidate = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            var handle = candidate.SafeHandle;
+            Assert.Throws<SocketException>(() => UdpSockets.ConfigureAndBind(candidate, port, 65536));
+            Assert.True(handle.IsClosed);
+            Assert.False(owner.SafeHandle.IsClosed);
+            Assert.Equal(port, ((IPEndPoint)owner.LocalEndPoint).Port);
+        }
+
+        [Fact]
         public void TheSinkFindsASourceWhoseBeaconDoesNotReachItByAsking()
         {
             var net = Kit.Ports();
@@ -64,11 +109,14 @@ namespace WireSnd.Tests
                 src.Start();
                 sink.Start();
                 Assert.True(Kit.WaitFor(() => sink.Source != null, 3000), "the hint did not find the source");
-                Assert.Equal(SourceOrigin.Hint, sink.SourceFoundBy);   // before the scan would even have begun
                 Assert.True((DateTime.UtcNow - t0).TotalMilliseconds < 1400);
+                // The reply can arrive before SendTo returns on the query thread. Source is also published before its log.
+                Assert.True(Kit.WaitFor(() => { lock (asked) return asked.Count != 0; }, 1000));
+                Assert.True(Kit.WaitFor(() => Kit.Count(log, "найден по подсказке") != 0, 1000));
+                Assert.Equal(SourceOrigin.Hint, sink.SourceFoundBy);   // before the scan would even have begun
                 Assert.Equal(1, Kit.Count(log, "найден по подсказке"));
                 Assert.Equal(0, Kit.Count(log, "опросом"));
-                lock (asked) Assert.Single(asked.Select(x => x.Item1).Distinct());
+                lock (asked) Assert.Equal(IPAddress.Loopback, Assert.Single(asked.Select(x => x.Item1).Distinct()));
             }
         }
 
@@ -233,8 +281,39 @@ namespace WireSnd.Tests
                 if (sink.MulticastJoined == 0) return;   // no interface to join on: not checkable here
                 if (!Kit.WaitFor(() => sink.Source != null, 5000)) return;   // the interfaces do not loop multicast back: not checkable   // the PC's interfaces do not loop multicast back: not checkable
                 Assert.Equal(SourceOrigin.Group, sink.SourceFoundBy);
+                Assert.True(Kit.WaitFor(() => Kit.Count(log, "многоадресной группе") != 0, 1000));   // Source is published before its log
                 Assert.Equal(1, Kit.Count(log, "многоадресной группе"));
             }
+        }
+
+        [Fact]
+        public void ASinkThatHearsOnlyTheGroupSubscribesToTheMediaPort()
+        {
+            var net = new NetConfig { MediaPort = TestPorts.Base3() };   // Kit.Ports turns the group off
+            net.ClockPort = net.MediaPort + 1;
+            net.DiscoveryPort = net.MediaPort + 2;
+            using (var src = new SourceNode(new Kit.PushCapture(), new SourceOptions { Name = "grp" }, net))
+            using (var sink = SinkNode.Network(null, null, net))
+            {
+                src.TestNoBroadcast = true;
+                sink.QuietNs = 60_000_000_000L;   // no asking: only the group can find it
+                src.Start();
+                sink.Start();
+                if (sink.MulticastJoined == 0) return;   // no interface to join on: not checkable here
+                if (!Kit.WaitFor(() => sink.Source != null, 5000)) return;   // multicast is not looped back: not checkable
+                Assert.Equal(SourceOrigin.Group, sink.SourceFoundBy);
+                Assert.Equal(net.MediaPort, sink.Source.Port);
+                Assert.True(Kit.WaitFor(() => src.SinkCount == 1, 5000), "the subscription did not reach the source");
+            }
+        }
+
+        [Fact]
+        public void AnAnswerThatRacesDisposeDoesNotThrow()
+        {
+            var src = QuietSource(Kit.Ports());
+            src.Dispose();
+            // what the receive thread does when the socket is closed under it
+            src.AnswerFind(new IPEndPoint(IPAddress.Loopback, 9));
         }
     }
 }

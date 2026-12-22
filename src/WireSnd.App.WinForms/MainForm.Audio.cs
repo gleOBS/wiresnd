@@ -142,7 +142,7 @@ namespace WireSnd.App.WinForms
                 Cursor.Current = old;
                 if (why != null)
                 {
-                    Log(L.T("cap.procFail", why));
+                    LogError(L.T("cap.procFail", why));
                     SetCaptureModeUi(ModeDevice);
                     return;
                 }
@@ -172,7 +172,13 @@ namespace WireSnd.App.WinForms
             if (s == null) return;
             var cap = MakeCapture();
             try { s.SetCapture(cap); }
-            catch (Exception ex) { AppLog.Write("SetCapture: " + ex); }
+            catch (Exception ex)
+            {
+                AppLog.Write("SetCapture: " + ex);
+                // Start can throw before the worker can raise Failed. The replacement
+                // is already attached, so use the same fallback or retry path.
+                if (s == source) CaptureFailed(cap, ex);
+            }
         }
 
         void CaptureFailed(IAudioCapture c, Exception ex)
@@ -180,7 +186,7 @@ namespace WireSnd.App.WinForms
             if (c != curCapture || source == null) return;
             if (c is WasapiProcessLoopbackCapture)
             {
-                Log(L.T("cap.procFailed", ex.Message));
+                LogError(L.T("cap.procFailed", ex.Message));
                 SetCaptureModeUi(ModeDevice);
                 SaveSettings();
                 ResetCaptureFailure();
@@ -193,7 +199,7 @@ namespace WireSnd.App.WinForms
                 capFailing = true;
                 capFailStartMs = NowMs;
                 capAttempt = 0;
-                Log(L.T("cap.unavail", ex.Message));
+                LogError(L.T("cap.unavail", ex.Message));
                 capNextTryMs = NowMs + BackoffMs(capAttempt++);
             }
             capTrying = false;
@@ -208,6 +214,13 @@ namespace WireSnd.App.WinForms
         void ApplyRoles()
         {
             if (loading) return;
+            if (settings.GroupKeyUnreadable && (chkSource.Checked || chkSink.Checked))
+            {
+                LogError(L.T("grp.unreadable"));
+                SetRoles(false, false);
+                return;
+            }
+            if (!CanPlayMultiroom()) { UpdateControls(); SaveSettings(); return; }
             StopAll();
             SaveSettings();
             calibratedFor = null;
@@ -229,7 +242,7 @@ namespace WireSnd.App.WinForms
                         string why = ProcessModeProblem();
                         if (why != null)
                         {
-                            Log(L.T("cap.procUnavail", why));
+                            LogError(L.T("cap.procUnavail", why));
                             SetCaptureModeUi(ModeDevice);
                             SaveSettings();
                         }
@@ -255,12 +268,12 @@ namespace WireSnd.App.WinForms
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
             {
-                Log(L.T("cap.portsBusy"));
+                LogError(L.T("cap.portsBusy"));
                 StopAll();
             }
             catch (Exception ex)
             {
-                Log(L.T("cap.startFail", ex.Message));
+                LogError(L.T("cap.startFail", ex.Message));
                 StopAll();
             }
             UpdateControls();
@@ -278,14 +291,14 @@ namespace WireSnd.App.WinForms
                 r.Failing = true;
                 r.FailStartMs = NowMs;
                 r.Attempt = 0;
-                Log(L.T("out.unavail", Quoted(r), ex.Message));
+                LogError(L.T("out.unavail", Quoted(r), ex.Message));
                 ScheduleOutputTry(r);
             }
             try { r.Sink.SetOutput(null); }
             catch (Exception e) { AppLog.Write("SetOutput(null): " + e); }
         }
 
-        void ScheduleOutputTry(OutputRow r)
+        static void ScheduleOutputTry(OutputRow r)
         {
             r.NextTryMs = NowMs + BackoffMs(r.Attempt);
             r.Attempt++;
@@ -336,7 +349,7 @@ namespace WireSnd.App.WinForms
                 r.Failing = true;
                 r.FailStartMs = NowMs;
                 r.Attempt = 0;
-                Log(L.T("out.unavail", Quoted(r), ex.Message));
+                LogError(L.T("out.unavail", Quoted(r), ex.Message));
                 ScheduleOutputTry(r);
             }
         }

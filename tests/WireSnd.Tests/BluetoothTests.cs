@@ -259,7 +259,7 @@ namespace WireSnd.Tests
             Assert.DoesNotContain(rig.Set.Snapshot(), p => p.State == "ожидает");
             // whatever was opened in between was also closed
             var all = first.Result;
-            Assert.True(all.Count(c => c.Kind == BluetoothCommandKind.Open) == 0, "the stale yes opened a connection");
+            Assert.False(all.Any(c => c.Kind == BluetoothCommandKind.Open), "the stale yes opened a connection");
         }
 
         // ---- retries ----
@@ -434,7 +434,7 @@ namespace WireSnd.Tests
             d.Pump();
             Assert.False(t.Created);
             Assert.Equal(0, t.LiveCount);
-            Assert.DoesNotContain(t.Executed, x => x.StartsWith("open"));
+            Assert.DoesNotContain(t.Executed, x => x.StartsWith("open", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -565,8 +565,8 @@ namespace WireSnd.Tests
             rig.Appear(A, "Zed");
             var b = Only(rig.Appear(B, "Alpha"), BluetoothCommandKind.Open);
             var s = rig.Set.Snapshot();
-            Assert.Equal(new[] { "Alpha", "Zed" }, s.Select(p => p.Name));
-            Assert.Equal(new[] { "ожидает", "заблокировано" }, s.Select(p => p.State));
+            Assert.Equal<string>(["Alpha", "Zed"], s.Select(p => p.Name));
+            Assert.Equal<string>(["ожидает", "заблокировано"], s.Select(p => p.State));
             Assert.Equal(2, rig.Set.PeerCount);
         }
     }

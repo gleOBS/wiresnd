@@ -22,7 +22,7 @@ namespace WireSnd.App.WinForms
         readonly TrayIcons trayIcons = new TrayIcons();
         Icon trayShownIcon;
         ToolStripMenuItem miSync, miOpen, miRooms, miExit, miHomeCinema;
-        HomeCinemaForm homeCinema;
+        HomeCinemaPage homeCinema;
         TrayPanel trayPanel;
         RoomsList roomsTrayList;
         readonly Timer trayClickTimer = new Timer();   // a single click waits for the double-click time
@@ -57,14 +57,35 @@ namespace WireSnd.App.WinForms
             roomsTrayList = new RoomsList(roomsAdapter, c => StylePage(c, modernView), "lblNoRoomsTray", true) { Name = "roomListTray" };
             trayPanel = new TrayPanel(roomsTrayList);
             trayPanel.OpenMain += ShowFromTray;
-            trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(1); };
+            trayPanel.SwitchMode.Click += (s, e) =>
+            {
+                trayPanel.Hide();
+                SwitchMode(!settings.CinemaMode);
+            };
+            trayPanel.Play.Click += (s, e) =>
+            {
+                if (settings.CinemaMode)
+                {
+                    if (homeCinema.NeedsSetup) { trayPanel.Hide(); ShowHomeCinema(); return; }
+                    bool starting = !homeCinema.Active;
+                    homeCinema.Toggle();
+                    if (starting && !homeCinema.Active) ShowHomeCinema();
+                }
+                else if (chkSource.Checked || chkSink.Checked) StopMultiroom();
+                else if (settings.ResumeSource || settings.ResumeSink) SetRoles(settings.ResumeSource, settings.ResumeSink);
+                else { trayPanel.Hide(); ShowFromTray(); ShowPage(1); }
+                UpdateTrayPanelTexts();
+            };
+            trayPanel.Volume.Scroll += (s, e) =>
+            {
+                if (settings.CinemaMode) homeCinema.Volume = trayPanel.Volume.Value;
+                else trkVolume.Value = trayPanel.Volume.Value;
+            };
+            trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(0); };
             trayClickTimer.Tick += (s, e) => { trayClickTimer.Stop(); ShowTrayPanel(); };
 
             chkSource.CheckedChanged += (s, e) => miSource.Checked = chkSource.Checked;
             chkSink.CheckedChanged += (s, e) => miSink.Checked = chkSink.Checked;
-            // Multiroom and Home Cinema are not run together: the last one the user turns on wins
-            chkSource.CheckedChanged += (s, e) => { if (chkSource.Checked) StopHomeCinemaForMultiroom(); };
-            chkSink.CheckedChanged += (s, e) => { if (chkSink.Checked) StopHomeCinemaForMultiroom(); };
             chkCloseToTray.CheckedChanged += (s, e) =>
             {
                 if (loading) return;
@@ -106,9 +127,11 @@ namespace WireSnd.App.WinForms
         void UpdateTrayText()
         {
             if (tray == null) return;
-            string text = trayTipText.Length > 63 ? trayTipText.Substring(0, 63) : trayTipText;
+            string text = settings.CinemaMode && homeCinema != null ? homeCinema.Summary : trayTipText;
+            if (text.Length > 63) text = text.Substring(0, 63);
             if (text != trayText) { trayText = text; tray.Text = text; }
-            var icon = trayIcons.Get(trayState);
+            // trayState is Multiroom's; a cinema that lost its device is a problem of its own
+            var icon = trayIcons.Get(settings.CinemaMode && homeCinema?.WaitingForDevice == true ? TrayState.Problem : trayState);
             if (icon != trayShownIcon) { trayShownIcon = icon; tray.Icon = icon; }
             if (trayPanel != null && trayPanel.Visible)
             {
@@ -118,8 +141,18 @@ namespace WireSnd.App.WinForms
             }
         }
 
-        void UpdateTrayPanelTexts() =>
-            trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "", panelStateText);
+        void UpdateTrayPanelTexts()
+        {
+            bool cinema = settings.CinemaMode;
+            trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "",
+                cinema ? homeCinema.Summary : L.T("mode.multi") + " · " + panelStateText);
+            bool playing = cinema ? homeCinema.Active : chkSource.Checked || chkSink.Checked;
+            trayPanel.SwitchMode.Text = "→ " + L.T(cinema ? "mode.multi" : "nav.cinema");
+            trayPanel.Play.Text = cinema && homeCinema.NeedsSetup ? L.T("hc.setup") :
+                !cinema && !playing && !settings.ResumeSource && !settings.ResumeSink ? L.T("tray.openApp") :
+                L.T(playing ? "hc.stop" : "hc.start");
+            trayPanel.SetVolume(cinema, cinema ? homeCinema.Volume : trkVolume.Value);
+        }
 
         /// <summary>The mini-panel over the tray (one click on the icon, the item "Комнаты…"); the same call closes it.</summary>
         void ShowTrayPanel()
@@ -149,8 +182,17 @@ namespace WireSnd.App.WinForms
             Activate();
         }
 
+        /// <summary>A field that still has the focus gets no Leave when the window is closed or hidden.</summary>
+        void ApplyTypedFields()
+        {
+            ApplyGroupKey();
+            ApplySpeakerName();
+        }
+
         void HideToTray()
         {
+            ApplyTypedFields();
+            if (txtSource.Text.Trim() != settings.SourceIp) ApplyRoles();
             Hide();
             if (settings.TrayHintShown || tray == null) return;
             settings.TrayHintShown = true;
@@ -158,19 +200,30 @@ namespace WireSnd.App.WinForms
             tray.ShowBalloonTip(5000, L.T("tray.balloonTitle"), L.T("tray.balloonText", L.T("tray.exit")), ToolTipIcon.Info);
         }
 
-        /// <summary>Home Cinema runs on its own devices, so it is not started while Multiroom uses capture or playback.</summary>
-        void ShowHomeCinema()
+        void CinemaAlert(string text)
         {
-            if (homeCinema == null || homeCinema.IsDisposed)
-                homeCinema = new HomeCinemaForm(() => chkSource.Checked || chkSink.Checked);
-            homeCinema.Show();
-            homeCinema.Activate();
+            if (!Visible) tray?.ShowBalloonTip(5000, L.T("nav.cinema"), text, ToolTipIcon.Warning);
         }
 
-        void StopHomeCinemaForMultiroom()
+        void PlayCinemaAtLaunch()
         {
-            if (homeCinema != null && !homeCinema.IsDisposed && homeCinema.Active)
-                homeCinema.Stop(L.T("hc.stoppedForMultiroom"));
+            if (settings.CinemaMode && settings.CinemaAutoPlay) homeCinema.PlayAtLaunch();
+            if (!Visible && !homeCinema.Active) CinemaReadyHint();
+        }
+
+        /// <summary>Started in the tray without the automatic start, the cinema waits for a click.</summary>
+        void CinemaReadyHint()
+        {
+            if (settings.CinemaHintShown || !settings.CinemaMode || homeCinema.OutputCount == 0) return;
+            settings.CinemaHintShown = true;
+            settings.Save();
+            tray?.ShowBalloonTip(5000, L.T("nav.cinema"), L.T("tray.cinemaReady", L.T("hc.start")), ToolTipIcon.Info);
+        }
+
+        void ShowHomeCinema()
+        {
+            ShowFromTray();
+            ShowPage(CinemaIndex);
         }
 
         void ExitApp()
@@ -221,6 +274,7 @@ namespace WireSnd.App.WinForms
                 if (!IsHandleCreated) CreateHandle();
                 rolesStarted = true;
                 BeginInvoke(new Action(() => ApplyRoles()));
+                BeginInvoke(new Action(PlayCinemaAtLaunch));
                 value = false;
             }
             base.SetVisibleCore(value);

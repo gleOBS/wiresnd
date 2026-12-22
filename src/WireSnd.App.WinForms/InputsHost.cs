@@ -61,7 +61,7 @@ namespace WireSnd.App.WinForms
         public static string ServiceName(InputService s) => InputServiceNames.Of(s);
 
         /// <summary>Gate, name and device into the settings file.</summary>
-        public void Save()
+        public bool Save()
         {
             settings.InputsEnabled = Gate.Enabled;
             settings.InputAirPlay = Gate.GetService(InputService.AirPlay);
@@ -71,7 +71,7 @@ namespace WireSnd.App.WinForms
             settings.InputName = speakerName;
             settings.InputOutputId = outputId ?? "";
             settings.InputRules = Gate.SaveRules();
-            settings.Save();
+            return settings.Save();
         }
     }
 }

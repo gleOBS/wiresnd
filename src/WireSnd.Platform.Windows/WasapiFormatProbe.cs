@@ -1,5 +1,6 @@
 // Not verified on a device: written and compiled in a Linux container.
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -10,20 +11,20 @@ namespace WireSnd.Platform.Windows
     /// <summary>One IsFormatSupported check: the format asked for and what the endpoint answered.</summary>
     public sealed class WasapiFormatCheck
     {
-        public string Mode;          // "shared" or "exclusive"
-        public string Requested;     // e.g. "6 ch 48000 Hz 32-bit float, mask 0x60F (FL FR FC LFE SL SR)"
-        public int HResult;
+        public string Mode { get; internal set; }   // "shared" or "exclusive"
+        public string Requested { get; internal set; }   // e.g. "6 ch 48000 Hz 32-bit float, mask 0x60F (FL FR FC LFE SL SR)"
+        public int HResult { get; internal set; }
         /// <summary>S_OK: supported as is.</summary>
-        public bool Supported;
+        public bool Supported { get; internal set; }
         /// <summary>S_FALSE in shared mode: the closest format the engine offers instead (null otherwise).</summary>
-        public string ClosestMatch;
+        public string ClosestMatch { get; internal set; }
 
         public override string ToString()
         {
             string answer = Supported ? "supported"
                 : (uint)HResult == 1 ? "not as is; closest: " + ClosestMatch
                 : (uint)HResult == 0x88890008 ? "unsupported format"
-                : "error 0x" + ((uint)HResult).ToString("X8") + (WasapiError.Decode(HResult) is string r ? " (" + r + ")" : "");
+                : "error 0x" + ((uint)HResult).ToString("X8", CultureInfo.InvariantCulture) + (WasapiError.Decode(HResult) is string r ? " (" + r + ")" : "");
             return Mode + " " + Requested + ": " + answer;
         }
     }
@@ -31,19 +32,23 @@ namespace WireSnd.Platform.Windows
     /// <summary>What an output endpoint reports about its formats; for the hardware-test checklist.</summary>
     public sealed class WasapiProbeResult
     {
-        public string EndpointId;
-        public string FriendlyName;
-        public int MixChannels, MixSampleRate, MixContainerBits, MixValidBits;
-        public uint MixChannelMask;
-        public bool MixIsFloat;
-        public string MixDescription;
+        public string EndpointId { get; internal set; }
+        public string FriendlyName { get; internal set; }
+        public int MixChannels { get; internal set; }
+        public int MixSampleRate { get; internal set; }
+        public int MixContainerBits { get; internal set; }
+        public int MixValidBits { get; internal set; }
+        public uint MixChannelMask { get; internal set; }
+        public bool MixIsFloat { get; internal set; }
+        public string MixDescription { get; internal set; }
         /// <summary>IAudioClient::GetDevicePeriod, in 100-ns units (0 if not read).</summary>
-        public long DefaultPeriodHns, MinimumPeriodHns;
+        public long DefaultPeriodHns { get; internal set; }
+        public long MinimumPeriodHns { get; internal set; }
         /// <summary>IAudioClient3::GetSharedModeEnginePeriod for the mix format, in frames; null without IAudioClient3.</summary>
-        public string SharedEnginePeriods;
-        public readonly List<WasapiFormatCheck> Checks = new List<WasapiFormatCheck>();
+        public string SharedEnginePeriods { get; internal set; }
+        public List<WasapiFormatCheck> Checks { get; } = new List<WasapiFormatCheck>();
         /// <summary>Errors met while probing (the probe goes on after each).</summary>
-        public readonly List<string> Errors = new List<string>();
+        public List<string> Errors { get; } = new List<string>();
 
         public override string ToString()
         {
@@ -52,8 +57,8 @@ namespace WireSnd.Platform.Windows
             sb.AppendLine("Name: " + (FriendlyName ?? "(unknown)"));
             sb.AppendLine("Mix format: " + (MixDescription ?? "(not read)"));
             if (DefaultPeriodHns > 0)
-                sb.AppendLine("Device period: default " + (DefaultPeriodHns / 10000.0).ToString("0.###") + " ms, minimum "
-                    + (MinimumPeriodHns / 10000.0).ToString("0.###") + " ms");
+                sb.AppendLine("Device period: default " + (DefaultPeriodHns / 10000.0).ToString("0.###", CultureInfo.InvariantCulture) + " ms, minimum "
+                    + (MinimumPeriodHns / 10000.0).ToString("0.###", CultureInfo.InvariantCulture) + " ms");
             sb.AppendLine("Shared engine period (IAudioClient3): " + (SharedEnginePeriods ?? "not available"));
             foreach (var c in Checks) sb.AppendLine(c.ToString());
             foreach (var e in Errors) sb.AppendLine("Error: " + e);
@@ -105,7 +110,7 @@ namespace WireSnd.Platform.Windows
                     r.DefaultPeriodHns = def;
                     r.MinimumPeriodHns = min;
                 }
-                catch (COMException ex) { r.Errors.Add("GetDevicePeriod: " + Hr(ex)); }
+                catch (Exception ex) when (WasapiError.FromHResult(ex)) { r.Errors.Add("GetDevicePeriod: " + Hr(ex)); }
 
                 r.SharedEnginePeriods = EnginePeriods(dev, mix, r.Errors);
 
@@ -118,7 +123,7 @@ namespace WireSnd.Platform.Windows
                 r.Checks.Add(Check(client, ShareExclusive, f.SampleRate, f.Channels, 24, 24, f.ChannelMask, false));
                 r.Checks.Add(Check(client, ShareExclusive, f.SampleRate, f.Channels, 16, 16, f.ChannelMask, false));
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            catch (Exception ex) when (WasapiError.FromHResult(ex))
             {
                 r.Errors.Add(Hr(ex));
             }
@@ -166,7 +171,7 @@ namespace WireSnd.Platform.Windows
                 c3.GetSharedModeEnginePeriod(mix, out uint def, out uint fund, out uint min, out uint max);
                 return "default " + def + ", fundamental " + fund + ", min " + min + ", max " + max + " frames";
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            catch (Exception ex) when (WasapiError.FromHResult(ex))
             {
                 if ((uint)ex.HResult != 0x80004002) errors.Add("IAudioClient3: " + Hr(ex));   // E_NOINTERFACE = older Windows
                 return null;
@@ -177,7 +182,7 @@ namespace WireSnd.Platform.Windows
         static string Hr(Exception ex)
         {
             string reason = WasapiError.Decode(ex.HResult) ?? ex.Message;
-            return reason + " (0x" + ((uint)ex.HResult).ToString("X8") + ")";
+            return reason + " (0x" + ((uint)ex.HResult).ToString("X8", CultureInfo.InvariantCulture) + ")";
         }
     }
 
@@ -251,11 +256,11 @@ namespace WireSnd.Platform.Windows
         {
             string bits = isFloat ? containerBits + "-bit float"
                 : validBits != containerBits ? validBits + "-in-" + containerBits + "-bit PCM" : containerBits + "-bit PCM";
-            return channels + " ch " + rate + " Hz " + bits + ", mask 0x" + mask.ToString("X") + " (" + MaskNames(mask) + ")";
+            return channels + " ch " + rate + " Hz " + bits + ", mask 0x" + mask.ToString("X", CultureInfo.InvariantCulture) + " (" + MaskNames(mask) + ")";
         }
 
         public override string ToString() =>
             IsFloat || IsPcm ? Describe(SampleRate, Channels, ContainerBits, ValidBits, ChannelMask, IsFloat)
-                : Channels + " ch " + SampleRate + " Hz " + ContainerBits + "-bit (not PCM or float), mask 0x" + ChannelMask.ToString("X");
+                : Channels + " ch " + SampleRate + " Hz " + ContainerBits + "-bit (not PCM or float), mask 0x" + ChannelMask.ToString("X", CultureInfo.InvariantCulture);
     }
 }

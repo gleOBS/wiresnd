@@ -533,8 +533,12 @@ namespace WireSnd.Tests
                 int volEvents = 0;
                 t.B.VolumeChanged += (v, m) => Interlocked.Increment(ref volEvents);
 
+                // A loopback reply can beat the next GetRooms call. Allow delivery after the snapshot.
+                bool holdCommand = true;
+                t.Src.TestDrop = h => h.Type == PacketType.RoomCommand && Volatile.Read(ref holdCommand);
                 Assert.True(t.A.SetRoom(222, 300, true, 40));
                 var shown = Room(t.A, 222);
+                Volatile.Write(ref holdCommand, false);
                 Assert.True(shown.Pending);                       // the sender sees what it asked for at once
                 Assert.Equal(300, shown.VolumePermille);
                 Assert.True(shown.Muted);
@@ -681,7 +685,9 @@ namespace WireSnd.Tests
                 Assert.Equal(0, Volatile.Read(ref events));
 
                 Assert.True(t.A.SetRoom(222, 450, false, 10));   // after B's change: A wins
-                Assert.True(WaitFor(() => t.B.VolumePermille == 450 && t.B.TrimMs == 10 && !Room(t.A, 222).Pending, 5000));
+                // ApplyRemoteRoom publishes the state before invoking RoomChanged outside the lock.
+                Assert.True(WaitFor(() => t.B.VolumePermille == 450 && t.B.TrimMs == 10
+                    && !Room(t.A, 222).Pending && Volatile.Read(ref events) > 0, 5000));
                 Assert.Equal(1, Volatile.Read(ref events));
             }
         }
@@ -741,8 +747,14 @@ namespace WireSnd.Tests
                 Assert.Equal(700, Room(remote, 1).VolumePermille);
 
                 // local → remote: straight into the source's reliable path
+                // Prevent an immediate acknowledgement from racing the pending-state assertion.
+                bool holdControl = true;
+                remote.TestDrop = h => h.Type == PacketType.SinkControl && Volatile.Read(ref holdControl);
                 Assert.True(local.SetRoom(2, 350, true, -25));
-                Assert.True(Room(local, 2).Pending);
+                var pending = Room(local, 2);
+                Volatile.Write(ref holdControl, false);
+                Assert.True(pending.Pending);
+                Assert.Equal((350, true, -25), (pending.VolumePermille, pending.Muted, pending.TrimMs));
                 Assert.True(WaitFor(() => remote.VolumePermille == 350 && remote.Muted && remote.TrimMs == -25, 3000));
                 Assert.True(WaitFor(() => !Room(local, 2).Pending, 3000));
 

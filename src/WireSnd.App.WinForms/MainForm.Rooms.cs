@@ -48,7 +48,7 @@ namespace WireSnd.App.WinForms
         /// <summary>The rooms of the group for both lists: from the sink of this PC if there is one, else from the source.</summary>
         sealed class RoomsAdapter : IRoomsSource
         {
-            static readonly RoomInfo[] None = new RoomInfo[0];
+            static readonly RoomInfo[] None = Array.Empty<RoomInfo>();
             readonly MainForm f;
             public RoomsAdapter(MainForm form) { f = form; }
 

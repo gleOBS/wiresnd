@@ -45,7 +45,7 @@ namespace WireSnd.Core.HomeCinema
         readonly double kp, ki;
 
         // writer-owned
-        long wFrames;
+        long wFrames, reservedEnd;
         long overruns;
         // published by the writer (seqlock: odd = writing)
         int seq;
@@ -66,12 +66,18 @@ namespace WireSnd.Core.HomeCinema
         public DeviceClockBridge(int channels, double sampleRate, int targetFillFrames, int capacityFrames = 0, IMonotonicClock clock = null)
         {
             if (channels < 1 || channels > 64) throw new ArgumentException("channels must be within 1…64", nameof(channels));
-            if (!(sampleRate > 0)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
+            if (!(sampleRate > 0) || double.IsInfinity(sampleRate)) throw new ArgumentException("sample rate must be positive", nameof(sampleRate));
             if (targetFillFrames <= Taps) throw new ArgumentException("target fill must exceed " + Taps + " frames", nameof(targetFillFrames));
+            // Rounding up to a power of two must not wrap the signed shift back to zero.
+            const int largestPower = 1 << 30;
+            if (targetFillFrames > largestPower / 2 || (capacityFrames <= 0 && targetFillFrames > largestPower / 4))
+                throw new ArgumentOutOfRangeException(nameof(targetFillFrames));
+            if (capacityFrames > largestPower) throw new ArgumentOutOfRangeException(nameof(capacityFrames));
             if (capacityFrames <= 0) capacityFrames = 4 * targetFillFrames;
             if (capacityFrames < 2 * targetFillFrames) throw new ArgumentException("capacity must be at least twice the target fill", nameof(capacityFrames));
             int cap = 1;
             while (cap < capacityFrames) cap <<= 1;
+            if ((long)cap * channels > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(capacityFrames));
 
             Channels = channels;
             SampleRate = sampleRate;
@@ -96,18 +102,27 @@ namespace WireSnd.Core.HomeCinema
         public void Write(float[] interleaved, int frames)
         {
             if (frames <= 0) return;
-            if (interleaved == null || interleaved.Length < frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
+            if (interleaved == null || interleaved.Length < (long)frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
             int ch = Channels;
             long w = wFrames;
             if (w + frames - Interlocked.Read(ref readFloor) > CapacityFrames) Interlocked.Increment(ref overruns);
+            // Publish the range at risk before touching the first sample. The timestamp and
+            // the readable end still describe the last fully committed packet until the copy ends.
+            Interlocked.Exchange(ref reservedEnd, w + frames);
             int skip = frames > CapacityFrames ? frames - CapacityFrames : 0;
-            for (int i = skip; i < frames; i++)
-                Array.Copy(interleaved, i * ch, ring, ((w + i) & mask) * ch, ch);
+            // Only the retained tail can be read. It spans at most two contiguous ranges.
+            int start = (int)((w + skip) & mask);
+            int count = frames - skip;
+            int first = Math.Min(count, CapacityFrames - start);
+            Array.Copy(interleaved, skip * ch, ring, start * ch, first * ch);
+            if (count > first)
+                Array.Copy(interleaved, (skip + first) * ch, ring, 0, (count - first) * ch);
             w += frames;
             wFrames = w;
 
+            long timestamp = clock.NowNs;
             Volatile.Write(ref seq, seq + 1);
-            Volatile.Write(ref pubTimeNs, clock.NowNs);
+            Volatile.Write(ref pubTimeNs, timestamp);
             Volatile.Write(ref pubBlock, frames);
             Volatile.Write(ref pubFrames, w);
             Volatile.Write(ref seq, seq + 1);
@@ -117,7 +132,7 @@ namespace WireSnd.Core.HomeCinema
         public void Read(float[] interleaved, int frames)
         {
             if (frames <= 0) return;
-            if (interleaved == null || interleaved.Length < frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
+            if (interleaved == null || interleaved.Length < (long)frames * Channels) throw new ArgumentException("buffer is shorter than frames × channels", nameof(interleaved));
             int ch = Channels;
 
             long w, tW;
@@ -146,6 +161,9 @@ namespace WireSnd.Core.HomeCinema
                     Volatile.Write(ref fill, est - pos);
                     return;
                 }
+                // A burst may have overwritten even the estimated target and the sinc look-behind.
+                // In that case re-prime against the published end, never a wrapped, unrelated position.
+                if (est - TargetFillFrames - (Half - 1) < w - CapacityFrames) est = w;
                 pos = est - TargetFillFrames;
                 rBase = (long)Math.Floor(pos);
                 rFrac = pos - rBase;
@@ -166,6 +184,7 @@ namespace WireSnd.Core.HomeCinema
             double r = 1 + u;
             Volatile.Write(ref ratio, r);
 
+            long firstNeeded = rBase - (Half - 1);
             int o = 0;
             for (; o < frames; o++)
             {
@@ -192,6 +211,15 @@ namespace WireSnd.Core.HomeCinema
                 }
                 rFrac += r;
                 if (rFrac >= 1) { long step = (long)rFrac; rBase += step; rFrac -= step; }
+            }
+            // A wrap can race even a consistent timestamp snapshot. Do not play a mixture
+            // of generations or wait for the writer on the audio thread.
+            if (Interlocked.Read(ref reservedEnd) - firstNeeded > CapacityFrames)
+            {
+                Array.Clear(interleaved, 0, frames * ch);
+                priming = true;
+                rBase = firstNeeded + (Half - 1);
+                rFrac = 0;
             }
             Interlocked.Exchange(ref readFloor, rBase - (Half - 1));
         }

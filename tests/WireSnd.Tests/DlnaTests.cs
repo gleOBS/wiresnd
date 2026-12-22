@@ -114,7 +114,7 @@ namespace WireSnd.Tests
 
         sealed class Resource
         {
-            public byte[] Data = new byte[0];
+            public byte[] Data = Array.Empty<byte>();
             public string ContentType = "audio/wav";
             public bool Ranges = true;
             public string Redirect;
@@ -495,8 +495,8 @@ namespace WireSnd.Tests
                 }
             }
 
-            public Reply Avt(string action, params string[] kv) => Soap("AVTransport", AvtType, action, new[] { "InstanceID", "0" }.Concat(kv).ToArray());
-            public Reply Rcs(string action, params string[] kv) => Soap("RenderingControl", RcsType, action, new[] { "InstanceID", "0" }.Concat(kv).ToArray());
+            public Reply Avt(string action, params string[] kv) => Soap("AVTransport", AvtType, action, ["InstanceID", "0", .. kv]);
+            public Reply Rcs(string action, params string[] kv) => Soap("RenderingControl", RcsType, action, ["InstanceID", "0", .. kv]);
 
             public string State => Avt("GetTransportInfo").Out["CurrentTransportState"];
             public long Pos => ParseTime(Avt("GetPositionInfo").Out["RelTime"]);
@@ -542,9 +542,9 @@ namespace WireSnd.Tests
 
                 var expect = new Dictionary<string, string[]>
                 {
-                    { "AVTransport", new[] { "SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo", "GetTransportSettings", "GetDeviceCapabilities", "GetCurrentTransportActions", "Next", "Previous" } },
-                    { "RenderingControl", new[] { "GetVolume", "SetVolume", "GetMute", "SetMute", "ListPresets", "SelectPreset" } },
-                    { "ConnectionManager", new[] { "GetProtocolInfo", "GetCurrentConnectionIDs", "GetCurrentConnectionInfo" } },
+                    { "AVTransport", ["SetAVTransportURI", "SetNextAVTransportURI", "Play", "Pause", "Stop", "Seek", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo", "GetTransportSettings", "GetDeviceCapabilities", "GetCurrentTransportActions", "Next", "Previous"] },
+                    { "RenderingControl", ["GetVolume", "SetVolume", "GetMute", "SetMute", "ListPresets", "SelectPreset"] },
+                    { "ConnectionManager", ["GetProtocolInfo", "GetCurrentConnectionIDs", "GetCurrentConnectionInfo"] },
                 };
                 foreach (var svc in dev.Element(ns + "serviceList").Elements(ns + "service"))
                 {
@@ -617,6 +617,26 @@ namespace WireSnd.Tests
             }
         }
 
+        [Theory]
+        [InlineData(32)]
+        [InlineData(64)]
+        public void FloatingWaveSilencesNonFiniteSamplesBeforeResampling(int bits)
+        {
+            using (var srv = new AudioServer())
+            using (MediaOpenContext.Begin(new MediaNetPolicy { AllowLoopback = true }, CancellationToken.None))
+            {
+                var values = new[] { double.NaN, 0.25, double.PositiveInfinity, double.NegativeInfinity, double.MaxValue, -0.75 };
+                var data = values.SelectMany(x => bits == 32 ? BitConverter.GetBytes((float)x) : BitConverter.GetBytes(x)).ToArray();
+                srv.Routes["/float.wav"] = new Resource { Data = WavRaw(3, 2, bits, 44100, data) };
+                using (var decoder = new ManagedMediaDecoderFactory().Open(new Uri(srv.Url("/float.wav")), "audio/wav", 0))
+                {
+                    var samples = new float[6];
+                    Assert.Equal(3, decoder.Read(samples, 3));
+                    Assert.Equal(new[] { 0f, 0.25f, 0f, 0f, 0f, -0.75f }, samples);
+                }
+            }
+        }
+
         [Fact]
         public void ManagedDecoder_Formats_8_24_32_Float_Mono_AndSeek()
         {
@@ -651,7 +671,7 @@ namespace WireSnd.Tests
                     Assert.Equal(-0.5f, b[0]); Assert.Equal(0.5f, b[1]);
                 }
                 // float 32 with a seek: frames 10 ms apart
-                var fl = new byte[0];
+                var fl = Array.Empty<byte>();
                 var fm = new MemoryStream();
                 for (int i = 0; i < 800; i++) { fm.Write(BitConverter.GetBytes((float)i / 800), 0, 4); fm.Write(BitConverter.GetBytes(-(float)i / 800), 0, 4); }
                 fl = fm.ToArray();
@@ -709,7 +729,7 @@ namespace WireSnd.Tests
                 Assert.Equal(200, rig.Avt("Seek", "Unit", "REL_TIME", "Target", "0:00:05").Status);
                 Assert.True(Until(() => rig.Pos >= 5000, 2000));
                 Assert.InRange(rig.Pos, 5000, 6500);
-                Assert.True(Until(() => rig.Audio.Log.Any(l => l.StartsWith("/long.wav bytes=") && long.Parse(l.Substring(l.IndexOf('=') + 1).TrimEnd('-'), CultureInfo.InvariantCulture) >= 5 * 44100 * 4), 3000), "no Range request for the seek");
+                Assert.True(Until(() => rig.Audio.Log.Any(l => l.StartsWith("/long.wav bytes=", StringComparison.Ordinal) && long.Parse(l.Substring(l.IndexOf('=') + 1).TrimEnd('-'), CultureInfo.InvariantCulture) >= 5 * 44100 * 4), 3000), "no Range request for the seek");
 
                 // seek beyond the end, wrong mode, bad target
                 Assert.Equal(711, rig.Avt("Seek", "Unit", "REL_TIME", "Target", "0:00:30").FaultCode);
@@ -821,7 +841,7 @@ namespace WireSnd.Tests
                 rig.Audio.Routes["/2.wav"] = new Resource { Data = Wav16(Samples(8000), 8000) };
                 Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", rig.Audio.Url("/2.wav"), "NextURIMetaData", Didl("Второй", "Он", "audio/wav", rig.Audio.Url("/2.wav"))).Status);
                 Assert.Equal(200, rig.SetAndPlay(rig.Audio.Url("/1.wav")).Status);
-                Assert.True(Until(() => rig.Avt("GetMediaInfo").Out["CurrentURI"].EndsWith("/2.wav"), 4000));
+                Assert.True(Until(() => rig.Avt("GetMediaInfo").Out["CurrentURI"].EndsWith("/2.wav", StringComparison.Ordinal), 4000));
                 Assert.Equal("", rig.Avt("GetMediaInfo").Out["NextURI"]);
                 Assert.True(Until(() => rig.State == "STOPPED", 6000));
                 Assert.Equal(1, rig.Sink.OpenCount);   // one session for both tracks
@@ -862,10 +882,11 @@ namespace WireSnd.Tests
                 Assert.Equal("OK", ci.Out["Status"]);
 
                 // the reference responses of the transport actions: well-formed, with the expected elements
-                Assert.Equal(new[] { "CurrentSpeed", "CurrentTransportState", "CurrentTransportStatus" }, rig.Avt("GetTransportInfo").Out.Keys.OrderBy(x => x).ToArray());
-                Assert.Equal(new[] { "MediaDuration", "NrTracks", "CurrentURI", "CurrentURIMetaData", "NextURI", "NextURIMetaData", "PlayMedium", "RecordMedium", "WriteStatus" }.OrderBy(x => x).ToArray(),
+                Assert.Equal<string>(["CurrentSpeed", "CurrentTransportState", "CurrentTransportStatus"], rig.Avt("GetTransportInfo").Out.Keys.OrderBy(x => x).ToArray());
+                string[] mediaKeys = ["MediaDuration", "NrTracks", "CurrentURI", "CurrentURIMetaData", "NextURI", "NextURIMetaData", "PlayMedium", "RecordMedium", "WriteStatus"];
+                Assert.Equal(mediaKeys.OrderBy(x => x),
                     rig.Avt("GetMediaInfo").Out.Keys.OrderBy(x => x).ToArray());
-                Assert.Equal(new[] { "AbsCount", "AbsTime", "RelCount", "RelTime", "Track", "TrackDuration", "TrackMetaData", "TrackURI" },
+                Assert.Equal<string>(["AbsCount", "AbsTime", "RelCount", "RelTime", "Track", "TrackDuration", "TrackMetaData", "TrackURI"],
                     rig.Avt("GetPositionInfo").Out.Keys.OrderBy(x => x).ToArray());
                 Assert.Equal("NORMAL", rig.Avt("GetTransportSettings").Out["PlayMode"]);
                 Assert.Equal("NETWORK", rig.Avt("GetDeviceCapabilities").Out["PlayMedia"]);
@@ -1000,7 +1021,7 @@ namespace WireSnd.Tests
                             Assert.Contains("CACHE-CONTROL: max-age=", p);
                             Assert.Contains("USN: uuid:" + rx.Uuid, p);
                         });
-                        var nts = alive.Select(p => p.Split(new[] { "\r\n" }, StringSplitOptions.None).First(l => l.StartsWith("NT: ", StringComparison.Ordinal))).Distinct().ToList();
+                        var nts = alive.Select(p => p.Split("\r\n", StringSplitOptions.None).First(l => l.StartsWith("NT: ", StringComparison.Ordinal))).Distinct().ToList();
                         Assert.Contains("NT: upnp:rootdevice", nts);
                         Assert.Contains("NT: urn:schemas-upnp-org:device:MediaRenderer:1", nts);
                         Assert.Contains("NT: " + AvtType, nts);
@@ -1316,14 +1337,14 @@ namespace WireSnd.Tests
                 string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetTransportInfo xmlns:u=\"" + AvtType + "\"><InstanceID>0</InstanceID></u:GetTransportInfo></s:Body></s:Envelope>";
                 string h1 = body.Substring(0, 40), h2 = body.Substring(40);
                 string req = "POST /AVTransport/control HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Type: text/xml\r\n\r\n" +
-                             h1.Length.ToString("X") + "\r\n" + h1 + "\r\n" + h2.Length.ToString("X") + "\r\n" + h2 + "\r\n0\r\n\r\n";
+                             h1.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + h1 + "\r\n" + h2.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + h2 + "\r\n0\r\n\r\n";
                 // two requests on one connection (keep-alive), the second asks to close
                 string two = req + "GET /description.xml HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
                 string res = RawExchange(port, two);
                 Assert.Contains("HTTP/1.1 200 OK", res);
                 Assert.Contains("<CurrentTransportState>NO_MEDIA_PRESENT</CurrentTransportState>", res);
                 Assert.Contains("<friendlyName>Тест-колонка</friendlyName>", res);
-                Assert.Equal(2, res.Split(new[] { "HTTP/1.1 200 OK" }, StringSplitOptions.None).Length - 1);
+                Assert.Equal(2, res.Split("HTTP/1.1 200 OK", StringSplitOptions.None).Length - 1);
 
                 // a client that opens connections and says nothing does not stop the others
                 var idle = new List<TcpClient>();
@@ -1388,7 +1409,7 @@ namespace WireSnd.Tests
             volatile bool stop;
             public int Requests, ClosedByClient;
             /// <summary>Sent right after the request; then silence.</summary>
-            public byte[] Head = new byte[0];
+            public byte[] Head = Array.Empty<byte>();
 
             public StallServer()
             {
@@ -1483,7 +1504,7 @@ namespace WireSnd.Tests
 
         static byte[] Ascii(string s) => Encoding.ASCII.GetBytes(s);
 
-        static byte[] ReadAll(Stream s)
+        static byte[] ReadAll(HttpMediaStream s)
         {
             var ms = new MemoryStream();
             var buf = new byte[1000];
@@ -1709,7 +1730,7 @@ namespace WireSnd.Tests
                     rig.Rcs("SetMute", "Channel", "Master", "DesiredMute", "1").FaultCode,
                     rig.Rcs("SelectPreset", "PresetName", "FactoryDefaults").FaultCode,
                 });
-                Assert.Equal(new[] { 705, 705, 705, 705, 705, 705, 606, 606, 606 }, foreign);
+                Assert.Equal<int>([705, 705, 705, 705, 705, 705, 606, 606, 606], foreign);
 
                 // no side effects at all
                 Assert.Equal("PLAYING", rig.State);
@@ -1723,7 +1744,7 @@ namespace WireSnd.Tests
                 Assert.Equal(a, rig.Avt("GetMediaInfo").Out["CurrentURI"]);
 
                 // reading is open to every allowed controller
-                Assert.Equal(new[] { 200, 200, 200, 200 }, rig.AsOther(() => new[]
+                Assert.Equal<int>([200, 200, 200, 200], rig.AsOther(() => new[]
                 {
                     rig.Avt("GetTransportInfo").Status, rig.Avt("GetPositionInfo").Status,
                     rig.Rcs("GetVolume", "Channel", "Master").Status, rig.Soap("ConnectionManager", CmType, "GetProtocolInfo").Status,
@@ -1864,7 +1885,7 @@ namespace WireSnd.Tests
                 int port = rig.Receiver.HttpPort;
                 string body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetTransportInfo xmlns:u=\"" + AvtType + "\"><InstanceID>0</InstanceID></u:GetTransportInfo></s:Body></s:Envelope>";
                 string Make(string trailers) => "POST /AVTransport/control HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\nContent-Type: text/xml\r\n\r\n" +
-                                                body.Length.ToString("X") + "\r\n" + body + "\r\n0\r\n" + trailers + "\r\n";
+                                                body.Length.ToString("X", CultureInfo.InvariantCulture) + "\r\n" + body + "\r\n0\r\n" + trailers + "\r\n";
                 Assert.Contains("200", RawExchange(port, Make("X-Checksum: 1\r\nX-Other: 2\r\n")).Split('\n')[0]);
                 Assert.Contains("431", RawExchange(port, Make(string.Concat(Enumerable.Range(0, 200).Select(i => "X-T" + i + ": v\r\n")))).Split('\n')[0]);
                 Assert.Contains("431", RawExchange(port, Make("X-Big: " + new string('a', 5000) + "\r\n")).Split('\n')[0]);
@@ -1888,6 +1909,24 @@ namespace WireSnd.Tests
                 Assert.Equal("STOPPED", rig.State);
                 Assert.True(Until(() => srv.ClosedByClient == 1, 1000), "the request was not aborted");
                 Assert.Equal("OK", rig.Avt("GetTransportInfo").Out["CurrentTransportStatus"]);   // a cancel is not an error
+            }
+        }
+
+        [Fact]
+        public void RepeatedStopWhileOpeningReleasesEachRequest()
+        {
+            using (var srv = new StallServer())
+            using (var rig = new Rig())
+            {
+                for (int attempt = 1; attempt <= 3; attempt++)
+                {
+                    Assert.Equal(200, rig.SetAndPlay(srv.Url("/hang.wav")).Status);
+                    Assert.True(Until(() => srv.Requests == attempt, 3000));
+                    Assert.Equal(200, rig.Avt("Stop").Status);
+                    Assert.Equal(200, rig.Avt("Stop").Status);
+                    Assert.True(Until(() => srv.ClosedByClient == attempt, 2000));
+                    Assert.Equal("STOPPED", rig.State);
+                }
             }
         }
 
@@ -1978,6 +2017,38 @@ namespace WireSnd.Tests
                 Assert.True(EventHub.CallbackPortAllowed(1024));
                 Assert.True(EventHub.CallbackPortAllowed(49152));
                 Assert.False(EventHub.CallbackPortAllowed(0));
+            }
+        }
+
+        [Fact]
+        public void SetUriForAnotherTrackDropsTheQueuedNextTrack()
+        {
+            using (var rig = new Rig(paced: true))
+            {
+                string a = rig.Audio.Url("/a.wav"), old = rig.Audio.Url("/old.wav"), b = rig.Audio.Url("/b.wav");
+                foreach (var path in new[] { "/a.wav", "/old.wav", "/b.wav" })
+                    rig.Audio.Routes[path] = new Resource { Data = Wav16(Samples(44100 * 8), 44100) };
+                Assert.Equal(200, rig.SetAndPlay(a).Status);
+                Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", old, "NextURIMetaData", "").Status);
+                Assert.Equal(200, rig.SetAndPlay(b).Status);
+                Assert.Equal("", rig.Avt("GetMediaInfo").Out["NextURI"]);
+                Assert.Equal(701, rig.Avt("Next").FaultCode);
+            }
+        }
+
+        [Fact]
+        public void NextTrackTakesDetailsOfTheResourceWithItsAddress()
+        {
+            using (var rig = new Rig())
+            {
+                string a = rig.Audio.Url("/a.wav"), b = rig.Audio.Url("/b.wav");
+                string meta = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><item><dc:title>B</dc:title>" +
+                    "<res protocolInfo=\"http-get:*:audio/flac:*\" duration=\"0:09:00\">" + rig.Audio.Url("/b.flac") + "</res>" +
+                    "<res protocolInfo=\"http-get:*:audio/wav:*\" duration=\"0:03:00\">" + b + "</res></item></DIDL-Lite>";
+                Assert.Equal(200, rig.Avt("SetAVTransportURI", "CurrentURI", a, "CurrentURIMetaData", "").Status);
+                Assert.Equal(200, rig.Avt("SetNextAVTransportURI", "NextURI", b, "NextURIMetaData", meta).Status);
+                Assert.Equal(200, rig.Avt("Next").Status);
+                Assert.Equal("0:03:00", rig.Avt("GetPositionInfo").Out["TrackDuration"]);
             }
         }
     }

@@ -92,7 +92,7 @@ namespace WireSnd.Inputs.Dlna
             return def;
         }
 
-        static bool ReadExact(Stream s, byte[] buf, int n)
+        static bool ReadExact(HttpMediaStream s, byte[] buf, int n)
         {
             int got = 0;
             while (got < n)
@@ -107,7 +107,7 @@ namespace WireSnd.Inputs.Dlna
         static uint U32(byte[] b, int o) => (uint)(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24);
         static int U16(byte[] b, int o) => b[o] | b[o + 1] << 8;
 
-        static IMediaDecoder TryOpenWav(HttpMediaStream s, long startMs)
+        static PcmDecoder TryOpenWav(HttpMediaStream s, long startMs)
         {
             var head = new byte[12];
             if (!ReadExact(s, head, 12)) return null;
@@ -285,15 +285,11 @@ namespace WireSnd.Inputs.Dlna
                     case PcmKind.S24: return ((b[o] << 8 | b[o + 1] << 16 | b[o + 2] << 24) >> 8) / 8388608f;
                     case PcmKind.S32: return (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) / 2147483648f;
                     case PcmKind.F32:
-                        {
-                            float v = BitConverter.ToSingle(b, o);
-                            return float.IsNaN(v) ? 0f : v;
-                        }
-                    default:
-                        {
-                            double v = BitConverter.ToDouble(b, o);
-                            return double.IsNaN(v) ? 0f : (float)v;
-                        }
+                    case PcmKind.F64:
+                        // A finite 64-bit sample can overflow when narrowed to the playback format.
+                        float v = fmt.Kind == PcmKind.F32 ? BitConverter.ToSingle(b, o) : (float)BitConverter.ToDouble(b, o);
+                        return float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
+                    default: throw new InvalidOperationException("unsupported PCM format");
                 }
             }
 

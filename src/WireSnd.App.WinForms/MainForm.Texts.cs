@@ -54,8 +54,9 @@ namespace WireSnd.App.WinForms
             {
                 bool was = loading;
                 loading = true;
-                try { ApplyTexts(); }
+                try { ApplyTexts(); homeCinema.TranslateSetup(); }
                 finally { loading = was; }
+                RefreshDevices();   // the device lists hold translated words: "(default)", "disconnected"
                 ApplyView();
                 cmbLanguage.Focus();
                 AppLog.Write(L.T("log.language", L.Language));
@@ -115,6 +116,10 @@ namespace WireSnd.App.WinForms
             chkLegacyUi.Text = L.T("app.classic");
             chkDelayAuto.Text = L.T("common.auto");
             btnCalibrate.Text = L.T("btn.calibrate");
+            searchLabel.Text = searchLog.AccessibleName = L.T("log.search");
+            errorsOnly.Text = L.T("log.errors");
+            clearLog.Text = L.T("log.clear");
+            exportSummary.Text = L.T("log.export");
             btnOpenLogs.Text = L.T("btn.openLogs");
             btnCopyLog.Text = L.T("btn.copyLog");
             btnWizard.Text = L.T("app.wizard");

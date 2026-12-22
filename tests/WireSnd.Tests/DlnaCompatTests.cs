@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -37,7 +38,7 @@ namespace WireSnd.Tests
                 Assert.Equal("http-get", p[0]);
                 Assert.Equal("*", p[1]);
                 Assert.StartsWith("audio/", p[2]);
-                Assert.True(p[3] == "*" || p[3].StartsWith("DLNA.ORG_PN="), e);
+                Assert.True(p[3] == "*" || p[3].StartsWith("DLNA.ORG_PN=", StringComparison.Ordinal), e);
             }
             Assert.Equal(entries.Count, entries.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             foreach (var want in new[]
@@ -59,8 +60,8 @@ namespace WireSnd.Tests
             Assert.DoesNotContain(e, x => x.Contains("mpeg") || x.Contains("wma") || x.Contains("mp4") || x.Contains("flac") || x.Contains("adts") || x.Contains("MP3"));
             Assert.Contains(e, x => x.Contains("audio/wav"));
             // a profile is never listed for a type that is not decodable; LPCM only within 1–2 channels and 8–48 kHz
-            Assert.Empty(SinkProtocols.Entries(new string[0]));
-            var l = SinkProtocols.Entries(new[] { "audio/L16;rate=96000;channels=2", "audio/L16;rate=44100;channels=6" });
+            Assert.Empty(SinkProtocols.Entries(Array.Empty<string>()));
+            var l = SinkProtocols.Entries(["audio/L16;rate=96000;channels=2", "audio/L16;rate=44100;channels=6"]);
             Assert.DoesNotContain(l, x => x.Contains("LPCM"));
             Assert.Equal(2, l.Count);
         }
@@ -98,7 +99,7 @@ namespace WireSnd.Tests
                 var sb = new StringBuilder();
                 sb.Append(method).Append(' ').Append(path).Append(" HTTP/1.1\r\nHost: 127.0.0.1\r\nUser-Agent: Microsoft-Windows/10.0 UPnP/1.0\r\nConnection: close\r\n");
                 if (soapAction != null) sb.Append("SOAPACTION: ").Append(soapAction).Append("\r\n");
-                byte[] b = body == null ? new byte[0] : Encoding.UTF8.GetBytes(body);
+                byte[] b = body == null ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(body);
                 if (body != null) sb.Append("Content-Type: text/xml; charset=\"utf-8\"\r\nContent-Length: ").Append(b.Length).Append("\r\n");
                 sb.Append("\r\n");
                 var h = Encoding.ASCII.GetBytes(sb.ToString());
@@ -139,7 +140,7 @@ namespace WireSnd.Tests
         {
             readonly TcpListener l = new TcpListener(IPAddress.Loopback, 0);
             public readonly ConcurrentQueue<Dictionary<string, string>> Requests = new ConcurrentQueue<Dictionary<string, string>>();
-            public byte[] Data = new byte[0];
+            public byte[] Data = Array.Empty<byte>();
             public bool Chunked, NoLength;
             public string ContentType = "audio/wav";
             public int Port => ((IPEndPoint)l.LocalEndpoint).Port;
@@ -186,7 +187,7 @@ namespace WireSnd.Tests
                             for (int pos = 0; pos < Data.Length; pos += 1000)
                             {
                                 int n = Math.Min(1000, Data.Length - pos);
-                                var cb = Encoding.ASCII.GetBytes(n.ToString("X") + "\r\n");
+                                var cb = Encoding.ASCII.GetBytes(n.ToString("X", CultureInfo.InvariantCulture) + "\r\n");
                                 s.Write(cb, 0, cb.Length);
                                 s.Write(Data, pos, n);
                                 s.Write(new byte[] { 13, 10 }, 0, 2);

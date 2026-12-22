@@ -148,7 +148,7 @@ namespace WireSnd.Inputs.Dlna
 
         // ---- HTTP --------------------------------------------------------------------------------------
 
-        InputDevice DeviceFor(HttpRequest req)
+        static InputDevice DeviceFor(HttpRequest req)
         {
             if (req.Remote == null) return null;
             var cached = req.Conn.Tag as InputDevice;

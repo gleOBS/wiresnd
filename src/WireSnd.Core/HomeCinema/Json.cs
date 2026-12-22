@@ -42,9 +42,9 @@ namespace WireSnd.Core.HomeCinema
         public string AsString => Type == JsonType.String ? stringValue : throw new InvalidOperationException("not a string");
 
         /// <summary>Array items (empty for non-arrays).</summary>
-        public IReadOnlyList<JsonValue> Items => (IReadOnlyList<JsonValue>)items ?? new JsonValue[0];
+        public IReadOnlyList<JsonValue> Items => (IReadOnlyList<JsonValue>)items ?? Array.Empty<JsonValue>();
         /// <summary>Object members in insertion order (empty for non-objects).</summary>
-        public IReadOnlyList<KeyValuePair<string, JsonValue>> Properties => (IReadOnlyList<KeyValuePair<string, JsonValue>>)props ?? new KeyValuePair<string, JsonValue>[0];
+        public IReadOnlyList<KeyValuePair<string, JsonValue>> Properties => (IReadOnlyList<KeyValuePair<string, JsonValue>>)props ?? Array.Empty<KeyValuePair<string, JsonValue>>();
         public int Count => items?.Count ?? props?.Count ?? 0;
 
         public JsonValue this[int i] => items != null ? items[i] : throw new InvalidOperationException("not an array");

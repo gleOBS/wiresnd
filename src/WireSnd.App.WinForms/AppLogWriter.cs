@@ -26,11 +26,10 @@ namespace WireSnd.App.WinForms
         readonly Func<DateTime> now;
         readonly object gate = new object();
         readonly List<string> queue = new List<string>();
-        readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly object writeGate = new object();
         Thread thread;
         bool started, stopping;
-        long lastTickMs = Environment.TickCount;
+        int lastTickMs = Environment.TickCount;
         string currentPath;
         DateTime currentDay;
         int part = 1;
@@ -75,9 +74,9 @@ namespace WireSnd.App.WinForms
                 if (!started || stopping) return;
                 if (queue.Count >= MaxQueued) queue.RemoveAt(0);
                 queue.Add(line);
-                stale = unchecked(Environment.TickCount - lastTickMs) > intervalMs * 3 + 1500;
+                stale = unchecked(Environment.TickCount - lastTickMs) > intervalMs * 3L + 1500;
+                Monitor.Pulse(gate);
             }
-            wake.Set();
             // the writer thread has not come round for a long time (starved or dead): do not wait for it
             if (stale && Interlocked.Exchange(ref rescue, 1) == 0)
                 ThreadPool.QueueUserWorkItem(_ => { try { Flush(); } finally { Interlocked.Exchange(ref rescue, 0); } });
@@ -92,8 +91,12 @@ namespace WireSnd.App.WinForms
         /// <summary>The end of the program: writes the rest.</summary>
         public void Stop()
         {
-            lock (gate) { if (!started) return; stopping = true; }
-            wake.Set();
+            lock (gate)
+            {
+                if (!started) return;
+                stopping = true;
+                Monitor.Pulse(gate);
+            }
             try { thread?.Join(2000); } catch (Exception) { }
             Flush();
         }
@@ -102,8 +105,12 @@ namespace WireSnd.App.WinForms
         {
             while (true)
             {
-                // a line is written within about one interval after it appears
-                wake.WaitOne(intervalMs);
+                // The queue is the wake-up condition. A write before the worker
+                // starts waiting must not be lost, even during shutdown.
+                lock (gate)
+                {
+                    if (queue.Count == 0 && !stopping) Monitor.Wait(gate, intervalMs);
+                }
                 Flush();
                 lock (gate) if (stopping) return;
                 // a burst of lines is written together: wait a little before the next round
@@ -189,9 +196,17 @@ namespace WireSnd.App.WinForms
             foreach (string f in Directory.GetFiles(folder, "wiresnd-*.log"))
             {
                 string n = Path.GetFileName(f);
-                if (n.Length < 21) continue;
+                if (n.Length < 22) continue;
                 if (!DateTime.TryParseExact(n.Substring(8, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
-                if (d < oldest) { try { File.Delete(f); } catch (Exception) { } }
+                if (d >= oldest) continue;
+                // A dated backup or export can also match the wildcard. Only remove
+                // names that this writer actually generates, including rotated parts.
+                int number = 1;
+                if (n.Length > 22 && (n.Length < 24 || n[18] != '.' ||
+                    !int.TryParse(n.Substring(19, n.Length - 23), NumberStyles.None, CultureInfo.InvariantCulture, out number)))
+                    continue;
+                if (string.Equals(n, Path.GetFileName(PathFor(d, number)), StringComparison.Ordinal))
+                    try { File.Delete(f); } catch (Exception) { }
             }
         }
     }

@@ -66,7 +66,7 @@ namespace WireSnd.Tests.HomeCinema
         {
             var p = DefaultProfiles.OwnerSetup();
             var links = RouteEditing.UserLinks(p.Routing);
-            foreach (var l in links.Where(l => l.From == "FC" && l.To.StartsWith("tv:")))
+            foreach (var l in links.Where(l => l.From == "FC" && l.To.StartsWith("tv:", System.StringComparison.Ordinal)))
                 l.Filters = FilterText.Parse("peq 3000 -3 1.4; hs 8000 -2", null);
             var g = Build(p, links, p.Bass);
             Assert.InRange(Db(g, "FC", "tv:0", 3000), -6.5, -5.5);

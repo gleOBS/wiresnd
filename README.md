@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 651](https://img.shields.io/badge/tests-651-brightgreen)
+![Tests: 1102](https://img.shields.io/badge/tests-1102-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -36,8 +36,13 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
   Bluetooth A2DP receiver (Windows 10 2004+).
 - Off by default; per-device allow/block rules. A disabled service opens no ports and announces nothing.
 
+**Home Cinema (preview)**
+- One PC plays 2.0 to 7.1 through several Windows outputs at once, for example a sound card and an HDMI TV.
+- Setup wizard, channel test, delay measurement with a microphone, saved profiles.
+
 **Security**
-- Optional group key: control traffic is authenticated, audio is encrypted. Without the key a PC cannot join or control the group.
+- With a group key, WireSnd authenticates control traffic and encrypts audio. Only PCs with that key can join or control the group.
+- If Windows cannot read the saved key, Multiroom stays off. Re-enter the key and enable the desired roles again. To use an open group instead, press Enter in the empty key field and confirm the reset.
 
 **Usability**
 - Single exe, no installer. First-run wizard, tray panel with room volumes, autostart.
@@ -123,18 +128,33 @@ Firewall rules are limited to the local subnet.
 
 ![Tray panel](docs/ui/tray-panel.png)
 
-## Home Cinema (preview, not yet tested on hardware)
+## Home Cinema (preview)
 
-A separate local mode: one PC plays multichannel sound on several of its own outputs at once, for example a 4-channel
-Realtek card with Logitech speakers plus a TV over HDMI as the centre. Tray → **Home Cinema…**.
+![Home Cinema: speaker map and the Auto preset](docs/ui/readme-cinema.png)
 
-- Source: the loopback of a silent third output (stereo or 5.1/7.1); 11 presets with upmix from stereo.
-- Frequency Router: send, move or cut any frequency band of any channel to any speaker, with filters, bass management,
-  undo and a response plot.
-- Per-device clock sync and delay alignment, with a microphone measurement; channel test; Night mode and limiter.
-- Multiroom is unchanged; the two modes do not run at the same time.
-- No virtual WireSnd device yet. Everything that touches Windows audio devices has been compiled but not run:
-  see [docs/home-cinema](docs/home-cinema/TECH-REPORT.md) and the [hardware checklist](docs/home-cinema/HARDWARE-TESTS.md).
+*Taken with a demo profile and no audio devices, so every speaker is marked "!".*
+
+Available since release 0.3.0. The sound of this version has not been checked on real speakers yet, so start at a low
+volume.
+
+1. In Windows, make a separate silent output that is not one of your speakers the default device and set it to 5.1,
+   48 kHz. WireSnd captures the sound from it and does not install a virtual device.
+2. Select **Home Cinema** at the top of the window and open **Set up speakers**. Tick the outputs, check the layout and
+   the channels, measure the delays with a microphone.
+3. Choose a preset and press **Start**. A check box starts it together with WireSnd and waits for a TV that is off.
+
+| Preset | What it does |
+|---|---|
+| Auto | Recognises speech, music or film in stereo and smoothly adjusts the centre and the surround |
+| Surround | Spreads stereo over the speakers the same way for any content |
+| Stereo on all speakers | The same stereo at the front and at the back |
+| Night | Surround with the loud parts turned down |
+
+The surround presets pass real multichannel sound to its own channels. Advanced settings hold dialogue, bass and surround
+levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
+
+The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. The
+[hardware results](docs/home-cinema/HARDWARE-TESTS.md) were measured on an earlier version.
 
 ## Build and test
 

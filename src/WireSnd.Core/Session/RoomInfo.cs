@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace WireSnd.Core.Session
 {
     /// <summary>One room of the group as a sink sees it (<see cref="SinkNode.GetRooms"/>); an immutable snapshot.</summary>
@@ -50,6 +52,6 @@ namespace WireSnd.Core.Session
             && Muted == o.Muted && TrimMs == o.TrimMs && LossPermille / 10 == o.LossPermille / 10 && IsSelf == o.IsSelf && IsLocal == o.IsLocal
             && CanControl == o.CanControl && CanTrim == o.CanTrim && Pending == o.Pending;
 
-        public override string ToString() => (Name.Length > 0 ? Name : "?") + " #" + RoomId.ToString("X8");
+        public override string ToString() => (Name.Length > 0 ? Name : "?") + " #" + RoomId.ToString("X8", CultureInfo.InvariantCulture);
     }
 }

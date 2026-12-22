@@ -77,6 +77,72 @@ namespace WireSnd.Tests
             Assert.Equal(1, b.Received);
         }
 
+        [Fact]
+        public void StaleFrameCannotReplaceNewerPcmInSameSlot()
+        {
+            const int newest = PcmFrameBuffer.Slots + 7;
+            var b = new PcmFrameBuffer();
+            var samples = new float[F * 2];
+            samples[0] = 0.5f;
+            b.WriteFloat(newest, 123, samples, false);
+            b.WriteSilence(8, 2); // still inside the ring
+            b.WriteSilence(7, 1);
+
+            Assert.True(b.TryGetAnchor(out long frame, out long time));
+            Assert.Equal(newest, frame);
+            Assert.Equal(123, time);
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(newest * F, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+            Assert.Equal(2, b.Received);
+            Assert.Equal(1, b.Late);
+        }
+
+        [Fact]
+        public void StaleFrameCannotReplaceNewerPacketInSameSlot()
+        {
+            const int newest = FrameJitterBuffer.Slots + 7;
+            var b = new FrameJitterBuffer(null);
+            var pcm = new byte[FrameJitterBuffer.MaxPayload];
+            pcm[1] = 64;
+            Assert.True(b.Write(newest, 123, FrameKind.Pcm, pcm));
+            Assert.True(b.Write(8, 2, FrameKind.Silence, default));
+            Assert.False(b.Write(7, 1, FrameKind.Silence, default));
+            Assert.False(b.Write(newest, 123, FrameKind.Pcm, pcm));
+
+            Assert.True(b.TryGetAnchor(out long frame, out long time));
+            Assert.Equal(newest, frame);
+            Assert.Equal(123, time);
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(newest * F, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+            Assert.True(b.Has(8));
+            Assert.Equal(2, b.Received);
+            Assert.Equal(1, b.Late);
+            Assert.Equal(1, b.Duplicates);
+        }
+
+        [Fact]
+        public void StaleFrameIsNotPlayedAfterStreamReset()
+        {
+            var b = new FrameJitterBuffer(null);
+            var pcm = new byte[FrameJitterBuffer.MaxPayload];
+            pcm[1] = 64;
+            Assert.True(b.Write(0, 1, FrameKind.Pcm, pcm));
+            Assert.True(b.TryGetAnchor(out _, out _));
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+
+            b.Reset();
+            Assert.True(b.Write(0, 2, FrameKind.Silence, default));
+            Assert.True(b.TryGetAnchor(out _, out _));
+            Assert.Equal(0, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0f, dst[0]);
+            Assert.Equal(0, b.ReadFrame);
+            Assert.Equal(2, b.Received);
+        }
+
         static PcmFrameBuffer FilledBuffer(long t0, int frames)
         {
             var b = new PcmFrameBuffer();
@@ -177,6 +243,55 @@ namespace WireSnd.Tests
                 playNs += (long)(480 * NsPerSample);
             }
             Assert.Equal(0, p.Resyncs);
+        }
+
+        [Fact]
+        public void LargeDownsamplingStrideSkipsAcrossShortInputBlocks()
+        {
+            const int frames = 4800;
+            var input = new float[frames * 2];
+            for (int i = 0; i < input.Length; i++) input[i] = (float)Math.Sin(i * 0.012);
+            var full = new SincResampler(384000, 8000);
+            var expected = new float[full.MaxOutput(frames) * 2];
+            int count = full.Process(input, frames, expected);
+
+            var streaming = new SincResampler(384000, 8000);
+            var actual = new float[expected.Length];
+            var chunk = new float[17 * 2];
+            var scratch = new float[streaming.MaxOutput(17) * 2];
+            int total = 0;
+            for (int offset = 0; offset < frames; offset += 17)
+            {
+                int n = Math.Min(17, frames - offset);
+                Array.Copy(input, offset * 2, chunk, 0, n * 2);
+                int written = streaming.Process(chunk, n, scratch);
+                Array.Copy(scratch, 0, actual, total * 2, written * 2);
+                total += written;
+            }
+            Assert.Equal(100, count);
+            Assert.Equal(count, total);
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void PreparedCaptureResamplerDoesNotGrowOnFullPackets()
+        {
+            const int packet = 9600;
+            var input = new float[packet * 2];
+            // A new converter each time: retry runtime noise, never a warmed-up full packet.
+            long allocated = long.MaxValue;
+            for (int i = 0; i < 4 && allocated != 0; i++)
+            {
+                var r = new SincResampler(96000, 48000, packet);
+                var output = new float[r.MaxOutput(packet) * 2];
+                r.Process(input, 480, output);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                int first = r.Process(input, packet, output);
+                int second = r.Process(input, packet, output);
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(packet, first + second);
+            }
+            Assert.Equal(0, allocated);
         }
 
         [Theory]

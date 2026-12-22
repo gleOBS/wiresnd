@@ -145,7 +145,8 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Drops input frames that no future output needs.</summary>
         void Compact()
         {
-            int drop = (int)Math.Floor(pos) - Half;
+            // At large downsampling ratios the next tap can lie beyond all buffered input.
+            int drop = Math.Min(count, (int)Math.Floor(pos) - Half);
             if (drop <= 0) return;
             Array.Copy(buf, drop * Channels, buf, 0, (count - drop) * Channels);
             count -= drop;

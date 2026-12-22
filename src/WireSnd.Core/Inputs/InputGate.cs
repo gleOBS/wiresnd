@@ -19,14 +19,14 @@ namespace WireSnd.Core.Inputs
     /// <summary>A device that tried to play at least once, or has a rule.</summary>
     public sealed class KnownDevice
     {
-        public string Id = "";
-        public string Name = "";
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
         /// <summary>The user's own title; shown instead of <see cref="Name"/> when set.</summary>
-        public string Alias = "";
-        public DeviceRule Rule;
-        public InputService LastService;
-        public DateTime LastSeenUtc;      // default = never seen in this run
-        public bool LastAllowed;
+        public string Alias { get; set; } = "";
+        public DeviceRule Rule { get; set; }
+        public InputService LastService { get; set; }
+        public DateTime LastSeenUtc { get; set; }      // default = never seen in this run
+        public bool LastAllowed { get; set; }
         /// <summary>What the lists show: the title the user gave, else the name the device reported.</summary>
         public string DisplayName => Alias.Length > 0 ? Alias : Name;
         internal long Touch;              // order of last use, for evicting the oldest device without a rule
@@ -38,6 +38,7 @@ namespace WireSnd.Core.Inputs
     /// </summary>
     public sealed class InputGate : IInputGate
     {
+        static readonly char[] RuleSeparator = { '|' };
         readonly object gate = new object();
         readonly Dictionary<string, KnownDevice> devices = new Dictionary<string, KnownDevice>(StringComparer.OrdinalIgnoreCase);
         readonly bool[] services = new bool[3];
@@ -218,9 +219,10 @@ namespace WireSnd.Core.Inputs
             lock (gate)
                 foreach (var d in devices.Values)
                     list.Add(new KnownDevice { Id = d.Id, Name = d.Name, Alias = d.Alias, Rule = d.Rule, LastService = d.LastService, LastSeenUtc = d.LastSeenUtc, LastAllowed = d.LastAllowed });
+            var byName = StringComparer.CurrentCultureIgnoreCase;
             list.Sort((a, b) =>
             {
-                int c = string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase);
+                int c = byName.Compare(a.DisplayName, b.DisplayName);
                 return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
             });
             return list;
@@ -246,14 +248,71 @@ namespace WireSnd.Core.Inputs
             return lines;
         }
 
+        /// <summary>Keep the mode last so a truncated file cannot opt into open access.</summary>
+        public static void AppendAccessSettings(List<string> lines, bool onlyAllowed, IReadOnlyList<string> rules)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            lines.Add("InputRuleCount=" + rules.Count.ToString(culture));
+            for (int i = 0; i < rules.Count; i++)
+                lines.Add("InputRule" + i.ToString(culture) + "=" + rules[i]);
+            lines.Add("InputOnlyAllowed=" + (onlyAllowed ? "1" : "0"));
+        }
+
+        /// <summary>Read access settings before the INI dictionary can discard duplicate rule numbers.</summary>
+        public static (bool OnlyAllowed, List<string> Rules) ReadAccessSettings(IEnumerable<string> lines)
+        {
+            const string prefix = "InputRule";
+            bool open = false, seenMode = false, invalid = false;
+            var rules = new List<string>();
+            var indices = new HashSet<int>();
+            int highest = -1;
+            int? expected = null; // legacy settings have no count
+            foreach (var line in lines)
+            {
+                int eq = line.IndexOf('=');
+                string key = (eq < 0 ? line : line.Substring(0, eq)).Trim();
+                string value = eq < 0 ? "" : line.Substring(eq + 1).Trim();
+                if (key.Equals("InputOnlyAllowed", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (seenMode) invalid = true;
+                    seenMode = true;
+                    open = value == "0";
+                }
+                else if (key.Equals("InputRuleCount", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (expected.HasValue || !int.TryParse(value, System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int count)) invalid = true;
+                    else expected = count;
+                }
+                else if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!int.TryParse(key.Substring(prefix.Length), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out int index) || !indices.Add(index))
+                        invalid = true;
+                    highest = Math.Max(highest, index);
+                    if (SplitRule(value) == null) invalid = true;
+                    else rules.Add(value);
+                }
+            }
+            // Missing positions may have held blocks. Keep all surviving rules, including duplicates.
+            if (expected.HasValue && expected.Value != rules.Count) invalid = true;
+            return (!open || invalid || highest != indices.Count - 1, rules);
+        }
+
+        static string[] SplitRule(string line)
+        {
+            var p = (line ?? "").Split(RuleSeparator, 4);
+            return p.Length >= 2 && ValidId(p[1]) && (p[0] == "A" || p[0] == "B" || p[0] == "N") ? p : null;
+        }
+
         public void LoadRules(IEnumerable<string> lines)
         {
             lock (gate)
             {
-                foreach (var line in lines ?? new string[0])
+                foreach (var line in lines ?? Array.Empty<string>())
                 {
-                    var p = (line ?? "").Split(new[] { '|' }, 4);
-                    if (p.Length < 2 || !ValidId(p[1]) || (p[0] != "A" && p[0] != "B" && p[0] != "N")) continue;
+                    var p = SplitRule(line);
+                    if (p == null) continue;
                     string name = p.Length > 2 ? p[2] : "";
                     string alias = p.Length > 3 ? DeviceNames.CleanAlias(p[3]) : "";
                     devices.TryGetValue(p[1], out var had);

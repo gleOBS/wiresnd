@@ -17,6 +17,7 @@ namespace WireSnd.Core.HomeCinema
     /// </summary>
     public static class FilterText
     {
+        static readonly char[] Whitespace = { ' ', '\t' };
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public static string Format(IEnumerable<FilterSpec> filters) => string.Join("; ", (filters ?? Enumerable.Empty<FilterSpec>()).Select(Format));
@@ -40,7 +41,7 @@ namespace WireSnd.Core.HomeCinema
             }
         }
 
-        static string N(double v) => v.ToString("0.###", Inv);
+        static string N(double v) => v.ToString("R", Inv);
 
         static string Fam(FilterSpec f)
         {
@@ -72,25 +73,32 @@ namespace WireSnd.Core.HomeCinema
         {
             bool bypass = part.StartsWith("!", StringComparison.Ordinal);
             if (bypass) part = part.Substring(1).Trim();
-            var t = part.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var t = part.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length == 0) throw new FormatException("filter name is missing");
             string kind = t[0].ToLowerInvariant();
             var nums = new List<double>();
             string fam = null;
             for (int i = 1; i < t.Length; i++)
             {
-                if (double.TryParse(t[i], NumberStyles.Float, Inv, out double v)) nums.Add(v);
+                if (TryNumber(t[i], out double v)) nums.Add(v);
                 else if (fam == null && IsFamily(t[i])) fam = t[i].ToLowerInvariant();
                 else throw new FormatException("unknown word " + t[i]);
             }
+            if (fam != null && kind != "lp" && kind != "hp" && kind != "bp" &&
+                (kind != "bs" || fam.StartsWith("q", StringComparison.Ordinal)))
+                throw new FormatException("unexpected filter family " + fam);
+
+            int used = 0;
             double Num(int i, string what)
             {
-                if (i < nums.Count) return nums[i];
+                if (i < nums.Count) { used = i + 1; return nums[i]; }
                 throw new FormatException(what + " is missing");
             }
-            double Opt(int i, double def) => i < nums.Count ? nums[i] : def;
+            double Opt(int i, double def) => i < nums.Count ? Num(i, "parameter") : def;
             var f = new FilterSpec { Bypass = bypass };
             switch (kind)
             {
+                case "flat": f.Type = FilterType.FullRange; break;
                 case "peq": f.Type = FilterType.Peak; f.Family = FilterFamily.Biquad; f.Frequency = Num(0, "Hz"); f.GainDb = Num(1, "dB"); f.Q = Opt(2, 1); break;
                 case "ls": f.Type = FilterType.LowShelf; f.Family = FilterFamily.Biquad; f.Frequency = Num(0, "Hz"); f.GainDb = Num(1, "dB"); f.Q = Opt(2, 0.7071067811865476); break;
                 case "hs": f.Type = FilterType.HighShelf; f.Family = FilterFamily.Biquad; f.Frequency = Num(0, "Hz"); f.GainDb = Num(1, "dB"); f.Q = Opt(2, 0.7071067811865476); break;
@@ -99,28 +107,33 @@ namespace WireSnd.Core.HomeCinema
                 case "hp": f.Type = FilterType.HighPass; f.Frequency = Num(0, "Hz"); ApplyFamily(f, fam ?? "lr4"); break;
                 case "bp":
                     f.Type = FilterType.BandPass; f.Frequency = Num(0, "Hz");
-                    if (fam != null && fam.StartsWith("q")) ApplyFamily(f, fam);
+                    if (fam != null && fam.StartsWith("q", StringComparison.Ordinal)) ApplyFamily(f, fam);
                     else { f.Frequency2 = Num(1, "upper Hz"); ApplyFamily(f, fam ?? "lr4"); }
                     break;
                 case "bs": f.Type = FilterType.BandStop; f.Frequency = Num(0, "Hz"); f.Frequency2 = Num(1, "upper Hz"); ApplyFamily(f, fam ?? "bw2"); break;
                 case "notch": f.Type = FilterType.BandStop; f.Family = FilterFamily.Biquad; f.Frequency = Num(0, "Hz"); f.Q = Opt(1, 4); break;
-                default: throw new FormatException("unknown filter " + kind + " (peq ls hs ap lp hp bp bs notch)");
+                default: throw new FormatException("unknown filter " + kind + " (flat peq ls hs ap lp hp bp bs notch)");
             }
+            if (used != nums.Count) throw new FormatException("unexpected extra number");
             return f;
         }
+
+        static bool TryNumber(string text, out double number) =>
+            double.TryParse(text, NumberStyles.Float, Inv, out number) &&
+            !double.IsNaN(number) && !double.IsInfinity(number);
 
         static bool IsFamily(string s)
         {
             s = s.ToLowerInvariant();
-            if (s.StartsWith("q")) return double.TryParse(s.Substring(1), NumberStyles.Float, Inv, out _);
-            return (s.StartsWith("lr") || s.StartsWith("bw") || s.StartsWith("be")) && int.TryParse(s.Substring(2), NumberStyles.Integer, Inv, out _);
+            if (s.StartsWith("q", StringComparison.Ordinal)) return TryNumber(s.Substring(1), out _);
+            return (s.StartsWith("lr", StringComparison.Ordinal) || s.StartsWith("bw", StringComparison.Ordinal) || s.StartsWith("be", StringComparison.Ordinal)) && int.TryParse(s.Substring(2), NumberStyles.Integer, Inv, out _);
         }
 
         static void ApplyFamily(FilterSpec f, string fam)
         {
-            if (fam.StartsWith("q")) { f.Family = FilterFamily.Biquad; f.Q = double.Parse(fam.Substring(1), Inv); f.Order = 2; return; }
+            if (fam.StartsWith("q", StringComparison.Ordinal)) { f.Family = FilterFamily.Biquad; f.Q = double.Parse(fam.Substring(1), Inv); f.Order = 2; return; }
             f.Order = int.Parse(fam.Substring(2), Inv);
-            f.Family = fam.StartsWith("lr") ? FilterFamily.LinkwitzRiley : fam.StartsWith("bw") ? FilterFamily.Butterworth : FilterFamily.Bessel;
+            f.Family = fam.StartsWith("lr", StringComparison.Ordinal) ? FilterFamily.LinkwitzRiley : fam.StartsWith("bw", StringComparison.Ordinal) ? FilterFamily.Butterworth : FilterFamily.Bessel;
         }
     }
 
@@ -141,6 +154,17 @@ namespace WireSnd.Core.HomeCinema
             items.Add((g.Clone(), bass?.Clone()));
             if (items.Count > Capacity) items.RemoveAt(0);
             index = items.Count - 1;
+        }
+
+        /// <summary>Only move the cursor once the running engine accepts the new graph.</summary>
+        public string ApplyStep(bool undo, Func<RouteGraph, BassManagementSettings, string> apply)
+        {
+            if (undo ? !CanUndo : !CanRedo) throw new InvalidOperationException("no history entry");
+            int next = index + (undo ? -1 : 1);
+            var candidate = items[next];
+            string error = apply(candidate.Graph.Clone(), candidate.Bass?.Clone());
+            if (error == null) index = next;
+            return error;
         }
 
         public (RouteGraph Graph, BassManagementSettings Bass) Undo()

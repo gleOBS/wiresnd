@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WireSnd.Core.Audio;
 using WireSnd.Core.HomeCinema;
 using Xunit;
 
@@ -10,7 +11,7 @@ namespace WireSnd.Tests.HomeCinema
     {
         /// <summary>Plays the calibration through simulated devices and a room: each device's first channel reaches the
         /// microphone after its delay (ms) with its gain; the microphone starts earlier than playback.</summary>
-        static float[] Room(LatencyCalibration cal, HardwareProfile hw, double[] delayMs, double[] gain, int micLead, double noise)
+        static float[] Room(LatencyCalibration cal, HardwareProfile hw, ReadOnlySpan<double> delayMs, ReadOnlySpan<double> gain, int micLead, double noise)
         {
             var dev = hw.Devices.Select(d => new float[480 * d.Channels]).ToArray();
             var played = hw.Devices.Select(_ => new List<float>()).ToArray();
@@ -43,11 +44,34 @@ namespace WireSnd.Tests.HomeCinema
             var hw = DefaultProfiles.OwnerSetup().Hardware;
             var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30);
             // Realtek: 12 ms output + 3 ms air; TV: 30 ms bridge + 47 ms processing + 3 ms air
-            var mic = Room(cal, hw, new[] { 15.0, 80.0 }, new[] { 0.8, 0.3 }, 7000, 0.01);
+            var mic = Room(cal, hw, [15.0, 80.0], [0.8, 0.3], 7000, 0.01);
             var r = cal.Analyze();
             Assert.All(r, x => Assert.True(x.Heard, "confidence " + x.Confidence));
             Assert.Equal(0, r[0].LatencyMs, 1);
             Assert.Equal(35, r[1].LatencyMs, 1);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void LostSilenceBetweenIntactSweepsCannotChangeSavedDelays(bool gap)
+        {
+            var hw = DefaultProfiles.OwnerSetup().Hardware;
+            var source = new LatencyCalibration(hw, 48000, 30);
+            var mic = Room(source, hw, [15.0, 80.0], [0.8, 0.3], 0, 0);
+            var cal = new LatencyCalibration(hw, 48000, 30);
+            const int split = 60000; // between the two sweeps
+            int resume = split + (gap ? 480 : 0);
+            cal.Record(mic, split, 1, CaptureFlags.Discontinuity); // normal on the first buffer
+            cal.Record(mic[resume..], mic.Length - resume, 1, gap ? CaptureFlags.Discontinuity : CaptureFlags.None);
+            var results = cal.Analyze();
+            Assert.All(results, r => Assert.True(r.Heard));
+            Assert.Equal(gap ? 25 : 35, results[1].LatencyMs, 1);
+            hw.Devices[0].LatencyMs = 7;
+            hw.Devices[1].LatencyMs = 43;
+            Assert.Equal(!gap, cal.Apply(hw, results));
+            Assert.Equal(gap ? 7 : 0, hw.Devices[0].LatencyMs);
+            Assert.Equal(gap ? 43 : 35, hw.Devices[1].LatencyMs);
         }
 
         [Fact]
@@ -55,11 +79,36 @@ namespace WireSnd.Tests.HomeCinema
         {
             var hw = DefaultProfiles.OwnerSetup().Hardware;
             var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30);
-            var mic = Room(cal, hw, new[] { 40.0, 80.0 }, new[] { 0.0, 0.5 }, 100, 0.01);
+            var mic = Room(cal, hw, [40.0, 80.0], [0.0, 0.5], 100, 0.01);
             var r = cal.Analyze();
             Assert.False(r[0].Heard);
             Assert.True(r[1].Heard);
             Assert.Equal(0, r[1].LatencyMs, 1);
+        }
+
+        [Fact]
+        public void MicrophoneRecordingIsBoundedAndDoesNotAllocate()
+        {
+            var cal = new LatencyCalibration(DefaultProfiles.OwnerSetup().Hardware, 48000, 30);
+            var stereo = new float[960];
+            cal.Record(stereo, 480, 2);
+            Assert.Equal(480, cal.RecordedFrames);
+            Assert.Equal(0, Hc.AllocatedBytes(() =>
+            {
+                for (int i = 0; i < 2000; i++) cal.Record(stereo, 480, 2);
+            }));
+            Assert.Equal(cal.TotalFrames + 5 * 48000, cal.RecordedFrames);
+        }
+
+        [Fact]
+        public void CancelledAnalysisDoesNotConsumeOrModifyTheRecording()
+        {
+            var cal = new LatencyCalibration(DefaultProfiles.OwnerSetup().Hardware, 48000, 30);
+            cal.Record(new float[480], 480, 1);
+            var cancelled = new System.Threading.CancellationToken(true);
+            Assert.Throws<OperationCanceledException>(() => cal.Analyze(cancelled));
+            Assert.Equal(480, cal.RecordedFrames);
+            Assert.All(cal.Analyze(), result => Assert.False(result.Heard));
         }
 
         [Fact]

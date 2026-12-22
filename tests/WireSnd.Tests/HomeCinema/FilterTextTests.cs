@@ -78,5 +78,65 @@ namespace WireSnd.Tests.HomeCinema
             var (_, none) = RouteEditing.ResponseCurve(p.Routing, "FC", "rl:2", 48000);
             Assert.All(none, v => Assert.Equal(-120, v));
         }
+
+        [Theory]
+        [InlineData("!")]
+        [InlineData("!   ")]
+        [InlineData("hp 80 100")]
+        [InlineData("peq 1000 -3 lr4")]
+        [InlineData("bs 200 2000 q1")]
+        [InlineData("bp 200 2000 q1")]
+        [InlineData("ap NaN")]
+        [InlineData("hp 80 q1e900")]
+        public void IncompleteOrAmbiguousFilterIsReportedWithoutLosingAdjacentEntries(string bad)
+        {
+            var errors = new List<string>();
+            var filters = FilterText.Parse("hp 30; " + bad + "; lp 200", errors);
+            Assert.Single(errors);
+            Assert.Equal(2, filters.Count);
+        }
+
+        [Theory]
+        [InlineData("flat")]
+        [InlineData("!flat")]
+        [InlineData("peq 1200.123456 -3.0103 0.7071067811865476")]
+        [InlineData("bp 810.01234 q1.00002")]
+        public void FilterEditorPreservesFullRangeAndPreciseValues(string text)
+        {
+            var errors = new List<string>();
+            var filters = FilterText.Parse(text, errors);
+            Assert.Empty(errors);
+            Assert.Equal(text, FilterText.Format(filters));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RejectedHistoryStepCanBeRetriedWithoutChangingTheSavedGraph(bool undo)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var history = new RouteHistory();
+            p.Routing.Links[0].GainDb = -2;
+            history.Push(p.Routing, p.Bass);
+            p.Routing.Links[0].GainDb = -5;
+            history.Push(p.Routing, p.Bass);
+            if (!undo) history.Undo();
+            Assert.Equal("rejected", history.ApplyStep(undo, (g, bass) =>
+            {
+                g.Links.Clear();
+                bass.Destinations.Clear();
+                return "rejected";
+            }));
+            Assert.Equal(undo, history.CanUndo);
+            Assert.Equal(!undo, history.CanRedo);
+            Assert.Null(history.ApplyStep(undo, (g, bass) =>
+            {
+                Assert.Equal(undo ? -2 : -5, g.Links[0].GainDb);
+                Assert.NotEmpty(bass.Destinations);
+                return null;
+            }));
+            Assert.Equal(!undo, history.CanUndo);
+            Assert.Equal(undo, history.CanRedo);
+        }
     }
 }

@@ -76,6 +76,7 @@ namespace WireSnd.Platform.Windows
         [MethodImpl(MethodImplOptions.NoInlining)]
         static string ProbeApi() => WinRtBluetoothBackend.ProbeApi();
 
+        // Keep WinRT types out of Start's signature dependencies, even when the JIT resolves this call.
         [MethodImpl(MethodImplOptions.NoInlining)]
         static IBluetoothBackend CreateBackend(IBluetoothHost host) => new WinRtBluetoothBackend(host);
 #else
@@ -86,7 +87,7 @@ namespace WireSnd.Platform.Windows
         {
             try
             {
-                var v = new OsVersionInfo { Size = Marshal.SizeOf(typeof(OsVersionInfo)) };
+                var v = new OsVersionInfo { Size = Marshal.SizeOf<OsVersionInfo>() };
                 if (RtlGetVersion(ref v) == 0)
                     return v.Major > major || (v.Major == major && (v.Minor > minor || (v.Minor == minor && v.Build >= build)));
             }
@@ -155,7 +156,7 @@ namespace WireSnd.Platform.Windows
             IBluetoothBackend b;
             try { b = CreateBackend(new Host(this)); }
             catch (Exception ex) { throw new InvalidOperationException(L.T("bt.unavailable", ex.GetType().Name), ex); }
-                        lock (sync)
+            lock (sync)
             {
                 if (disposed) { SafeDispose(b); return; }
                 backend = b;
@@ -192,7 +193,7 @@ namespace WireSnd.Platform.Windows
         public IReadOnlyList<BluetoothPeer> GetPeers()
         {
             try { return set.Snapshot(); }
-            catch (Exception) { return new BluetoothPeer[0]; }
+            catch (Exception) { return Array.Empty<BluetoothPeer>(); }
         }
 
         /// <summary>For the status line: "подключено 1", "нет Bluetooth-адаптера", "нет сопряжённых устройств" …</summary>

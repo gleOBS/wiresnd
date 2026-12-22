@@ -24,7 +24,17 @@ namespace WireSnd.Tests
             public event Action<Exception> Failed { add { } remove { } }
             public void Start() { }
             public void Push(float[] s, int frames, long hostNs) => Data?.Invoke(s, frames, hostNs, CaptureFlags.None);
-            public void Dispose() { }
+            public void Idle(long throughNs) => Data?.Invoke(null, 0, throughNs, CaptureFlags.Idle);
+            public bool FailOnClose;
+            public void Dispose() { if (FailOnClose) throw new InvalidOperationException("capture failed to close"); }
+        }
+
+        sealed class BrokenOutput : IAudioOutput
+        {
+            public string DeviceId => "fake";
+            public event Action<Exception> Failed { add { } remove { } }
+            public void Start(IRenderSource source) { }
+            public void Dispose() => throw new InvalidOperationException("output failed to close");
         }
 
         static NetConfig FreePorts()
@@ -41,13 +51,15 @@ namespace WireSnd.Tests
         }
 
         /// <summary>Pushes 10 ms blocks in real time, each delivered after its own time like a real device.</summary>
-        static void Play(FakeCapture cap, long t0, int blocks, Func<long, int, float> signal)
+        static void Play(FakeCapture cap, long t0, int blocks, Func<long, int, float> signal, bool stall = false)
         {
             var clock = StopwatchClock.Instance;
             var block = new float[Block * 2];
+            cap.Idle(t0);
             for (int k = 0; k < blocks; k++)
             {
                 long host = t0 + k * 10_000_000L;
+                if (stall && k == 80) Thread.Sleep(90);
                 while (clock.NowNs < host + 10_000_000L) Thread.Sleep(1);
                 for (int i = 0; i < Block; i++)
                 {
@@ -56,6 +68,9 @@ namespace WireSnd.Tests
                     block[2 * i + 1] = signal(n, 1);
                 }
                 cap.Push(block, Block, host);
+                // Like WASAPI, report drained time only after delivering queued audio.
+                // A late test thread must not let the silence filler overwrite that audio.
+                cap.Idle(host + 10_000_000L);
             }
         }
 
@@ -115,7 +130,12 @@ namespace WireSnd.Tests
         }
 
         [Fact]
-        public void OpusStreamSurvivesBurstLossThroughRedAndNack()
+        public void OpusStreamSurvivesBurstLossThroughRedAndNack() => CheckOpusRecovery(false);
+
+        [Fact]
+        public void QueuedOpusCaptureSurvivesAStallDuringBurstLoss() => CheckOpusRecovery(true);
+
+        static void CheckOpusRecovery(bool stall)
         {
             var net = FreePorts();
             var cap = new FakeCapture();
@@ -138,8 +158,13 @@ namespace WireSnd.Tests
                 Assert.True(WaitFor(() => src.SinkCount == 1, 3000), "sink did not subscribe");
                 Assert.True(WaitFor(() => sink.Clock.Valid, 3000), "clock did not sync");
 
-                Play(cap, StopwatchClock.Instance.NowNs, 200, Sine);
-                Thread.Sleep(300);
+                Play(cap, StopwatchClock.Instance.NowNs, 200, Sine, stall);
+                // The device keeps reporting an empty queue during the silent tail.
+                for (int i = 0; i < 30; i++)
+                {
+                    Thread.Sleep(10);
+                    cap.Idle(StopwatchClock.Instance.NowNs);
+                }
 
                 long first = sink.Buffer.FirstFrame, latest = sink.Buffer.LatestFrame;
                 Assert.True(latest - first > 150, $"only {latest - first} frames arrived");
@@ -207,6 +232,30 @@ namespace WireSnd.Tests
                 Assert.True(WaitFor(() => src.DelayMs == report.RecommendedDelayMs, 3000), $"source stayed at {src.DelayMs}");
                 Assert.True(WaitFor(() => sink.Playout.DelayMs == report.RecommendedDelayMs, 3000));
             }
+        }
+
+        [Fact]
+        public void CaptureCloseFailureStillReleasesBothSourcePorts()
+        {
+            var net = FreePorts();
+            var source = new SourceNode(new FakeCapture { FailOnClose = true }, "first", net);
+            string error = null;
+            source.Log += message => error = message;
+            source.Dispose();
+            source.Dispose();
+            using (var replacement = new SourceNode(new FakeCapture(), "second", net))
+                Assert.Contains("capture failed to close", error);
+        }
+
+        [Fact]
+        public void OutputCloseFailureDoesNotInterruptSinkShutdown()
+        {
+            var sink = SinkNode.Network(new BrokenOutput(), IPAddress.Loopback, FreePorts());
+            int errors = 0;
+            sink.Log += message => { if (message.Contains("output failed to close")) errors++; };
+            sink.Dispose();
+            sink.Dispose();
+            Assert.Equal(1, errors);
         }
     }
 }

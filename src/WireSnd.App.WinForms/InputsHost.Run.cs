@@ -52,10 +52,10 @@ namespace WireSnd.App.WinForms
         volatile BluetoothAudioReceiver bluetooth;
 
         /// <summary>This Windows can use the PC as a Bluetooth speaker (Windows 10 2004+). Never throws.</summary>
-        public bool BluetoothSupported => BluetoothAudioReceiver.IsSupported;
+        public static bool BluetoothSupported => BluetoothAudioReceiver.IsSupported;
 
         /// <summary>Why not, in Russian; empty when supported.</summary>
-        public string BluetoothUnsupportedReason => BluetoothAudioReceiver.UnsupportedReason;
+        public static string BluetoothUnsupportedReason => BluetoothAudioReceiver.UnsupportedReason;
 
         /// <summary>Snapshot of the paired devices and their state; empty while the service is not running.</summary>
         public IReadOnlyList<BluetoothPeer> BluetoothPeers
@@ -66,10 +66,10 @@ namespace WireSnd.App.WinForms
                 {
                     var b = bluetooth;
                     if (b == null || !BluetoothSupported || !StatusOf(InputService.Bluetooth).StartsWith(L.T("in.running"), StringComparison.Ordinal))
-                        return new BluetoothPeer[0];
+                        return Array.Empty<BluetoothPeer>();
                     return b.GetPeers();
                 }
-                catch (Exception) { return new BluetoothPeer[0]; }
+                catch (Exception) { return Array.Empty<BluetoothPeer>(); }
             }
         }
 

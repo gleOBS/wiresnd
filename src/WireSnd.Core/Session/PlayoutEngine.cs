@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using WireSnd.Core.Audio;
 using WireSnd.Core.Clock;
 using WireSnd.Core.Dsp;
@@ -73,12 +74,27 @@ namespace WireSnd.Core.Session
         int winCount;
         double pos;                      // source position of the next output sample
         double errFilt, integral;
-        long lastAnchor = -1;
+        long lastAnchor = -1, streamEpoch;
         bool playing;
         int offCount;
 
-        public volatile int DelayMs = 200;
-        public volatile int TrimMs;
+        // Only control writers take this lock. RenderCore reads one published total, so a
+        // source delay change cannot combine a short delay with the previous negative trim.
+        readonly object timingGate = new object();
+        volatile int delayMs = 200, trimMs, effectiveDelayMs = 200;
+        public int DelayMs { get => delayMs; set => SetTiming(value, null); }
+        public int TrimMs { get => trimMs; set => SetTiming(null, value); }
+        internal int EffectiveDelayMs => effectiveDelayMs;
+
+        internal void SetTiming(int? delay, int? trim)
+        {
+            lock (timingGate)
+            {
+                delayMs = delay ?? delayMs;
+                trimMs = trim ?? trimMs;
+                effectiveDelayMs = delayMs + trimMs;
+            }
+        }
 
         /// <summary>
         /// Volume of this sink, 0..1000 ‰ of the slider's travel. The scale is perceptual, a square law:
@@ -88,8 +104,10 @@ namespace WireSnd.Core.Session
         /// May be set from any thread; the audio thread glides to the new gain at a constant slope
         /// (full scale in <see cref="GainRampMs"/> ms), so neither a change nor mute clicks.
         /// </summary>
-        public volatile int VolumePermille = 1000;
-        public volatile bool Muted;
+        public int VolumePermille { get => volumePermille; set => volumePermille = value; }
+        public bool Muted { get => muted; set => muted = value; }
+        volatile int volumePermille = 1000;
+        volatile bool muted;
 
         public const int GainRampMs = 25;
         const float GainStep = 1f / (SampleRate * GainRampMs / 1000);   // per output sample
@@ -105,10 +123,14 @@ namespace WireSnd.Core.Session
         }
 
         // statistics, written by the audio thread
-        public double ErrorMs;
-        public double RatePpm;
-        public double BufferedMs;
-        public long Resyncs, MissingFrames, Callbacks;
+        double errorMs, ratePpm, bufferedMs;
+        long resyncs, missingFrames, callbacks;
+        public double ErrorMs => Volatile.Read(ref errorMs);
+        public double RatePpm => Volatile.Read(ref ratePpm);
+        public double BufferedMs => Volatile.Read(ref bufferedMs);
+        public long Resyncs => Volatile.Read(ref resyncs);
+        public long MissingFrames => Volatile.Read(ref missingFrames);
+        public long Callbacks => Volatile.Read(ref callbacks);
         public bool Playing => playing;
 
         public PlayoutEngine(IPlayoutSource buffer, IRemoteClock clock)
@@ -139,10 +161,21 @@ namespace WireSnd.Core.Session
 
         void RenderCore(float[] out48, int frames, long firstFramePlayNs)
         {
-            Callbacks++;
+            Interlocked.Increment(ref callbacks);
+            // A short stream can restart within the same ring window, even at the same
+            // frame number. Discard prefetched samples before using the new schedule.
+            var network = buffer as FrameJitterBuffer;
+            long epoch = network?.Epoch ?? 0;
+            if (epoch != streamEpoch)
+            {
+                streamEpoch = epoch;
+                playing = false;
+                offCount = 0;
+            }
             if (restartRequested) { restartRequested = false; playing = false; }
-            if (!clock.TryToRemote(firstFramePlayNs - (DelayMs + TrimMs) * 1_000_000L, out long remote)
-                || !buffer.TryGetAnchor(out long anchor, out long anchorSrcNs))
+            if (!clock.TryToRemote(firstFramePlayNs - EffectiveDelayMs * 1_000_000L, out long remote)
+                || !buffer.TryGetAnchor(out long anchor, out long anchorSrcNs)
+                || (network != null && network.Epoch != epoch))
             {
                 Silence(out48, frames);
                 return;
@@ -189,7 +222,7 @@ namespace WireSnd.Core.Session
                     out48[2 * i] = out48[2 * i] * w + fade[2 * i] * (1 - w);
                     out48[2 * i + 1] = out48[2 * i + 1] * w + fade[2 * i + 1] * (1 - w);
                 }
-                Resyncs++;
+                Interlocked.Increment(ref resyncs);
                 errFilt = 0;
             }
             else
@@ -208,11 +241,17 @@ namespace WireSnd.Core.Session
                 Generate(out48, frames, rate);
             }
 
+            if (network != null && network.Epoch != epoch)
+            {
+                // A reset during decoding invalidates the entire block.
+                Silence(out48, frames);
+                return;
+            }
             ApplyGain(out48, frames);
             buffer.MarkRead((long)pos - (Half - 1));
-            ErrorMs = errFilt * 1000.0 / SampleRate;
-            RatePpm = (rate - 1) * 1e6;
-            BufferedMs = (newest - pos) * 1000.0 / SampleRate;
+            Volatile.Write(ref errorMs, errFilt * 1000.0 / SampleRate);
+            Volatile.Write(ref ratePpm, (rate - 1) * 1e6);
+            Volatile.Write(ref bufferedMs, (newest - pos) * 1000.0 / SampleRate);
         }
 
         void StartAt(long index)
@@ -231,7 +270,7 @@ namespace WireSnd.Core.Session
             if (win.Length < need * 2) Array.Resize(ref win, need * 2 + 1024);
             if (need > winCount)
             {
-                MissingFrames += buffer.CopyOut(winStart + winCount, win, winCount, need - winCount);
+                Interlocked.Add(ref missingFrames, buffer.CopyOut(winStart + winCount, win, winCount, need - winCount));
                 winCount = need;
             }
 

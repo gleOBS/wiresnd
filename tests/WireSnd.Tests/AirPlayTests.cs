@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -249,7 +250,7 @@ namespace WireSnd.Tests
     {
         public int Code;
         public Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
         public string H(string n) => Headers.TryGetValue(n, out var v) ? v : null;
     }
 
@@ -276,14 +277,14 @@ namespace WireSnd.Tests
             Ns = Tcp.GetStream();
         }
 
-        public APResponse Send(string method, string uri, string[] headers = null, byte[] body = null)
+        public APResponse Send(string method, string uri, ReadOnlySpan<string> headers = default, byte[] body = null)
         {
             var sb = new StringBuilder();
             sb.Append(method).Append(' ').Append(uri).Append(" RTSP/1.0\r\n");
             sb.Append("CSeq: ").Append(++cseq).Append("\r\n");
             sb.Append("User-Agent: AirPlay/320.20\r\n");
             sb.Append("X-Apple-Client-Name: Test iPhone\r\n");
-            if (headers != null) foreach (var h in headers) sb.Append(h).Append("\r\n");
+            foreach (var h in headers) sb.Append(h).Append("\r\n");
             if (body != null) sb.Append("Content-Length: ").Append(body.Length).Append("\r\n");
             sb.Append("\r\n");
             var head = Encoding.UTF8.GetBytes(sb.ToString());
@@ -305,8 +306,8 @@ namespace WireSnd.Tests
                 else if ((state == 1 || state == 3) && b == '\n') state++;
                 else state = b == '\r' ? 1 : 0;
             }
-            var lines = Encoding.UTF8.GetString(buf.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
-            var r = new APResponse { Code = int.Parse(lines[0].Split(' ')[1]) };
+            var lines = Encoding.UTF8.GetString(buf.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            var r = new APResponse { Code = int.Parse(lines[0].Split(' ')[1], CultureInfo.InvariantCulture) };
             for (int i = 1; i < lines.Length; i++)
             {
                 int c = lines[i].IndexOf(':');
@@ -314,7 +315,7 @@ namespace WireSnd.Tests
             }
             if (r.H("Content-Length") != null)
             {
-                int len = int.Parse(r.H("Content-Length"));
+                int len = int.Parse(r.H("Content-Length"), CultureInfo.InvariantCulture);
                 r.Body = new byte[len];
                 int got = 0;
                 while (got < len) { int n = Ns.Read(r.Body, got, len - got); if (n <= 0) throw new System.IO.EndOfStreamException(); got += n; }
@@ -344,7 +345,7 @@ namespace WireSnd.Tests
                 sb.Append("a=rsaaeskey:").Append(Convert.ToBase64String(enc).TrimEnd('=')).Append("\r\n");
                 sb.Append("a=aesiv:").Append(Convert.ToBase64String(Iv).TrimEnd('=')).Append("\r\n");
             }
-            var r = Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", new[] { "Content-Type: application/sdp" }, Encoding.UTF8.GetBytes(sb.ToString()));
+            var r = Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", ["Content-Type: application/sdp"], Encoding.UTF8.GetBytes(sb.ToString()));
             Assert.Equal(200, r.Code);
         }
 
@@ -373,7 +374,7 @@ namespace WireSnd.Tests
             int i = h.IndexOf(name + "=", StringComparison.Ordinal) + name.Length + 1;
             int j = i;
             while (j < h.Length && char.IsDigit(h[j])) j++;
-            return int.Parse(h.Substring(i, j - i));
+            return int.Parse(h.AsSpan(i, j - i), CultureInfo.InvariantCulture);
         }
 
         void ResendLoop()
@@ -471,6 +472,9 @@ namespace WireSnd.Tests
 
     static class APUtil
     {
+        public static ReadOnlySpan<int> StereoFormat => [96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100];
+        public static AlacDecoder CreateStereoDecoder() => new AlacDecoder(StereoFormat.ToArray());
+
         public static readonly byte[] Mac = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
         public const string Label = "021122334455@TestSpk";
 
@@ -593,10 +597,44 @@ namespace WireSnd.Tests
 
     public class AirPlayLogicTests
     {
+        [Theory]
+        [InlineData(null, 0, 0)]
+        [InlineData("a=min-latency:-2\na=max-latency:invalid", 0, 0)]
+        [InlineData("a=min-latency:2147483648\na=max-latency:8000", 0, 8000)]
+        [InlineData("a=min-latency:259312", 0, 0)]
+        [InlineData("a=min-latency:4000\na=max-latency:3000", 0, 0)]
+        [InlineData("a=min-latency:4000\na=min-latency:2000\na=max-latency:3000", 2000, 3000)]
+        public void OptionalLatencyHintsCannotBlockSync(string text, int min, int max)
+        {
+            var parsed = SdpInfo.Parse(text);
+            Assert.Equal(min, parsed.MinLatency);
+            Assert.Equal(max, parsed.MaxLatency);
+            var settings = new RaopStreamParams { MinLatency = parsed.MinLatency, MaxLatency = parsed.MaxLatency };
+            Assert.Equal((uint)Math.Max(1000, min), RaopStream.SyncLatency(1000, 0, settings));
+            Assert.Equal((uint)(max > 0 ? max : 10000), RaopStream.SyncLatency(10000, 0, settings));
+        }
+
+        [Theory]
+        [InlineData(null, 0, 0)]
+        [InlineData("AirPlay/", 0, 0)]
+        [InlineData("AirPlay/2147483648", 0, 0)]
+        [InlineData("Test AirPlay/353.2", 353, 11025)]
+        [InlineData("AirPlay/354", 354, 0)]
+        [InlineData("AirPlay/370", 370, 0)]
+        [InlineData("AirPlay/371", 371, 11025)]
+        public void VersionAndFlagsApplyOneOffsetWithoutWrapping(string agent, int version, uint extra)
+        {
+            var settings = new RaopStreamParams { AirPlayVersion = RtspRequest.VersionFrom(agent) };
+            Assert.Equal(version, settings.AirPlayVersion);
+            Assert.Equal(10u + extra, RaopStream.SyncLatency(10, 0, settings));
+            Assert.Equal(11035u, RaopStream.SyncLatency(10, 7, settings));
+            Assert.Null(RaopStream.SyncLatency(uint.MaxValue, 7, settings));
+        }
+
         [Fact]
         public void Alac_Uncompressed_FramesDecodeExactly()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             for (int idx = 0; idx < 20; idx++)
             {
@@ -610,7 +648,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_Compressed_AllPathsRoundTrip()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var variants = new List<Func<short[], byte[]>>
             {
@@ -637,7 +675,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_ExtremeSignals_RoundTrip()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var full = new short[704];
             for (int i = 0; i < 704; i++) full[i] = (short)((i / 2) % 2 == 0 ? 20000 : -20000);   // loud square wave
@@ -657,7 +695,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_Garbage_NeverThrows()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var rnd = new Random(7);
             for (int i = 0; i < 3000; i++)
@@ -674,9 +712,9 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_RejectsFormatsItCannotPlay()
         {
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 24, 40, 10, 14, 2, 255, 0, 0, 44100 }));
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 1, 255, 0, 0, 44100 }));
-            Assert.Throws<ArgumentException>(() => new AlacDecoder(new[] { 96, 352, 0, 16 }));
+            Assert.Throws<ArgumentException>(() => new AlacDecoder([96, 352, 0, 24, 40, 10, 14, 2, 255, 0, 0, 44100]));
+            Assert.Throws<ArgumentException>(() => new AlacDecoder([96, 352, 0, 16, 40, 10, 14, 1, 255, 0, 0, 44100]));
+            Assert.Throws<ArgumentException>("fmtp", () => new AlacDecoder([96, 352, 0, 16]));
         }
 
         [Fact]
@@ -764,7 +802,7 @@ namespace WireSnd.Tests
             var s = SdpInfo.Parse(sdp);
             Assert.True(s.IsAlac);
             Assert.False(s.IsL16);
-            Assert.Equal(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 }, s.Fmtp);
+            Assert.Equal(APUtil.StereoFormat, s.Fmtp);
             Assert.Equal("QUJD", s.RsaAesKey);
             Assert.Equal("REVG", s.AesIv);
             Assert.Equal(11025, s.MinLatency);
@@ -877,8 +915,8 @@ namespace WireSnd.Tests
             var t = AirPlayReceiver.TxtRecords().ToList();
             foreach (var must in new[] { "tp=TCP,UDP", "vn=65537", "md=0,2", "ss=16", "sr=44100", "da=true", "sv=false", "et=0,1", "ek=1", "cn=0,1", "ch=2", "txtvers=1", "pw=false", "vs=105.1", "sf=0x4" })
                 Assert.Contains(must, t);
-            Assert.Contains(t, s => s.StartsWith("fv="));
-            Assert.Contains(t, s => s.StartsWith("am="));
+            Assert.Contains(t, s => s.StartsWith("fv=", StringComparison.Ordinal));
+            Assert.Contains(t, s => s.StartsWith("am=", StringComparison.Ordinal));
         }
     }
 
@@ -918,7 +956,49 @@ namespace WireSnd.Tests
             }
         }
 
+        /// <summary>
+        /// The receiver drops sound that is more than half a second late, so a machine that freezes for that long makes the
+        /// session shorter by design. Only then the session is played again; a short session without a freeze is a failure.
+        /// </summary>
         static void RunFullSession(bool encrypted, bool compressed)
+        {
+            for (int attempt = 1; ; attempt++)
+                using (var stall = new StallWatch())
+                    if (PlayFullSession(encrypted, compressed, stall, attempt < 4)) return;
+        }
+
+        /// <summary>The longest time for which this process did not run.</summary>
+        sealed class StallWatch : IDisposable
+        {
+            readonly Thread thread;
+            volatile bool stop;
+            long longest;
+
+            public StallWatch()
+            {
+                thread = new Thread(Watch) { IsBackground = true, Name = "stall watch" };
+                thread.Start();
+            }
+
+            public long LongestMs => Interlocked.Read(ref longest);
+
+            void Watch()
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                for (long last = 0; !stop;)
+                {
+                    Thread.Sleep(5);
+                    long now = clock.ElapsedMilliseconds;
+                    if (now - last > longest) Interlocked.Exchange(ref longest, now - last);
+                    last = now;
+                }
+            }
+
+            public void Dispose() { stop = true; thread.Join(); }
+        }
+
+        /// <summary>False when the machine froze during the session and it may be played again.</summary>
+        static bool PlayFullSession(bool encrypted, bool compressed, StallWatch stall, bool mayRepeat)
         {
             var gate = new APGate(); var sink = new APSink();
             using (var rig = APUtil.NewRig(gate, sink))
@@ -946,7 +1026,9 @@ namespace WireSnd.Tests
                     Stream(c, sink.Last, N, seq0, ts0, compressed, lost, rec, true, out var expected);
                     var ses = sink.Last;
                     Assert.NotNull(ses);
-                    Assert.True(APUtil.WaitFor(() => ses.Frames >= N * 352, 8000), "frames received: " + ses.Frames);
+                    bool complete = APUtil.WaitFor(() => ses.Frames >= N * 352, 8000);
+                    if (!complete && mayRepeat && stall.LongestMs >= 400) return false;
+                    Assert.True(complete, "frames received: " + ses.Frames + ", longest freeze " + stall.LongestMs + " ms");
                     var got = ses.Snapshot();
                     for (int i = 0; i < N; i++)
                     {
@@ -959,6 +1041,7 @@ namespace WireSnd.Tests
                     Assert.True(APUtil.WaitFor(() => ses.Closed, 2000));
                 }
             }
+            return true;
         }
 
         [Fact]
@@ -1051,7 +1134,7 @@ namespace WireSnd.Tests
                 {
                     c.Connect(rig.Rx.RtspPort);
                     Assert.Equal(200, c.Send("OPTIONS", "*").Code);
-                    lock (gate.Seen) Assert.Contains(gate.Seen, s => s.EndsWith("|Test iPhone"));    // the second check carried the real name
+                    lock (gate.Seen) Assert.Contains(gate.Seen, s => s.EndsWith("|Test iPhone", StringComparison.Ordinal));    // the second check carried the real name
                     gate.Allow = false;
                     Assert.ThrowsAny<Exception>(() => c.Send("OPTIONS", "*"));
                 }
@@ -1103,7 +1186,7 @@ namespace WireSnd.Tests
                 {
                     c.Connect(rig.Rx.RtspPort);
                     var sdp = "v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n";
-                    var r = c.Send("ANNOUNCE", "rtsp://x/1", new[] { "Content-Type: application/sdp" }, Encoding.ASCII.GetBytes(sdp));
+                    var r = c.Send("ANNOUNCE", "rtsp://x/1", ["Content-Type: application/sdp"], Encoding.ASCII.GetBytes(sdp));
                     Assert.Equal(453, r.Code);
                     Assert.True(c.IsClosedByPeer(2000));
                     Assert.Equal(1, sink.OpenCalls);
@@ -1183,6 +1266,51 @@ namespace WireSnd.Tests
             }
         }
 
+        [Theory]
+        [InlineData("seq=0;rtptime=1000")]
+        [InlineData("seq=0")]
+        [InlineData("rtptime=1000")]
+        public void LatePacketBeforeFlushCannotReplaceTheFirstPacketAfterSequenceWrap(string boundary)
+        {
+            var sink = new APSink();
+            using var rig = APUtil.NewRig(new APGate(), sink);
+            rig.Rx.Start();
+            using var c = new APClient();
+            c.Connect(rig.Rx.RtspPort);
+            c.Announce(false);
+            Assert.Equal(200, c.Setup().Code);
+            c.Record(65534, 296);
+            var flush = c.Send("FLUSH", "rtsp://x/1", new[] { "RTP-Info: " + boundary });
+            Assert.Equal(200, flush.Code);
+            var fresh = APUtil.Pcm(2);
+            c.SendAudio(c.Packet(0, 1000, APAlacEncoder.Uncompressed(fresh)));
+            c.SendAudio(c.Packet(65535, 648, APAlacEncoder.Uncompressed(APUtil.Pcm(1))));
+            c.SendSync(1000, 4410);
+            Assert.True(APUtil.WaitFor(() => sink.Last.Frames >= 352, 3000));
+            Assert.True(fresh.Select(s => s / 32768f).SequenceEqual(sink.Last.Snapshot().Take(704)));
+        }
+
+        [Fact]
+        public void ReorderedFirstPacketsSurviveFlushWithoutAnExplicitBoundary()
+        {
+            var sink = new APSink();
+            using var rig = APUtil.NewRig(new APGate(), sink);
+            rig.Rx.Start();
+            using var c = new APClient();
+            c.Connect(rig.Rx.RtspPort);
+            c.Announce(false);
+            Assert.Equal(200, c.Setup().Code);
+            c.Record(5, 100);
+            Assert.Equal(200, c.Send("FLUSH", "rtsp://x/1").Code);
+            var first = APUtil.Pcm(1);
+            var second = APUtil.Pcm(2);
+            c.SendAudio(c.Packet(0, 1000, APAlacEncoder.Uncompressed(second)));
+            c.SendAudio(c.Packet(65535, 648, APAlacEncoder.Uncompressed(first)));
+            c.SendSync(648, 4410);
+            Assert.True(APUtil.WaitFor(() => sink.Last.Frames >= 704, 3000));
+            Assert.True(first.Concat(second).Select(s => s / 32768f).SequenceEqual(sink.Last.Snapshot()));
+        }
+
         [Fact]
         public void Parameters_Volume_Metadata_Flush_Get()
         {
@@ -1197,20 +1325,20 @@ namespace WireSnd.Tests
                     Assert.Equal(200, c.Setup().Code);
                     c.Record(5, 5000);
                     var ses = sink.Last;
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume: -15.000000\r\n")).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume: -15.000000\r\n")).Code);
                     Assert.Equal((float)Math.Pow(10, -15 / 20.0), ses.Volume, 4);
-                    c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume: -144.000000\r\n"));
+                    c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume: -144.000000\r\n"));
                     Assert.Equal(0f, ses.Volume);
-                    var g = c.Send("GET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("volume\r\n"));
+                    var g = c.Send("GET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("volume\r\n"));
                     Assert.Equal(200, g.Code);
                     Assert.StartsWith("volume: -144.0", Encoding.ASCII.GetString(g.Body));
-                    c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: text/parameters" }, APUtil.RtspBytes("progress: 1/2/3\r\n"));
+                    c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: text/parameters"], APUtil.RtspBytes("progress: 1/2/3\r\n"));
                     var dmap = Dmap.Build(new KeyValuePair<string, string>("minm", "Название"), new KeyValuePair<string, string>("asar", "Исполнитель"));
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: application/x-dmap-tagged", "RTP-Info: rtptime=1" }, dmap).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: application/x-dmap-tagged", "RTP-Info: rtptime=1"], dmap).Code);
                     Assert.Equal("Исполнитель — Название", ses.Title);
-                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", new[] { "Content-Type: image/jpeg" }, new byte[] { 0xFF, 0xD8, 1, 2 }).Code);
+                    Assert.Equal(200, c.Send("SET_PARAMETER", "rtsp://x/1", ["Content-Type: image/jpeg"], new byte[] { 0xFF, 0xD8, 1, 2 }).Code);
                     int before = ses.Flushes;
-                    var f = c.Send("FLUSH", "rtsp://x/1", new[] { "RTP-Info: seq=100;rtptime=999" });
+                    var f = c.Send("FLUSH", "rtsp://x/1", ["RTP-Info: seq=100;rtptime=999"]);
                     Assert.Equal(200, f.Code);
                     Assert.Equal("rtptime=999", f.H("RTP-Info"));
                     Assert.Equal(before + 1, ses.Flushes);
@@ -1481,6 +1609,17 @@ namespace WireSnd.Tests
                 lock (rig.Logs) Assert.Contains(rig.Logs, l => l.Contains("(2)"));
             }
         }
+
+        [Fact]
+        public void LongSpeakerNameIsNotCutInsideACharacter()
+        {
+            // 37 one-byte characters and a four-byte one: one byte over the 63 of a DNS label
+            using var mdns = new MdnsResponder("_raop._tcp.local", "021122334455@", new string('a', 47) + "\U0001F3B5", "h.local", 5000,
+                Array.Empty<string>(), new MdnsOptions { Interfaces = new List<MdnsInterface>() }, null);
+            string label = mdns.InstanceLabel;
+            Assert.Equal(label, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(label)));
+            Assert.Equal("021122334455@" + new string('a', 47), label);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------
@@ -1504,7 +1643,7 @@ namespace WireSnd.Tests
         }
 
         static APResponse Announce(APClient c, byte[] sdp) =>
-            c.Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", new[] { "Content-Type: application/sdp" }, sdp);
+            c.Send("ANNOUNCE", "rtsp://127.0.0.1/1234567890", ["Content-Type: application/sdp"], sdp);
 
         // ---- 1: the SDP numbers ----
 
@@ -1736,7 +1875,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_DamagedFrames_AreRejectedNotDecodedAsGarbage()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var good = APAlacEncoder.Compressed(APUtil.Pcm(1), 0, 0, new short[] { 400, -100, 50, 10 });
             Assert.Equal(352, dec.Decode(good, 0, good.Length, pcm));
@@ -1783,7 +1922,7 @@ namespace WireSnd.Tests
         [Fact]
         public void Alac_RandomDamage_NeverThrows_AndIsEitherAFrameOrZero()
         {
-            var dec = new AlacDecoder(new[] { 96, 352, 0, 16, 40, 10, 14, 2, 255, 0, 0, 44100 });
+            var dec = APUtil.CreateStereoDecoder();
             var pcm = new short[704];
             var rnd = new Random(11);
             var good = APAlacEncoder.Compressed(APUtil.Pcm(3), 0, 0, new short[] { 400, -100, 50, 10 });
@@ -1824,6 +1963,87 @@ namespace WireSnd.Tests
                     Assert.All(got.Skip(704).Take(704), s => Assert.Equal(0f, s));
                     Assert.Equal(APUtil.Pcm(3).Select(s => s / 32768f).ToArray(), got.Skip(1408).Take(704).ToArray());
                 }
+            }
+        }
+    }
+
+    [Collection("network")]
+    public class AirPlayIdleTests
+    {
+        static APClient Playing(APUtil.Rig rig)
+        {
+            var c = new APClient();
+            c.Connect(rig.Rx.RtspPort);
+            c.Announce(false);
+            Assert.Equal(200, c.Setup().Code);
+            c.Record(1, 0);
+            return c;
+        }
+
+        /// <summary>Sends RTP audio and no RTSP for the given time; returns false as soon as the peer closed.</summary>
+        static bool StreamAudio(APClient c, ref ushort seq, int ms)
+        {
+            var frame = APAlacEncoder.Uncompressed(APUtil.Pcm(1));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms)
+            {
+                c.SendAudio(c.Packet(seq, (uint)((seq - 1) * 352), frame));
+                seq++;
+                if (c.Tcp.Client.Poll(0, SelectMode.SelectRead) && c.Tcp.Client.Available == 0) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
+        static APUtil.Rig ShortIdleRig()
+        {
+            var rig = APUtil.NewRig(new APGate(), new APSink(), tweak: o => o.IdleSecondsPlaying = 1);
+            rig.Rx.Start();
+            return rig;
+        }
+
+        [Fact]
+        public void AudioWithoutRtspKeepsTheSessionAndItsEndClosesIt()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            ushort seq = 1;
+            Assert.True(StreamAudio(c, ref seq, 3000), "closed while audio was arriving");
+            Assert.True(c.IsClosedByPeer(3000), "silent session stayed open");
+        }
+
+        [Fact]
+        public void SessionWithoutRtspOrAudioIsClosed()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            Assert.True(c.IsClosedByPeer(3000));
+        }
+
+        [Fact]
+        public void HalfARequestTimesOutEvenWhileAudioArrives()
+        {
+            using var rig = ShortIdleRig();
+            using var c = Playing(rig);
+            var half = Encoding.ASCII.GetBytes("OPTIONS * RT");
+            c.Ns.Write(half, 0, half.Length);
+            ushort seq = 1;
+            Assert.False(StreamAudio(c, ref seq, 4000), "half a request held the connection open");
+        }
+
+        [Fact]
+        public void OversizedDatagramFromAStrangerDoesNotEndTheSession()
+        {
+            var rig = APUtil.NewRig(new APGate(), new APSink());
+            using (rig)
+            {
+                rig.Rx.Start();
+                using var c = Playing(rig);
+                using var stranger = new UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+                var big = new byte[4000];
+                foreach (int port in new[] { c.ServerAudio, c.ServerControl, c.ServerTiming })
+                    stranger.Send(big, big.Length, new IPEndPoint(IPAddress.Loopback, port));
+                Assert.False(c.IsClosedByPeer(1000), "a datagram that does not fit closed the session");
             }
         }
     }

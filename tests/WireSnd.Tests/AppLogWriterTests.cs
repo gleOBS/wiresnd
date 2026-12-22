@@ -9,7 +9,7 @@ using Xunit;
 namespace WireSnd.Tests
 {
     /// <summary>The log file writer (AppLogWriter.cs is compiled into the tests): lines reach the disk within about a second.</summary>
-    public class AppLogWriterTests : IDisposable
+    public sealed class AppLogWriterTests : IDisposable
     {
         readonly string dir = Path.Combine(Path.GetTempPath(), "wiresnd-logtest-" + Guid.NewGuid().ToString("N"));
 
@@ -88,7 +88,7 @@ namespace WireSnd.Tests
                 string text = "";
                 while (sw.ElapsedMilliseconds < 3000)
                 {
-                    var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "wiresnd-*.log") : new string[0];
+                    var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "wiresnd-*.log") : Array.Empty<string>();
                     if (files.Length == 1) { text = ReadShared(files[0]); if (text.Contains("lost?")) break; }
                     Thread.Sleep(30);
                 }
@@ -136,6 +136,42 @@ namespace WireSnd.Tests
             Assert.True(File.Exists(Path.Combine(dir, "wiresnd-2026-11-12.log")));
             Assert.True(File.Exists(Path.Combine(dir, "wiresnd-2026-11-12.2.log")));
             Assert.Contains("next day", File.ReadAllText(Path.Combine(dir, "wiresnd-2026-11-13.log")));
+        }
+
+        [Theory]
+        [InlineData("wiresnd-2020-01-01-backup.log")]
+        [InlineData("wiresnd-2020-01-01.notes.log")]
+        [InlineData("wiresnd-2020-01-01.02.log")]
+        [InlineData("wiresnd-2020-01-01.1.log")]
+        public void CleanupOnlyRemovesFilesNamedByTheWriter(string name)
+        {
+            Directory.CreateDirectory(dir);
+            var other = Path.Combine(dir, name);
+            var rotated = Path.Combine(dir, "wiresnd-2020-01-01.12.log");
+            File.WriteAllText(other, "keep");
+            File.WriteAllText(rotated, "old");
+            var w = new AppLogWriter(dir, now: () => new DateTime(2026, 12, 1));
+            w.Start();
+            w.Stop();
+            Assert.False(File.Exists(rotated));
+            Assert.True(File.Exists(other));
+        }
+
+        [Fact]
+        public void StoppingDuringConcurrentWritesKeepsAcceptedLinesAndIgnoresLateWrites()
+        {
+            var w = new AppLogWriter(dir, 60000);
+            w.Start();
+            w.Write("accepted");
+            System.Threading.Tasks.Parallel.Invoke(
+                () => { for (int i = 0; i < 100; i++) w.Write("racing " + i); },
+                w.Stop);
+            w.Stop();
+            w.Write("after stop");
+            w.Flush();
+            string text = ReadShared(TheFile());
+            Assert.Contains("accepted", text);
+            Assert.DoesNotContain("after stop", text);
         }
     }
 }

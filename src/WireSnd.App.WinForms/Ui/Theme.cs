@@ -1,28 +1,34 @@
 using System;
 using System.Drawing;
 using System.Drawing.Text;
+using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace WireSnd.App.WinForms.Ui
 {
-    /// <summary>Colours and fonts of the modern (Windows 10 "Settings" style) view. Light theme only.</summary>
+    /// <summary>Palette shared by native controls and owner-drawn surfaces.</summary>
     static class Theme
     {
-        public static readonly Color Content = Color.White;
-        public static readonly Color Nav = Color.FromArgb(242, 242, 242);
-        public static readonly Color NavHover = Color.FromArgb(229, 229, 229);
-        public static readonly Color NavSelected = Color.FromArgb(218, 218, 218);
-        public static readonly Color Text = Color.FromArgb(26, 26, 26);
-        public static readonly Color TextSub = Color.FromArgb(102, 102, 102);
-        public static readonly Color TextDisabled = Color.FromArgb(145, 145, 145);
-        public static readonly Color Warn = Color.FromArgb(196, 43, 28);
-        public static readonly Color Divider = Color.FromArgb(225, 225, 225);
-        public static readonly Color ButtonBack = Color.FromArgb(225, 225, 225);
-        public static readonly Color ButtonHover = Color.FromArgb(207, 207, 207);
-        public static readonly Color ButtonDown = Color.FromArgb(190, 190, 190);
+        public static bool Dark { get; set; }
+        public static Color Content => SystemInformation.HighContrast ? SystemColors.Window : Dark ? Color.FromArgb(25, 29, 36) : Color.FromArgb(245, 247, 250);
+        public static Color Nav => SystemInformation.HighContrast ? SystemColors.Control : Dark ? Color.FromArgb(20, 23, 29) : Color.FromArgb(240, 243, 248);
+        public static Color NavHover => SystemInformation.HighContrast ? SystemColors.ControlLight : Dark ? Color.FromArgb(45, 47, 52) : Color.FromArgb(229, 234, 242);
+        public static Color NavSelected => SystemInformation.HighContrast ? SystemColors.ControlDark : Dark ? Color.FromArgb(53, 58, 67) : Color.FromArgb(219, 229, 242);
+        public static Color Text => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.WhiteSmoke : Color.FromArgb(28, 33, 41);
+        public static Color TextSub => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(195, 199, 208) : Color.FromArgb(87, 94, 105);
+        public static Color TextDisabled => SystemInformation.HighContrast ? SystemColors.GrayText : Dark ? Color.FromArgb(140, 146, 158) : Color.Gray;
+        public static Color Warn => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(255, 180, 137) : Color.FromArgb(171, 52, 25);
+        public static Color Divider => SystemInformation.HighContrast ? SystemColors.WindowText : Dark ? Color.FromArgb(76, 80, 90) : Color.FromArgb(218, 224, 232);
+        public static Color ButtonBack => SystemInformation.HighContrast ? SystemColors.Window : Dark ? Color.FromArgb(36, 42, 52) : Color.White;
+        public static Color ButtonHover => SystemInformation.HighContrast ? SystemColors.ControlLight : Dark ? Color.FromArgb(70, 75, 83) : Color.FromArgb(237, 242, 250);
+        public static Color ButtonDown => NavSelected;
+        public static Color Signal => SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(36, 184, 165);
+        public static Color Action => SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(22, 108, 193);
 
         static readonly Color FallbackAccent = Color.FromArgb(0, 120, 215);   // #0078D7
         static Color? accent;
+        static Font classicBold;
+        public static Font ClassicBold => classicBold ?? (classicBold = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold));
         static Font body, bold, title, mono, nav, glyph;
         static bool glyphChecked;
 
@@ -31,28 +37,20 @@ namespace WireSnd.App.WinForms.Ui
         {
             get
             {
+                if (SystemInformation.HighContrast) return SystemColors.HotTrack;
                 if (accent == null) accent = LoadAccent();
-                return accent.Value;
+                return Dark ? Color.FromArgb(116, 198, 255) : accent.Value;
             }
         }
 
         public static Color AccentHover => Blend(Accent, Color.Black, 0.12f);
 
-        public static Font Body => body ?? (body = Make("Segoe UI", 9f, FontStyle.Regular, SystemFonts.MessageBoxFont));
+        public static Font Body => body ?? (body = Make("Segoe UI", 10f, FontStyle.Regular, SystemFonts.MessageBoxFont));
         public static Font Bold => bold ?? (bold = new Font(Body, FontStyle.Bold));
         public static Font Nav10 => nav ?? (nav = Make("Segoe UI", 10f, FontStyle.Regular, Body));
         public static Font Mono => mono ?? (mono = Make("Consolas", 9f, FontStyle.Regular, SystemFonts.DefaultFont));
 
-        /// <summary>Page heading: Segoe UI Light 18 pt if the system has it (Windows 7 and later do), else the body font.</summary>
-        public static Font Title
-        {
-            get
-            {
-                if (title != null) return title;
-                string family = Has("Segoe UI Light") ? "Segoe UI Light" : Has("Segoe UI Semilight") ? "Segoe UI Semilight" : "Segoe UI";
-                return title = Make(family, 18f, FontStyle.Regular, Body);
-            }
-        }
+        public static Font Title => title ?? (title = Make(Has("Segoe UI Semibold") ? "Segoe UI Semibold" : "Segoe UI", 19f, FontStyle.Regular, Body));
 
         /// <summary>Icon font of the navigation list (Windows 10 only); null elsewhere, then the list shows text only.</summary>
         public static Font Glyphs

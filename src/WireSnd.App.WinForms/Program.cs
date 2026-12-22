@@ -44,7 +44,7 @@ namespace WireSnd.App.WinForms
             {
                 var ex = e.ExceptionObject as Exception;
                 Dump(L.T(e.IsTerminating ? "app.exTerminating" : "app.exUnhandled"),
-                    ex ?? new Exception(Convert.ToString(e.ExceptionObject)));
+                    ex ?? new InvalidOperationException(Convert.ToString(e.ExceptionObject, L.Culture)));
             };
             TaskScheduler.UnobservedTaskException += (s, e) =>
             {
@@ -70,27 +70,40 @@ namespace WireSnd.App.WinForms
                 AppLog.Start();
                 InstallHandlers();
                 GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
-                timeBeginPeriod(1);   // Thread.Sleep(5) in the capture loop must not round up to 15.6 ms
-                try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; }
-                catch (Exception) { }
-
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                // --no-firewall: the user manages the firewall rules (UDP 47000-47002 inbound) themselves
-                bool manageFirewall = Array.IndexOf(args, "--no-firewall") < 0;
-                // --minimized: start in the tray without showing the window (this is how autostart launches us)
-                bool startHidden = Array.IndexOf(args, Autostart.MinimizedArg) >= 0;
-
-                var form = new MainForm(manageFirewall, startHidden);
-                Form = form;
-                var wait = ThreadPool.RegisterWaitForSingleObject(showEvent, (s, timedOut) => form.RequestShow(), null, Timeout.Infinite, false);
-                try { Application.Run(form); }
-                finally
+                // Match only a successful timer request, including startup failures.
+                bool timerActive = timeBeginPeriod(1) == 0;
+                try
                 {
-                    wait.Unregister(null);
-                    timeEndPeriod(1);
+                    try
+                    {
+                        using (var process = Process.GetCurrentProcess())
+                            process.PriorityClass = ProcessPriorityClass.AboveNormal;
+                    }
+                    catch (Exception) { }
+
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    // --no-firewall: the user manages the firewall rules themselves.
+                    bool manageFirewall = Array.IndexOf(args, "--no-firewall") < 0;
+                    bool startHidden = Array.IndexOf(args, Autostart.MinimizedArg) >= 0;
+
+                    using (var form = new MainForm(manageFirewall, startHidden))
+                    {
+                        Form = form;
+                        var wait = ThreadPool.RegisterWaitForSingleObject(showEvent, (s, timedOut) => form.RequestShow(), null, Timeout.Infinite, false);
+                        try { Application.Run(form); }
+                        finally
+                        {
+                            wait.Unregister(null);
+                            Form = null;
+                        }
+                    }
                     AppLog.Write(L.T("app.closed"));
                     AppLog.Stop();
+                }
+                finally
+                {
+                    if (timerActive) _ = timeEndPeriod(1);
                 }
                 GC.KeepAlive(instance);
             }

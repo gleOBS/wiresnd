@@ -24,7 +24,7 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(JsonType.Null, x[2].Type);
             Assert.Equal(0, v["ü"].Count);
             Assert.Null(v["missing"]);
-            Assert.Equal(new[] { "a", "n", "ü" }, v.Properties.Select(p => p.Key));
+            Assert.Equal<string>(["a", "n", "ü"], v.Properties.Select(p => p.Key));
         }
 
         [Fact]
@@ -80,6 +80,77 @@ namespace WireSnd.Tests.HomeCinema
     {
         const double Fs = 48000;
 
+        // Independent of the writer: a round trip generated from today's types alone would
+        // miss a member accidentally removed from both sides of the reflection mapping.
+        [Fact]
+        public void VersionOneKeepsEveryPersistedMemberAcrossTwoImports()
+        {
+            const string original = """
+                {
+                  "schema": "wiresnd.homecinema", "version": 1, "name": "Example",
+                  "hardware": {
+                    "name": "Pair", "surroundFill": 37, "dialogDb": -2, "bassDb": -3, "surroundDb": -4,
+                    "devices": [{
+                      "key": "pair", "name": "Pair", "endpointId": "synthetic-output", "channels": 2,
+                      "channelNames": ["One","Two"], "assignments": ["FC","FC"],
+                      "latencyMs": 12.5, "verified": true, "reportedMask": 3,
+                      "trims": [{"gainDb": -2.5, "delayMs": 1.5, "muted": true}]
+                    }],
+                    "captureEndpointId": "synthetic-source"
+                  },
+                  "sound": {
+                    "id": "example", "name": "Mix",
+                    "upmix": {
+                      "mode": "AdaptiveCinema", "intensity": 0.75, "dialogFocus": 0.25,
+                      "centerGainDb": -0.5, "centerWidth": 0.5, "preserveFront": true,
+                      "frontWidth": 0.875, "surroundLevelDb": -5, "frontRearBalance": 0.125,
+                      "decorrelation": 0.75, "rearDelayMs": 14, "rearHighPassHz": 90, "rearLowPassHz": 8500,
+                      "sensitivity": 0.25, "attackMs": 11, "releaseMs": 150, "bandLowHz": 175, "bandHighHz": 3500,
+                      "lowBandIntensity": 0.25, "midBandIntensity": 0.75, "highBandIntensity": 0.5,
+                      "allSpeakerFill": true, "allSpeakerFillDb": -16
+                    },
+                    "native": "DownmixToStereoAndUpmix", "nightMode": true, "nightThresholdDb": -22,
+                    "nightRatio": 2, "factory": true
+                  },
+                  "routing": {
+                    "nodes": [{
+                      "id": "FC", "kind": "Input", "name": "Center", "group": "Front",
+                      "filters": [{"type": "Peak", "family": "Biquad", "frequency": 900, "frequency2": 1400,
+                                   "q": 1.25, "gainDb": -1, "order": 2, "bypass": true}],
+                      "gainDb": -2, "invert": true, "delayMs": 3, "mute": true
+                    }, {
+                      "id": "pair:0", "kind": "Output", "name": "First", "group": "Front",
+                      "filters": [], "gainDb": -1, "invert": false, "delayMs": 2, "mute": false
+                    }],
+                    "links": [{
+                      "id": "route", "from": "FC", "to": "pair:0", "action": "Redirect", "filters": [],
+                      "bandLowHz": 50, "bandHighHz": 150, "bandFamily": "Butterworth", "bandOrder": 2,
+                      "gainDb": -3, "invert": true, "delayMs": 4, "mute": true, "solo": true, "bypass": true
+                    }]
+                  },
+                  "bass": {
+                    "enabled": false, "bassBusId": "Low", "crossoverHz": 95, "family": "Butterworth", "order": 2,
+                    "smallChannels": ["FC"], "channelCrossoverHz": {"FC": 87.5}, "lfeInputId": "Sub",
+                    "lfe": "RedirectedOnly", "lfeGainDb": -5, "lfeLowPassHz": 110,
+                    "destinations": [{"outputId": "pair:0", "gainDb": -4, "invert": true, "delayMs": 8}],
+                    "sharedHardwareSubwoofer": false
+                  },
+                  "limiterThresholdDbfs": -2.5
+                }
+                """;
+
+            string expected = Json.Write(Json.Parse(original));
+            string json = original;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var imported = ProfileJson.Read(json);
+                Assert.Empty(imported.Errors);
+                Assert.Empty(imported.Warnings);
+                json = ProfileJson.Write(imported.Profile);
+                Assert.Equal(expected, json);
+            }
+        }
+
         [Fact]
         public void OwnerSetupRoundTripsExactly()
         {
@@ -116,7 +187,7 @@ namespace WireSnd.Tests.HomeCinema
             var lfe = q.Routing.Links.Single(l => l.Id == "BM.LFE");
             Assert.Equal(120, lfe.Filters.Single().Frequency);
             Assert.Equal(-3.0103, q.Routing.Links.First(l => l.From == "FC" && l.To == "tv:0").GainDb);
-            Assert.Equal(new[] { "FL", "FR", "RL", "RR" }, q.Hardware.Devices[0].ChannelNames);
+            Assert.Equal<string>(["FL", "FR", "RL", "RR"], q.Hardware.Devices[0].ChannelNames);
             Assert.False(q.Hardware.Devices[0].Verified);
             Assert.Equal(100, q.Bass.ChannelCrossoverHz["SL"]);
             Assert.Equal(60.5, q.Bass.ChannelCrossoverHz["FL"]);
@@ -194,7 +265,7 @@ namespace WireSnd.Tests.HomeCinema
         public void FactoryPresetsAreValidAndUnique()
         {
             var all = FactoryPresets.All();
-            Assert.Equal(10, all.Count);
+            Assert.Equal(11, all.Count);
             Assert.All(FactoryPresets.Basic, id => Assert.NotNull(FactoryPresets.Get(id)));
             foreach (var old in new[] { "competitive", "custom", "party" }) Assert.NotNull(FactoryPresets.Get(FactoryPresets.ReplacementFor(old)));
             Assert.Null(FactoryPresets.Get("competitive"));   // was the same as pure-direct
@@ -221,13 +292,50 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(v.Ok, v.ToString());
 
             var fc = p.Routing.Trace("FC", Fs);
-            Assert.Equal(new[] { "tv:0", "tv:1" }, fc.Select(t => t.Output).OrderBy(s => s));
+            Assert.Equal<string>(["tv:0", "tv:1"], fc.Select(t => t.Output).OrderBy(s => s));
             foreach (var t in fc) Assert.InRange(t.PeakDb, -3.05, -2.97);
 
             var lfe = p.Routing.Trace("LFE", Fs).Select(t => t.Output).ToList();
             Assert.Contains("rl:0", lfe);
             Assert.Contains("rl:1", lfe);
             Assert.DoesNotContain("tv:0", lfe);
+        }
+
+        [Theory]
+        [InlineData("trim", "muted", "\"true\"")]
+        [InlineData("trim", "gainDb", "\"-24\"")]
+        [InlineData("trim", "delayMs", "null")]
+        [InlineData("link", "mute", "1")]
+        [InlineData("link", "bypass", "\"true\"")]
+        [InlineData("link", "solo", "[]")]
+        [InlineData("node", "mute", "null")]
+        [InlineData("node", "gainDb", "false")]
+        [InlineData("profile", "limiterThresholdDbfs", "\"-10\"")]
+        public void MalformedAudioControlsNeverFallBackToAnAudibleDefault(string section, string key, string value)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            p.Hardware.Devices[0].Trim(0).Muted = true;
+            var root = Json.Parse(ProfileJson.Write(p));
+            var target = section == "trim" ? root["hardware"]["devices"][0]["trims"][0] :
+                section == "node" ? root["routing"]["nodes"][0] :
+                section == "link" ? root["routing"]["links"][0] : root;
+            target.Set(key, Json.Parse(value));
+            var result = ProfileJson.Read(root.ToString());
+            Assert.Null(result.Profile);
+            Assert.Contains(result.Errors, error => error.Contains(key));
+        }
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("false")]
+        public void BadDeviceEntryCannotShiftTheClockMaster(string bad)
+        {
+            var root = Json.Parse(ProfileJson.Write(DefaultProfiles.OwnerSetup()));
+            var hardware = root["hardware"];
+            hardware.Set("devices", JsonValue.NewArray().Add(Json.Parse(bad)).Add(hardware["devices"][1]));
+            var result = ProfileJson.Read(root.ToString());
+            Assert.Null(result.Profile);
+            Assert.Contains(result.Errors, error => error.Contains("devices"));
         }
     }
 }

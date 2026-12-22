@@ -72,9 +72,30 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>The native multichannel source currently carries stereo only, so it is upmixed like a stereo source.</summary>
         public bool StereoInNativeSource => Volatile.Read(ref stereoContent);
 
+        /// <summary>What the Auto preset takes the sound for, or null when it is off or real multichannel sound is playing.</summary>
+        public StereoContent? AutoContent
+        {
+            get
+            {
+                var u = upmixer ?? (StereoInNativeSource ? stereoUpmixer : null);
+                return u?.Settings.Mode == UpmixMode.Auto ? u.Content : (StereoContent?)null;
+            }
+        }
+
+        // The bass of plain stereo for the rears: taken before the upmix, which keeps the rears free of bass.
+        const double RearBassHz = 120;
+        readonly float rearBassGain;
+        readonly BiquadCascade rearBassLeft, rearBassRight;
+
         readonly BassManagementSettings bass;
+        readonly bool fillBackLeft, fillBackRight;
+        readonly float mainScale, fillScale;
+        readonly float[][] trimGains;
+        readonly BiquadCascade[][] bassShelves;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
+        readonly int centerStereo;           // width of a centre made of two speakers, 0 = off
+        readonly List<string>[] deviceRoles;
         readonly RouteProcessor processor;
         readonly float[][] routeIn, routeOut;
 
@@ -95,6 +116,9 @@ namespace WireSnd.Core.HomeCinema
 
         /// <exception cref="ArgumentException">with every error, when the graph or the settings are invalid</exception>
         public HomeCinemaEngine(HomeCinemaProfile profile, double sampleRate, ChannelLayout sourceLayout, int maxBlock = 1024)
+            : this(profile, sampleRate, sourceLayout, maxBlock, 0) { }
+
+        internal HomeCinemaEngine(HomeCinemaProfile profile, double sampleRate, ChannelLayout sourceLayout, int maxBlock, double bridgeMs)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var errors = new List<string>();
@@ -119,6 +143,7 @@ namespace WireSnd.Core.HomeCinema
             if (devices == null || devices.Count == 0) errors.Add("the hardware profile has no output device");
             else
             {
+                if (!profile.Hardware.ValidMix) errors.Add("invalid speaker mix");
                 var keys = new HashSet<string>(StringComparer.Ordinal);
                 for (int d = 0; d < devices.Count; d++)
                 {
@@ -127,6 +152,9 @@ namespace WireSnd.Core.HomeCinema
                     if (string.IsNullOrEmpty(dev.Key) || dev.Key.IndexOf(':') >= 0) errors.Add("device " + d + ": key must be non-empty and contain no ':'");
                     else if (!keys.Add(dev.Key)) errors.Add("device key " + dev.Key + " is used twice");
                     if (dev.Channels < 1 || dev.Channels > 32) errors.Add("device " + dev.Key + ": channel count must be within 1…32");
+                    if (dev.Trims == null || dev.Trims.Count > dev.Channels || dev.Trims.Any(t => t == null || !t.Valid))
+                        errors.Add("invalid speaker trim");
+                    if (!Speakers.ValidAssignments(dev)) errors.Add("device " + dev.Key + ": invalid speaker assignments");
                     if (double.IsNaN(dev.LatencyMs) || dev.LatencyMs < 0 || dev.LatencyMs > 2000) errors.Add("device " + dev.Key + ": latency must be within 0…2000 ms");
                 }
             }
@@ -138,7 +166,15 @@ namespace WireSnd.Core.HomeCinema
                 bass = profile.Bass?.Clone();
                 stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
                 rearGainDb = sound.Upmix.SurroundLevelDb;
-                Devices = devices.ToArray();
+                Devices = devices.Select(device => device.Clone()).ToArray();
+                centerStereo = sound.Upmix.Mode == UpmixMode.Direct ? 0 : profile.Hardware.CenterStereo;
+                deviceRoles = Devices.Select(device => Speakers.Describe(profile, device)).ToArray();
+                var roles = new HashSet<string>(devices.SelectMany(x => x.Assignments));
+                double fill = sound.Upmix.Mode == UpmixMode.Direct ? 0 : profile.Hardware.SurroundFill * 0.01;
+                mainScale = (float)(1 / Math.Sqrt(1 + fill * fill));
+                fillScale = (float)(fill * mainScale);
+                fillBackLeft = roles.Contains("SL") && roles.Contains("BL");
+                fillBackRight = roles.Contains("SR") && roles.Contains("BR");
                 try { engine = CompileRouting(profile.Routing, bass, sampleRate, maxBlock, notes); }
                 catch (ArgumentException e) { errors.Add("routing: " + e.Message); }
             }
@@ -196,6 +232,15 @@ namespace WireSnd.Core.HomeCinema
                 upmixer = new Upmixer(sound.Upmix, sampleRate, maxBlock);
             }
 
+            if (sound.Upmix.Mode != UpmixMode.Direct && !stereoEverywhere && bass != null && bass.Enabled && bass.SharedHardwareSubwoofer)
+                rearBassGain = profile.Hardware.StereoRearBass * 0.01f;
+            if (rearBassGain > 0)
+            {
+                var low = FilterDesign.Design(FilterSpec.LowPass(RearBassHz, FilterFamily.Butterworth, 2), sampleRate).ToArray();
+                rearBassLeft = new BiquadCascade(low);
+                rearBassRight = new BiquadCascade(low);
+            }
+
             // ---- routing
             processor = new RouteProcessor(engine, (int)Math.Round(RoutingCrossfadeMs * sampleRate / 1000));
             routeIn = new float[engine.InputIds.Count][];
@@ -237,17 +282,39 @@ namespace WireSnd.Core.HomeCinema
                     if (!devMapped[d][c]) notes.Add("device " + Devices[d].Key + " channel " + c + " has no output node and is silent");
 
             // ---- alignment: every device is delayed so that all of them sound at the moment of the slowest one
-            double maxLat = Devices.Max(x => x.LatencyMs);
+            // The bridge delays secondary outputs in addition to the validated physical latency.
+            double EffectiveLatency(int d) => Devices[d].LatencyMs + (d == 0 ? 0 : bridgeMs);
+            double maxLat = EffectiveLatency(0);
+            for (int d = 1; d < nd; d++) maxLat = Math.Max(maxLat, EffectiveLatency(d));
             alignMs = new double[nd];
             alignSamples = new int[nd];
             align = new DelayLine[nd][];
+            trimGains = new float[nd][];
+            bassShelves = new BiquadCascade[nd][];
+            bool sharedBass = profile.Hardware.BassDb != 0 && !Devices.Any(d => Speakers.Describe(profile, d).Contains("LFE"));
             for (int d = 0; d < nd; d++)
             {
-                alignMs[d] = maxLat - Devices[d].LatencyMs;
+                alignMs[d] = maxLat - EffectiveLatency(d);
                 alignSamples[d] = (int)Math.Round(alignMs[d] * sampleRate / 1000);
                 align[d] = new DelayLine[devChannels[d]];
-                if (alignSamples[d] > 0)
-                    for (int c = 0; c < devChannels[d]; c++) align[d][c] = new DelayLine(alignSamples[d]);
+                var positions = Speakers.Describe(profile, Devices[d]);
+                trimGains[d] = new float[devChannels[d]];
+                bassShelves[d] = new BiquadCascade[devChannels[d]];
+                for (int c = 0; c < devChannels[d]; c++)
+                {
+                    var trim = c < Devices[d].Trims.Count ? Devices[d].Trims[c] : new ChannelTrim();
+                    int delay = alignSamples[d] + (int)Math.Round(trim.DelayMs * sampleRate / 1000);
+                    if (delay > 0) align[d][c] = new DelayLine(delay);
+                    var hw = profile.Hardware;
+                    string role = positions[c];
+                    // A shared sub has no addressable output. Shape the low band of its feeds only.
+                    if (sharedBass && (bass?.Destinations.Any(x => x.OutputId == Devices[d].OutputId(c)) ??
+                        (role == "FL" || role == "FR")))
+                        bassShelves[d][c] = new BiquadCascade(new[] { FilterDesign.LowShelf(sampleRate, 100, 0.707, hw.BassDb) });
+                    double group = role == "FC" ? hw.DialogDb : role == "LFE" ? hw.BassDb :
+                        role == "SL" || role == "SR" || role == "BL" || role == "BR" ? hw.SurroundDb : 0;
+                    trimGains[d][c] = trim.Muted ? 0 : (float)Math.Pow(10, Math.Min(6, trim.GainDb + group) / 20);
+                }
             }
 
             // ---- output stage
@@ -263,6 +330,8 @@ namespace WireSnd.Core.HomeCinema
         {
             // Bass management is re-applied to a copy, so the compiled graph always matches the profile's bass settings.
             var copy = stereoEverywhere ? RouteEditing.StereoEverywhere(g, Devices, rearGainDb) : g.Clone();
+            if (!stereoEverywhere)
+                for (int d = 0; d < Devices.Count; d++) RouteEditing.WidenCenter(copy, Devices[d], deviceRoles[d], centerStereo);
             if (bass != null) notes.AddRange(BassManagement.Apply(copy, bass));
             return RouteEngine.Compile(copy, fs, maxBlock);
         }
@@ -324,12 +393,12 @@ namespace WireSnd.Core.HomeCinema
         public void Process(float[] interleavedSource, int frames, float[][] deviceInterleaved)
         {
             if (frames <= 0) return;
-            if (interleavedSource == null || interleavedSource.Length < frames * srcChannels)
+            if (interleavedSource == null || interleavedSource.Length < (long)frames * srcChannels)
                 throw new ArgumentException("source buffer is shorter than frames × source channels", nameof(interleavedSource));
             if (deviceInterleaved == null || deviceInterleaved.Length < devBuf.Length)
                 throw new ArgumentException("one output buffer per device is required", nameof(deviceInterleaved));
             for (int d = 0; d < devBuf.Length; d++)
-                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < frames * devChannels[d])
+                if (deviceInterleaved[d] == null || deviceInterleaved[d].Length < (long)frames * devChannels[d])
                     throw new ArgumentException("device buffer is shorter than frames × device channels", nameof(deviceInterleaved));
 
             for (int done = 0; done < frames;)
@@ -340,9 +409,28 @@ namespace WireSnd.Core.HomeCinema
             }
         }
 
+        // Share the power of a single surround pair. Never overwrite a discrete pair.
+        void Expand(float[][] buses, int n, bool native)
+        {
+            if (fillBackLeft) Spread(buses, n, Upmixer.SL, Upmixer.BL, native && SourceLayout.Has(Speaker.SL), native && SourceLayout.Has(Speaker.BL));
+            if (fillBackRight) Spread(buses, n, Upmixer.SR, Upmixer.BR, native && SourceLayout.Has(Speaker.SR), native && SourceLayout.Has(Speaker.BR));
+        }
+
+        void Spread(float[][] buses, int n, int side, int back, bool hasSide, bool hasBack)
+        {
+            if (hasSide && hasBack) return;
+            float[] from = buses[hasBack ? back : side], to = buses[hasBack ? side : back];
+            for (int i = 0; i < n; i++)
+            {
+                to[i] = from[i] * fillScale;
+                from[i] *= mainScale;
+            }
+        }
+
         void Block(float[] src, int off, int n, float[][] dev)
         {
             LoadSource(src, off, n);
+            if (mode != SourceMode.Native) Expand(logical, n, false);
             processor.Process(routeIn, routeOut, n);
 
             for (int d = 0; d < devBuf.Length; d++)
@@ -352,6 +440,10 @@ namespace WireSnd.Core.HomeCinema
                 {
                     if (!devMapped[d][c]) Array.Clear(bufs[c], 0, n);
                     align[d][c]?.Process(bufs[c], n);
+                    bassShelves[d][c]?.Process(bufs[c], 0, n);
+                    float gain = trimGains[d][c];
+                    if (gain != 1)
+                        for (int k = 0; k < n; k++) bufs[c][k] *= gain;
                 }
             }
 
@@ -371,6 +463,17 @@ namespace WireSnd.Core.HomeCinema
                     int idx = off * ch + c;
                     for (int k = 0; k < n; k++, idx += ch) o[idx] = b[k];
                 }
+            }
+        }
+
+        void AddRearBass(float[][] buses, int n)
+        {
+            if (rearBassGain == 0) return;
+            float[] l = buses[Upmixer.SL], r = buses[Upmixer.SR];
+            for (int k = 0; k < n; k++)
+            {
+                l[k] += (float)rearBassLeft.Process((double)left[k]) * rearBassGain;
+                r[k] += (float)rearBassRight.Process((double)right[k]) * rearBassGain;
             }
         }
 
@@ -404,6 +507,9 @@ namespace WireSnd.Core.HomeCinema
             Array.Copy(l, left, n);
             Array.Copy(r, right, n);
             stereoUpmixer.Process(left, right, stereoOuts, n);   // always, so that its filters are settled at the crossfade
+            AddRearBass(stereoOuts, n);
+            Expand(logical, n, true);
+            Expand(stereoOuts, n, false);
             double target = stereoContent ? 1 : 0, start = stereoBlend;
             if (start == 0 && target == 0) return;
             double step = (target > start ? 1 : -1) / (StereoBlendSeconds * SampleRate), w = start;
@@ -468,6 +574,7 @@ namespace WireSnd.Core.HomeCinema
                     break;
             }
             upmixer.Process(left, right, upOuts, n);
+            AddRearBass(upOuts, n);
             for (int k = 0; k < n; k++) { mid[k] = 0.5f * (left[k] + right[k]); side[k] = 0.5f * (left[k] - right[k]); }
         }
     }

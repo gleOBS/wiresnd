@@ -510,13 +510,13 @@ namespace WireSnd.Tests
             {
                 a.RoomId = 0xA1; b.RoomId = 0xB2; c.RoomId = 0xC3;
                 src.AttachLocal(a); src.AttachLocal(b); src.AttachLocal(c);
-                Assert.Equal(new[] { "local", "local:000000b2", "local:000000c3" }, src.GetSinks().Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000b2", "local:000000c3"], src.GetSinks().Select(s => s.Id).ToArray());
 
                 Assert.True(src.DetachLocal(a));
                 // "local" was the first one's and stays so: a late command for it finds nobody, least of all the next sink
                 Assert.False(src.SetSinkVolume("local", 100, false));
                 Assert.Equal(1000, b.VolumePermille);
-                Assert.Equal(new[] { "local:000000b2", "local:000000c3" }, src.GetSinks().Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local:000000b2", "local:000000c3"], src.GetSinks().Select(s => s.Id).ToArray());
                 Assert.True(src.SetSinkVolume("local:000000b2", 300, false));
                 Assert.Equal(300, b.VolumePermille);
 
@@ -567,21 +567,22 @@ namespace WireSnd.Tests
                 local.ApplySourceDelay(400, false);
                 Assert.Equal(-250, local.Playout.TrimMs);
 
-                // while the delay goes down and up, a reader that looks at the delay first never sees it with a trim that only a longer one allows
+                // Read the same delay as RenderCore. The only valid totals are 400 - 300 and 100 - 70.
                 local.TrimMs = -300;
                 var stop = false;
                 int violations = 0;
+                using var ready = new ManualResetEventSlim();
                 var reader = new Thread(() =>
                 {
+                    ready.Set();
                     while (!Volatile.Read(ref stop))
                     {
-                        int d = local.Playout.DelayMs;
-                        int t = local.Playout.TrimMs;
-                        int d2 = local.Playout.DelayMs;
-                        if (d == d2 && t < -(d - 30)) Interlocked.Increment(ref violations);   // a delay that moved meanwhile proves nothing
+                        int total = local.Playout.EffectiveDelayMs;
+                        if (total != 30 && total != 100) Interlocked.Increment(ref violations);
                     }
                 }) { IsBackground = true };
                 reader.Start();
+                ready.Wait();
                 for (int i = 0; i < 20000; i++) local.ApplySourceDelay(i % 2 == 0 ? 100 : 400, false);
                 Volatile.Write(ref stop, true);
                 reader.Join();

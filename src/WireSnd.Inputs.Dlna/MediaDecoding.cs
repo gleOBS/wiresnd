@@ -45,7 +45,7 @@ namespace WireSnd.Inputs.Dlna
         /// <summary>Creates the composite; null entries are skipped.</summary>
         public CompositeMediaDecoderFactory(params IMediaDecoderFactory[] factories)
         {
-            items = factories ?? new IMediaDecoderFactory[0];
+            items = factories ?? Array.Empty<IMediaDecoderFactory>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in items)
             {

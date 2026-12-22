@@ -30,7 +30,7 @@ namespace WireSnd.App.WinForms
 
         InputsHost inputs;
 
-        CheckBox btnInputsEnabled;   // created on first use (NewToggle is an instance method)
+        ToggleSwitch btnInputsEnabled;   // created on first use (NewToggle is an instance method)
         readonly CheckBox chkAirPlay = new CheckBox { Name = "chkAirPlay", Text = "AirPlay (iPhone, iPad, Mac)", AutoSize = true };
         readonly CheckBox chkDlna = new CheckBox { Name = "chkDlna", Text = "DLNA (Android, Samsung, Windows)", AutoSize = true };
         readonly CheckBox chkBluetooth = new CheckBox { Name = "chkBluetooth", Text = "Bluetooth", AutoSize = true };
@@ -118,8 +118,8 @@ namespace WireSnd.App.WinForms
                 foreach (var d in WasapiDevices.RenderDevices())
                     cmbInputOutput.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log(L.T("pl.listFail", ex.Message)); }
-            Select(cmbInputOutput, inputs.OutputId);
+            catch (Exception ex) { LogError(L.T("pl.listFail", ex.Message)); }
+            Select(cmbInputOutput, inputs.OutputId, true);
             txtSpeakerName.Text = inputs.SpeakerName;
             playersSyncing = false;
 
@@ -144,6 +144,7 @@ namespace WireSnd.App.WinForms
                 settings.Save();
                 ApplyPlayersAdvanced();
             };
+            cmbInputOutput.DropDown += (s, e) => RefreshDevices();
             cmbInputOutput.SelectionChangeCommitted += (s, e) => PlayersGateChanged(() => inputs.OutputId = SelectedId(cmbInputOutput));
             txtSpeakerName.Leave += (s, e) => ApplySpeakerName();
             txtSpeakerName.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ApplySpeakerName(); } };
@@ -171,12 +172,19 @@ namespace WireSnd.App.WinForms
             FitPlayersLayout();
         }
 
+        void SavePlayers()
+        {
+            // Never undo a live block just because the settings file could not be replaced.
+            if (!inputs.Save())
+                MessageBox.Show(this, L.T("pl.saveError"), L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         /// <summary>A user action: runs it, saves, and re-reads everything.</summary>
         void PlayersGateChanged(Action apply)
         {
             if (loading || playersSyncing || inputs == null) return;
             apply();
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
@@ -192,7 +200,7 @@ namespace WireSnd.App.WinForms
                 return;
             }
             inputs.SpeakerName = t;
-            inputs.Save();
+            SavePlayers();
         }
 
         string SelectedDeviceId => lvDevices.SelectedItems.Count > 0 ? lvDevices.SelectedItems[0].Tag as string : null;
@@ -203,7 +211,7 @@ namespace WireSnd.App.WinForms
             string id = SelectedDeviceId;
             if (id == null) return;
             inputs.Gate.SetRule(id, rule);
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
@@ -219,7 +227,7 @@ namespace WireSnd.App.WinForms
             string title = PromptText(L.T("pl.renameTitle"), L.T("pl.renamePrompt", dev.Name.Length > 0 ? dev.Name : dev.Id), dev.Alias);
             if (title == null) return;
             inputs.Gate.SetAlias(id, title);
-            inputs.Save();
+            SavePlayers();
             UpdatePlayers();
         }
 
@@ -279,8 +287,8 @@ namespace WireSnd.App.WinForms
                 SyncCheck(chkBluetooth, gate.GetService(InputService.Bluetooth));
                 SetText(lblAirPlayStatus, host.StatusOf(InputService.AirPlay));
                 SetText(lblDlnaStatus, host.StatusOf(InputService.Dlna));
-                bool btOk = host.BluetoothSupported;
-                SetText(lblBluetoothStatus, btOk ? host.StatusOf(InputService.Bluetooth) : host.BluetoothUnsupportedReason);
+                bool btOk = InputsHost.BluetoothSupported;
+                SetText(lblBluetoothStatus, btOk ? host.StatusOf(InputService.Bluetooth) : InputsHost.BluetoothUnsupportedReason);
 
                 bool onlyAllowed = gate.Mode == InputAccessMode.OnlyAllowed;
                 SyncRadio(rbOnlyAllowed, onlyAllowed);
@@ -327,7 +335,7 @@ namespace WireSnd.App.WinForms
                 if (shown)
                 {
                     var t = d.LastSeenUtc.ToLocalTime();
-                    when = t.Date == DateTime.Today ? t.ToString("HH:mm:ss") : t.ToString("dd.MM HH:mm");
+                    when = t.Date == DateTime.Today ? t.ToString("HH:mm:ss", L.Culture) : t.ToString("dd.MM HH:mm", L.Culture);
                 }
                 var vm = new DeviceVm
                 {
@@ -419,7 +427,7 @@ namespace WireSnd.App.WinForms
         int playersStatusLeft;
 
         /// <summary>Content of the page; may be called again after the view is switched (same control instances).</summary>
-        Control BuildPlayersPage(bool modern)
+        Panel BuildPlayersPage(bool modern)
         {
             EnsurePlayersControls();
             playersWraps.Clear(); playersStatusWraps.Clear();
@@ -465,6 +473,7 @@ namespace WireSnd.App.WinForms
             {
                 chk.Anchor = AnchorStyles.Left;
                 chk.Margin = new Padding(ml, LogicalToDeviceUnits(3), LogicalToDeviceUnits(16), LogicalToDeviceUnits(3));
+                status.Tag = "bold";
                 status.Anchor = AnchorStyles.Left;
                 status.Margin = new Padding(0, LogicalToDeviceUnits(3), 0, LogicalToDeviceUnits(3));
                 playersStatusWraps.Add(status);
@@ -477,7 +486,8 @@ namespace WireSnd.App.WinForms
             Service(chkBluetooth, lblBluetoothStatus);
             services.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             page.Controls.Add(services);
-            playersStatusLeft = LogicalToDeviceUnits(300);
+            playersStatusLeft = Math.Max(chkAirPlay.PreferredSize.Width, Math.Max(chkDlna.PreferredSize.Width,
+                chkBluetooth.PreferredSize.Width)) + ml + LogicalToDeviceUnits(16);
 
             lblPlayersHint.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             lblPlayersHint.Margin = new Padding(ml, LogicalToDeviceUnits(6), 0, 0);
@@ -613,7 +623,7 @@ namespace WireSnd.App.WinForms
                     if (l.MaximumSize.Width != w) l.MaximumSize = new Size(w, 0);
                 foreach (var l in playersStatusWraps)
                 {
-                    int sw = Math.Max((int)(100 * k), w - playersStatusLeft);
+                    int sw = Math.Max((int)(90 * k), w - playersStatusLeft);
                     if (l.MaximumSize.Width != sw) l.MaximumSize = new Size(sw, 0);
                 }
                 if (panelPlayersWarn.MaximumSize.Width != w) panelPlayersWarn.MaximumSize = new Size(w, 0);

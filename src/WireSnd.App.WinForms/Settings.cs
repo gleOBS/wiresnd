@@ -5,6 +5,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using WireSnd.Core.Localization;
+using WireSnd.Core.Inputs;
 using WireSnd.Core.Profiling;
 
 namespace WireSnd.App.WinForms
@@ -12,6 +13,7 @@ namespace WireSnd.App.WinForms
     /// <summary>One output of this PC as a room: a device, its own room id, name, volume, mute and trim.</summary>
     sealed class OutputSetting
     {
+        static readonly char[] OutputSeparator = { '|' };
         public string DeviceId = "";   // empty = the Windows default device
         public string Name = "";       // empty = the computer name
         public uint RoomId;            // stable id of this output as a room; 0 = not made yet
@@ -30,7 +32,7 @@ namespace WireSnd.App.WinForms
 
         internal static OutputSetting Parse(string v)
         {
-            var p = v.Split(new[] { '|' }, 7);
+            var p = v.Split(OutputSeparator, 7);
             if (p.Length < 7) return null;
             var o = new OutputSetting { Enabled = p[0] == "1", DeviceId = p[1] };
             if (uint.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out uint rid)) o.RoomId = rid;
@@ -58,19 +60,28 @@ namespace WireSnd.App.WinForms
         // network players (AirPlay, DLNA, Bluetooth): everything is off until the user turns it on
         public bool InputsEnabled, InputAirPlay = true, InputDlna = true, InputBluetooth, InputOnlyAllowed = true;
         bool loadFailed;   // the file exists but could not be read: it is not overwritten with defaults (the rules live there)
+        /// <summary>True: the file could not be read, and nothing is saved until the program is restarted.</summary>
+        public bool SavingDisabled => loadFailed;
+        /// <summary>Where the values of this run came from.</summary>
+        public SettingsSource LoadedFrom { get; private set; } = SettingsSource.Missing;
         public string InputName = "", InputOutputId = "";
         public List<string> InputRules = new List<string>();   // "A|id|name" allowed, "B|id|name" blocked
         public bool FirewallAsked;                     // the UAC prompt for the firewall rule is shown once
+        public string FirewallPath = "";               // the path of the program at that prompt; asked again after a move
         public bool CloseToTray = true;                // the close button hides the window; "Выход" in the tray menu quits
         public bool TrayHintShown;                     // the "still running in the tray" balloon is shown once
+        public bool CinemaHintShown;                   // the "press Play" balloon after a start in the tray is shown once
+        public bool CinemaAutoPlay;                    // Home Cinema plays as soon as the program starts
+        public bool DarkTheme, CinemaMode, ResumeSource, ResumeSink;
+        public int LastPage, CinemaDb = -20;
         public bool LegacyUi;                          // the classic window without styling; false = the modern one
         public bool WizardDone;                        // the first-run wizard was finished or skipped
         public bool PlayersAdvanced;                   // the section "Дополнительно" of the page "Плееры" is expanded
         public string Language = L.Auto;               // "auto" (the display language of Windows) or en, ru, uk, es, de
         /// <summary>Pass phrase of the group (plain in memory; on disk only under DPAPI of the current user). "" = none.</summary>
-        public string GroupKey = "";
-        /// <summary>The stored key could not be decrypted (another user or PC): the key is empty now. For the log.</summary>
-        public bool GroupKeyUnreadable;
+        public string GroupKey => storedKey.Value;
+        public bool GroupKeyUnreadable => storedKey.Unreadable;
+        readonly StoredGroupKey storedKey = new StoredGroupKey();
 
         // the first output under the names of the single-output version
         public string OutputId { get => Outputs[0].DeviceId; set => Outputs[0].DeviceId = value ?? ""; }
@@ -89,11 +100,24 @@ namespace WireSnd.App.WinForms
         public static Settings Load()
         {
             var s = new Settings();
+            var source = SettingsSource.Missing;
             try
             {
-                if (!File.Exists(FilePath)) { s.EnsureRoomIds(); return s; }
+                source = SettingsFile.Read(FilePath, out var lines);
+                s.LoadedFrom = source;
+                if (source == SettingsSource.Missing) { s.EnsureRoomIds(); return s; }
+                if (source == SettingsSource.Damaged)
+                {
+                    // Nothing to recover. The defaults keep every role and the players off; the file stays for inspection.
+                    s.loadFailed = !SettingsFile.SetAside(FilePath);
+                    s.EnsureRoomIds();
+                    return s;
+                }
                 var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                var access = InputGate.ReadAccessSettings(lines);
+                s.InputOnlyAllowed = access.OnlyAllowed;
+                s.InputRules = access.Rules;
+                foreach (var line in lines)
                 {
                     int eq = line.IndexOf('=');
                     if (eq > 0) d[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
@@ -103,10 +127,8 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("InputAirPlay", out v)) s.InputAirPlay = v == "1";
                 if (d.TryGetValue("InputDlna", out v)) s.InputDlna = v == "1";
                 if (d.TryGetValue("InputBluetooth", out v)) s.InputBluetooth = v == "1";
-                if (d.TryGetValue("InputOnlyAllowed", out v)) s.InputOnlyAllowed = v == "1";
                 if (d.TryGetValue("InputName", out v)) s.InputName = v;
                 if (d.TryGetValue("InputOutputId", out v)) s.InputOutputId = v;
-                for (int i = 0; d.TryGetValue("InputRule" + i.ToString(CultureInfo.InvariantCulture), out v); i++) s.InputRules.Add(v);
                 if (d.TryGetValue("Source", out v)) s.Source = v == "1";
                 if (d.TryGetValue("Sink", out v)) s.Sink = v == "1";
                 if (d.TryGetValue("CaptureId", out v)) s.CaptureId = v;
@@ -117,13 +139,23 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("DelayAuto", out v)) s.DelayAuto = v == "1";
                 if (d.TryGetValue("DelayMs", out v)) s.DelayMs = Int(v, s.DelayMs, DelayPolicy.MinDelayMs, DelayPolicy.MaxDelayMs);
                 if (d.TryGetValue("FirewallAsked", out v)) s.FirewallAsked = v == "1";
+                if (d.TryGetValue("FirewallPath", out v)) s.FirewallPath = v;
                 if (d.TryGetValue("CloseToTray", out v)) s.CloseToTray = v == "1";
                 if (d.TryGetValue("TrayHintShown", out v)) s.TrayHintShown = v == "1";
+                if (d.TryGetValue("CinemaHintShown", out v)) s.CinemaHintShown = v == "1";
+                if (d.TryGetValue("DarkTheme", out v)) s.DarkTheme = v == "1";
+                if (d.TryGetValue("CinemaMode", out v)) s.CinemaMode = v == "1";
+                if (d.TryGetValue("CinemaAutoPlay", out v)) s.CinemaAutoPlay = v == "1";
+                if (d.TryGetValue("ResumeSource", out v)) s.ResumeSource = v == "1";
+                if (d.TryGetValue("ResumeSink", out v)) s.ResumeSink = v == "1";
+                if (d.TryGetValue("LastPage", out v)) s.LastPage = Int(v, 0, 0, 6);
+                if (d.TryGetValue("CinemaDb", out v)) s.CinemaDb = Int(v, -20, -60, 0);
                 if (d.TryGetValue("LegacyUi", out v)) s.LegacyUi = v == "1";
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
                 if (d.TryGetValue("Language", out v)) s.Language = L.Normalize(v);
-                if (d.TryGetValue("GroupKeyDpapi", out v) && v.Length > 0) s.LoadGroupKey(v);
+                s.storedKey.LoadSettings(lines, encoded =>
+                    Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(encoded), Entropy, DataProtectionScope.CurrentUser)));
 
                 // the outputs: OutputN lines, or (an older file) the single output made of the old fields
                 var outs = new List<OutputSetting>();
@@ -146,7 +178,15 @@ namespace WireSnd.App.WinForms
             }
             catch (IOException) { s = new Settings { loadFailed = true }; }
             catch (UnauthorizedAccessException) { s = new Settings { loadFailed = true }; }
-            if (s.EnsureRoomIds()) s.Save();
+            // the backup is one save behind and may lack the latest block: players stay off and every device is asked for again
+            bool recovered = source == SettingsSource.Backup;
+            if (recovered)
+            {
+                s.InputsEnabled = false;
+                s.InputOnlyAllowed = true;
+                s.InputRules = SettingsFile.BlocksOnly(s.InputRules);
+            }
+            if (s.EnsureRoomIds() || recovered) s.Save();
             return s;
         }
 
@@ -176,35 +216,35 @@ namespace WireSnd.App.WinForms
         internal static int Int(string v, int def, int min, int max) =>
             int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Max(min, Math.Min(max, n)) : def;
 
-        void LoadGroupKey(string base64)
-        {
-            try
-            {
-                byte[] plain = ProtectedData.Unprotect(Convert.FromBase64String(base64), Entropy, DataProtectionScope.CurrentUser);
-                GroupKey = Encoding.UTF8.GetString(plain);
-            }
-            catch (Exception ex) when (ex is CryptographicException || ex is FormatException)
-            {
-                GroupKey = "";
-                GroupKeyUnreadable = true;
-            }
-        }
+        public bool TrySetGroupKey(string value, bool confirmReset) =>
+            storedKey.TryChange(value, confirmReset, plain =>
+                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser)),
+                encoded =>
+                {
+                    if (!TrySave(new[] { encoded })) return false;
+                    SettingsFile.RefreshBackup(FilePath);   // the old key must not come back from the backup
+                    return true;
+                });
 
-        string ProtectedGroupKey()
-        {
-            if (GroupKey.Length == 0) return "";
-            try { return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(GroupKey), Entropy, DataProtectionScope.CurrentUser)); }
-            catch (CryptographicException) { return ""; }   // never a plain-text fallback
-        }
+        public bool Save() => TrySave(storedKey.EncodedValues);
 
-        public void Save()
+        /// <summary>For values that change many times a second (a volume slider): the file is written once they rest.</summary>
+        public void SaveSoon() => settled.Start();
+        public void SaveIfDue() { if (settled.Take()) Save(); }
+        readonly SettledSave settled = new SettledSave();
+
+        bool TrySave(IReadOnlyList<string> encodedKeys)
         {
-            if (loadFailed) return;
+            settled.Cancel();   // everything pending is in this write
+            if (loadFailed) return false;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 var first = Outputs[0];
-                var lines = new List<string>
+                var lines = new List<string>();
+                // A truncated file must not enable a role before the protected key is present.
+                foreach (var encoded in encodedKeys) lines.Add("GroupKeyDpapi=" + encoded);
+                lines.AddRange(new[]
                 {
                     "Source=" + (Source ? "1" : "0"),
                     "Sink=" + (Sink ? "1" : "0"),
@@ -216,14 +256,22 @@ namespace WireSnd.App.WinForms
                     "DelayAuto=" + (DelayAuto ? "1" : "0"),
                     "DelayMs=" + DelayMs.ToString(CultureInfo.InvariantCulture),
                     "FirewallAsked=" + (FirewallAsked ? "1" : "0"),
+                    "FirewallPath=" + FirewallPath,
                     "CloseToTray=" + (CloseToTray ? "1" : "0"),
                     "TrayHintShown=" + (TrayHintShown ? "1" : "0"),
+                    "CinemaHintShown=" + (CinemaHintShown ? "1" : "0"),
+                    "DarkTheme=" + (DarkTheme ? "1" : "0"),
+                    "CinemaMode=" + (CinemaMode ? "1" : "0"),
+                    "CinemaAutoPlay=" + (CinemaAutoPlay ? "1" : "0"),
+                    "ResumeSource=" + (ResumeSource ? "1" : "0"),
+                    "ResumeSink=" + (ResumeSink ? "1" : "0"),
+                    "LastPage=" + LastPage.ToString(CultureInfo.InvariantCulture),
+                    "CinemaDb=" + CinemaDb.ToString(CultureInfo.InvariantCulture),
                     "LegacyUi=" + (LegacyUi ? "1" : "0"),
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),
                     "Language=" + Language,
-                    "GroupKeyDpapi=" + ProtectedGroupKey(),
-                };
+                });
                 for (int i = 0; i < Outputs.Count; i++)
                     lines.Add("Output" + i.ToString(CultureInfo.InvariantCulture) + "=" + Outputs[i].Serialize());
                 // the first output once more under the old names: an older version of the program finds its room there
@@ -237,27 +285,14 @@ namespace WireSnd.App.WinForms
                 lines.Add("InputAirPlay=" + (InputAirPlay ? "1" : "0"));
                 lines.Add("InputDlna=" + (InputDlna ? "1" : "0"));
                 lines.Add("InputBluetooth=" + (InputBluetooth ? "1" : "0"));
-                lines.Add("InputOnlyAllowed=" + (InputOnlyAllowed ? "1" : "0"));
                 lines.Add("InputName=" + InputName.Replace('\r', ' ').Replace('\n', ' '));
                 lines.Add("InputOutputId=" + InputOutputId);
-                for (int i = 0; i < InputRules.Count; i++)
-                    lines.Add("InputRule" + i.ToString(CultureInfo.InvariantCulture) + "=" + InputRules[i]);
-                // whole file or nothing: a half-written file would lose the block rules
-                string tmp = FilePath + ".tmp";
-                try
-                {
-                    File.WriteAllLines(tmp, lines, Encoding.UTF8);
-                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
-                    else File.Move(tmp, FilePath);
-                }
-                catch (Exception)
-                {
-                    try { File.Delete(tmp); } catch (Exception) { }   // no half-written leftovers
-                    throw;
-                }
+                InputGate.AppendAccessSettings(lines, InputOnlyAllowed, InputRules);
+                SettingsFile.Write(FilePath, lines);
+                return true;
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
     }
 }

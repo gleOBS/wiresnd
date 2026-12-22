@@ -10,40 +10,93 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>What to do with content that is already multichannel (5.1/7.1).</summary>
     public enum NativeSurroundPolicy { Original, DownmixToStereoAndUpmix }
 
+    public sealed class ChannelTrim
+    {
+        public double GainDb { get; set; }
+        public double DelayMs { get; set; }
+        public bool Muted { get; set; }
+        public ChannelTrim Clone() => (ChannelTrim)MemberwiseClone();
+        public bool Valid => GainDb >= -60 && GainDb <= 6 && DelayMs >= 0 && DelayMs <= 2000;
+    }
+
     /// <summary>One physical endpoint. Its output nodes in the routing graph are <c>Key + ":" + channelIndex</c>.</summary>
     public sealed class OutputDevice
     {
-        public string Key;
-        public string Name;
-        public string EndpointId;
-        public int Channels = 2;
-        public List<string> ChannelNames = new List<string>();
-        public double LatencyMs;
+        public string Key { get; set; }
+        public string Name { get; set; }
+        public string EndpointId { get; set; }
+        public int Channels { get; set; } = 2;
+        public List<string> ChannelNames { get; set; } = new List<string>();
+        // Optional v1 extension. Empty means the saved route graph is authoritative.
+        public List<string> Assignments { get; set; } = new List<string>();
+        public double LatencyMs { get; set; }
         /// <summary>True once a channel test confirmed that ChannelNames match the real speakers.</summary>
-        public bool Verified;
+        public bool Verified { get; set; }
+        // Zero in legacy profiles or when Windows did not report a speaker mask.
+        public int ReportedMask { get; set; }
+        public List<ChannelTrim> Trims { get; set; } = new List<ChannelTrim>();
+        public ChannelTrim Trim(int channel)
+        {
+            if (channel < 0 || channel >= Channels) throw new ArgumentOutOfRangeException(nameof(channel));
+            while (Trims.Count <= channel) Trims.Add(new ChannelTrim());
+            return Trims[channel];
+        }
+
+        public OutputDevice Clone()
+        {
+            var copy = (OutputDevice)MemberwiseClone();
+            copy.ChannelNames = ChannelNames?.ToList() ?? new List<string>();
+            copy.Trims = Trims.Select(t => t.Clone()).ToList();
+            copy.Assignments = Assignments.ToList();
+            return copy;
+        }
 
         public string OutputId(int channel) => Key + ":" + channel.ToString(CultureInfo.InvariantCulture);
     }
 
     public sealed class HardwareProfile
     {
-        public string Name;
-        public List<OutputDevice> Devices = new List<OutputDevice>();
+        public string Name { get; set; }
+        public int SurroundFill { get; set; } = 100;
+        public double DialogDb { get; set; }
+        public double BassDb { get; set; }
+        public double SurroundDb { get; set; }
+        /// <summary>
+        /// How much of the front pair joins the centre when one device plays the centre on two speakers (a stereo TV), in
+        /// percent: its left speaker adds FL and its right one FR. 0 = the same centre on both, as before this setting.
+        /// </summary>
+        public int CenterStereo { get; set; }
+        /// <summary>
+        /// How much of the front bass the rear speakers repeat while stereo is played, in percent. Such sound has no LFE, so
+        /// <see cref="BassManagement.SetRearShare"/> does nothing for it. Only for a subwoofer shared by all speakers.
+        /// </summary>
+        public int StereoRearBass { get; set; }
+        public bool ValidMix => StereoRearBass >= 0 && StereoRearBass <= 100 && CenterStereo >= 0 && CenterStereo <= 100 && SurroundFill >= 0 && SurroundFill <= 100 &&
+            DialogDb >= -24 && DialogDb <= 6 && BassDb >= -24 && BassDb <= 6 && SurroundDb >= -24 && SurroundDb <= 6;
+
+        public List<OutputDevice> Devices { get; set; } = new List<OutputDevice>();
         /// <summary>Render endpoint whose loopback is the Home Cinema source; must not be one of <see cref="Devices"/>.</summary>
-        public string CaptureEndpointId;
+        public string CaptureEndpointId { get; set; }
+
+        public HardwareProfile Clone()
+        {
+            var copy = (HardwareProfile)MemberwiseClone();
+            copy.Devices = Devices.Select(d => d.Clone()).ToList();
+            return copy;
+        }
     }
 
     public sealed class SoundPreset
     {
-        public string Id;
-        public string Name;
-        public UpmixSettings Upmix = new UpmixSettings();
-        public NativeSurroundPolicy Native = NativeSurroundPolicy.Original;
-        public bool NightMode;
-        public double NightThresholdDb = -30;
-        public double NightRatio = 3;
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public UpmixSettings Upmix { get; set; } = new UpmixSettings();
+        public NativeSurroundPolicy Native { get; set; } = NativeSurroundPolicy.Original;
+        public bool NightMode { get; set; }
+        public double NightThresholdDb { get; set; } = -30;
+        public double NightRatio { get; set; } = 3;
         /// <summary>Built-in preset (the UI offers "reset to factory").</summary>
-        public bool Factory;
+        public bool Factory { get; set; }
 
         public SoundPreset Clone()
         {
@@ -59,25 +112,28 @@ namespace WireSnd.Core.HomeCinema
         public const string Schema = "wiresnd.homecinema";
         public const int CurrentVersion = 1;
 
-        public string Name;
-        public HardwareProfile Hardware = new HardwareProfile();
-        public SoundPreset Sound = new SoundPreset();
-        public RouteGraph Routing = new RouteGraph();
-        public BassManagementSettings Bass = new BassManagementSettings();
-        public double LimiterThresholdDbfs = -1;
+        public string Name { get; set; }
+        public HardwareProfile Hardware { get; set; } = new HardwareProfile();
+        public SoundPreset Sound { get; set; } = new SoundPreset();
+        public RouteGraph Routing { get; set; } = new RouteGraph();
+        public BassManagementSettings Bass { get; set; } = new BassManagementSettings();
+        public double LimiterThresholdDbfs { get; set; } = -1;
     }
 
     public static class FactoryPresets
     {
         /// <summary>One preset for everything: voice on the centre, fronts stay wide, a little of the sound on the rears.
-        /// Real 5.1/7.1 is played as it is by every preset.</summary>
+        /// Discrete sources keep their positions in this preset. StereoAll explicitly folds down first.</summary>
         public const string Universal = "universal";
+
+        /// <summary>As Universal, but the levels follow what is playing: speech, music, or anything else.</summary>
+        public const string Auto = "auto";
 
         /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
         public const string StereoAll = "stereo-all";
 
         /// <summary>The presets the window shows; the others only with "show all".</summary>
-        public static readonly IReadOnlyList<string> Basic = new[] { Universal, StereoAll, "night" };
+        public static readonly IReadOnlyList<string> Basic = new[] { Universal, Auto, StereoAll, "night" };
 
         /// <summary>Removed presets that old profiles can still name: "competitive" was the same as "pure-direct", and
         /// "custom" had nothing to customise, "party" became <see cref="StereoAll"/>. Null for any other id.</summary>
@@ -92,6 +148,7 @@ namespace WireSnd.Core.HomeCinema
                 Mode = UpmixMode.AdaptiveCinema, DialogFocus = 0.7, CenterWidth = 0.4, SurroundLevelDb = -4, Decorrelation = 0.6,
                 AllSpeakerFill = true, AllSpeakerFillDb = -12,
             }),
+            P(Auto, "Auto", new UpmixSettings { Mode = UpmixMode.Auto, Decorrelation = 0.6 }),
             P(StereoAll, "Stereo on all speakers", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = 0, RearDelayMs = 0 }),
             P("pure-direct", "Pure PCM / Direct", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("gaming", "Gaming", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency, Intensity = 0.6, RearDelayMs = 0, Decorrelation = 0.3, DialogFocus = 0.5 }),
@@ -188,14 +245,14 @@ namespace WireSnd.Core.HomeCinema
     public sealed class ProfileImport
     {
         /// <summary>The imported profile, or null when there are errors.</summary>
-        public HomeCinemaProfile Profile;
-        public List<string> Errors = new List<string>();
-        public List<string> Warnings = new List<string>();
+        public HomeCinemaProfile Profile { get; set; }
+        public List<string> Errors { get; set; } = new List<string>();
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     /// <summary>
-    /// Profile file format: a JSON object with "schema" and "version" followed by every public field of the profile
-    /// classes in camelCase (enums as names). Unknown members are ignored, missing ones keep their defaults.
+    /// Profile file format: a JSON object with "schema" and "version" followed by every public settable property of the
+    /// profile classes in camelCase (enums as names). Unknown members are ignored, missing ones keep their defaults.
     /// </summary>
     public static class ProfileJson
     {
@@ -207,7 +264,7 @@ namespace WireSnd.Core.HomeCinema
             var root = JsonValue.NewObject()
                 .Set("schema", JsonValue.From(HomeCinemaProfile.Schema))
                 .Set("version", JsonValue.From(HomeCinemaProfile.CurrentVersion));
-            WriteFields(root, p);
+            WriteMembers(root, p);
             return Json.Write(root);
         }
 
@@ -240,6 +297,7 @@ namespace WireSnd.Core.HomeCinema
                     return r;
                 }
                 var p = (HomeCinemaProfile)ReadValue(root, typeof(HomeCinemaProfile), new HomeCinemaProfile(), "profile", r.Warnings);
+                if (root["sound"] == null) p.Sound = FactoryPresets.Get(FactoryPresets.Universal);
                 CheckGains(p, r.Warnings);
                 r.Profile = p;
             }
@@ -275,10 +333,14 @@ namespace WireSnd.Core.HomeCinema
 
         // ---------------------------------------------------------------- reflection mapping
 
-        static IEnumerable<FieldInfo> Fields(Type t) =>
-            t.GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => !f.IsInitOnly).OrderBy(f => f.MetadataToken);
+        // The saved members: public properties that can be both read and written, in declaration order (which is the
+        // order of their metadata tokens). Computed, read-only and internal members are not part of the file.
+        static IEnumerable<PropertyInfo> SavedMembers(Type t) =>
+            t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0)
+                .OrderBy(p => p.MetadataToken);
 
-        static string JsonName(FieldInfo f) => char.ToLowerInvariant(f.Name[0]) + f.Name.Substring(1);
+        static string JsonName(PropertyInfo p) => char.ToLowerInvariant(p.Name[0]) + p.Name.Substring(1);
 
         static bool IsList(Type t, out Type item)
         {
@@ -286,9 +348,15 @@ namespace WireSnd.Core.HomeCinema
             return item != null;
         }
 
-        static void WriteFields(JsonValue obj, object o)
+        static void WriteMembers(JsonValue obj, object o)
         {
-            foreach (var f in Fields(o.GetType())) obj.Set(JsonName(f), ToJson(f.GetValue(o), f.FieldType));
+            foreach (var p in SavedMembers(o.GetType()))
+            {
+                // Added after v1 files were in use: written only when set, so that other files stay byte for byte the same.
+                if (o is HardwareProfile hardware && p.Name == nameof(HardwareProfile.CenterStereo) && hardware.CenterStereo == 0) continue;
+                if (o is HardwareProfile hw && p.Name == nameof(HardwareProfile.StereoRearBass) && hw.StereoRearBass == 0) continue;
+                obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
+            }
         }
 
         static JsonValue ToJson(object v, Type t)
@@ -314,10 +382,10 @@ namespace WireSnd.Core.HomeCinema
             if (t.IsClass)
             {
                 var o = JsonValue.NewObject();
-                WriteFields(o, v);
+                WriteMembers(o, v);
                 return o;
             }
-            throw new NotSupportedException("profile field type " + t.Name + " is not supported");
+            throw new NotSupportedException("profile member type " + t.Name + " is not supported");
         }
 
         /// <summary>Reads v as type t; a missing member or a wrong type keeps <paramref name="def"/>.</summary>
@@ -368,11 +436,38 @@ namespace WireSnd.Core.HomeCinema
             {
                 if (v.Type != JsonType.Object) return Wrong();
                 var target = def ?? Activator.CreateInstance(t);
-                foreach (var f in Fields(t))
-                    f.SetValue(target, ReadValue(v[JsonName(f)], f.FieldType, f.GetValue(target), path + "." + JsonName(f), warnings));
+                foreach (var member in SavedMembers(t))
+                {
+                    string name = JsonName(member);
+                    var value = v[name];
+                    // Missing v1 controls retain their defaults. A malformed mute, gain or
+                    // limiter setting must never silently enable a route or raise its level.
+                    if (value != null && (t == typeof(ChannelTrim) || t == typeof(RouteNode) ||
+                        t == typeof(RouteLink) || t == typeof(HardwareProfile) || t == typeof(BassDestination) ||
+                        t == typeof(HomeCinemaProfile)) &&
+                        (member.PropertyType == typeof(bool) && value.Type != JsonType.Bool ||
+                         member.PropertyType == typeof(double) && value.Type != JsonType.Number))
+                        throw new FormatException(path + "." + name + ": invalid audio control");
+                    member.SetValue(target, ReadValue(value, member.PropertyType, member.GetValue(target), path + "." + name, warnings));
+                }
+                if (target is HardwareProfile hardware && v["devices"] is JsonValue devices &&
+                    (devices.Type != JsonType.Array || devices.Count != hardware.Devices.Count))
+                    throw new FormatException(path + ".devices: invalid output list");
+                if (target is OutputDevice device)
+                {
+                    // The generic list reader skips invalid entries. A skipped slot would move all subsequent speakers.
+                    var trims = v["trims"];
+                    if (device.Trims.Count > device.Channels || device.Trims.Any(tune => !tune.Valid) ||
+                        trims != null && (trims.Type != JsonType.Array || trims.Count != device.Trims.Count))
+                        throw new FormatException(path + ": invalid channel trims");
+                    var raw = v["assignments"];
+                    if (!Speakers.ValidAssignments(device) || raw != null &&
+                        (raw.Type != JsonType.Array || raw.Count != device.Assignments.Count))
+                        throw new FormatException(path + ": invalid speaker assignments");
+                }
                 return target;
             }
-            throw new NotSupportedException("profile field type " + t.Name + " is not supported");
+            throw new NotSupportedException("profile member type " + t.Name + " is not supported");
         }
     }
 }

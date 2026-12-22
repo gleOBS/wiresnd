@@ -62,6 +62,7 @@ namespace WireSnd.Inputs.Dlna
         // under st
         string transport = "NO_MEDIA_PRESENT", status = "OK";
         string uri = "", uriMeta = "", nextUri = "", nextMeta = "", title = "", mime = "";
+        string nextBy;   // id of the controller that queued nextUri
         long durationMs = -1, startMs;
         Job job;
         IInputSession session;
@@ -386,6 +387,9 @@ namespace WireSnd.Inputs.Dlna
                 StopNow(false, caller);
                 lock (st)
                 {
+                    // a queued track belongs to what it was queued behind: not to another track or another controller.
+                    // Queued before anything was loaded, it stays for the same controller.
+                    if ((uri.Length > 0 && uri != u) || nextBy != caller?.Id) nextUri = nextMeta = "";
                     uri = u;
                     uriMeta = meta;
                     mime = didl.Mime;
@@ -430,6 +434,7 @@ namespace WireSnd.Inputs.Dlna
                 RequireOwnerOfLoadedLocked(caller);
                 nextUri = u;
                 nextMeta = CleanMeta(rawMeta);
+                nextBy = caller?.Id;
                 Refresh();
             }
         }
@@ -614,7 +619,7 @@ namespace WireSnd.Inputs.Dlna
                 StopNow(true, caller);
                 lock (st)
                 {
-                    var didl = Upnp.ParseDidl(nextMeta);
+                    var didl = Upnp.ParseDidl(nextMeta, nextUri);
                     uri = nextUri;
                     uriMeta = nextMeta;
                     mime = didl.Mime;
@@ -652,7 +657,7 @@ namespace WireSnd.Inputs.Dlna
                 if (job != j) return;
                 if (kind == End.Eof && nextUri.Length > 0 && Uri.TryCreate(nextUri, UriKind.Absolute, out var nu))
                 {
-                    var didl = Upnp.ParseDidl(nextMeta);
+                    var didl = Upnp.ParseDidl(nextMeta, nextUri);
                     uri = nextUri;
                     uriMeta = nextMeta;
                     mime = didl.Mime;
@@ -725,18 +730,20 @@ namespace WireSnd.Inputs.Dlna
             return m.Length > 120 ? m.Substring(0, 120) : m;
         }
 
-        sealed class Job
+        sealed class Job : IDisposable
         {
             readonly DlnaRenderer r;
             readonly Uri url;
             readonly string mime;
             readonly IInputSession sess;
+            readonly InputSegment segment;
             readonly Thread thread;
             readonly object decLock = new object();
             readonly long startMs;
             readonly MediaNetPolicy policy;
             readonly CancellationTokenSource cts = new CancellationTokenSource();
             volatile bool cancel;
+            bool cancelling, finished;
             IMediaDecoder dec;
             public readonly PlayClock Clock;
 
@@ -748,11 +755,29 @@ namespace WireSnd.Inputs.Dlna
                 this.mime = mime;
                 this.startMs = startMs;
                 this.sess = sess;
+                segment = new InputSegment(sess);
                 Clock = new PlayClock(startMs);
                 thread = new Thread(Run) { IsBackground = true, Name = "DLNA playback" };
             }
 
-            public void Start() => thread.Start();
+            public void Start()
+            {
+                try { thread.Start(); }
+                catch { Dispose(); throw; }
+            }
+
+            // The worker owns the source until it has finished using its token. A bounded
+            // join is not proof of completion. The last of Run and Cancel releases it.
+            public void Dispose()
+            {
+                lock (decLock)
+                {
+                    if (finished) return;
+                    finished = true;
+                    if (cancelling) return;
+                }
+                cts.Dispose();
+            }
 
             /// <summary>
             /// Stops the download at once: the token aborts a connect / handshake / request that is still opening
@@ -760,11 +785,24 @@ namespace WireSnd.Inputs.Dlna
             /// </summary>
             public void Cancel()
             {
-                cancel = true;
-                try { cts.Cancel(); } catch (Exception) { }
                 IMediaDecoder d;
-                lock (decLock) { d = dec; dec = null; }
+                lock (decLock)
+                {
+                    if (cancel || finished) return;
+                    cancel = cancelling = true;
+                    d = dec;
+                    dec = null;
+                }
+                // Token callbacks and decoder shutdown may wait for the worker.
+                try { cts.Cancel(); } catch (Exception) { }
                 try { d?.Dispose(); } catch (Exception) { }
+                bool release;
+                lock (decLock)
+                {
+                    cancelling = false;
+                    release = finished;
+                }
+                if (release) cts.Dispose();
             }
 
             public void Join(int ms)
@@ -791,11 +829,13 @@ namespace WireSnd.Inputs.Dlna
                         if (!cancel) r.JobEnded(this, End.Error, L.T("dlna.fmtUnsupported", string.IsNullOrEmpty(mime) ? L.T("dlna.typeNotSpecifiedPath", url.AbsolutePath) : mime));
                         return;
                     }
+                    bool discard;
                     lock (decLock)
                     {
-                        if (cancel) { d.Dispose(); return; }
-                        dec = d;
+                        discard = cancel;
+                        if (!discard) dec = d;
                     }
+                    if (discard) { d.Dispose(); return; }
                     int rate = d.SampleRate;
                     r.JobOpened(this, d.DurationMs);
                     r.Log(L.T("dlna.playing", rate, d.DurationMs >= 0 ? Upnp.FormatTime(d.DurationMs) : L.T("dlna.durationUnknown"), DecoderName(d)));
@@ -813,7 +853,7 @@ namespace WireSnd.Inputs.Dlna
                             return;
                         }
                         if (cancel) return;   // stopped while the decoder was reading: not a sample more goes to the sink
-                        if (!sess.Write(buf, n, rate))
+                        if (!segment.Write(buf, n, rate))
                         {
                             if (!cancel) r.JobEnded(this, End.SessionClosed, L.T("dlna.sessClosed"));
                             return;
@@ -840,6 +880,7 @@ namespace WireSnd.Inputs.Dlna
                     IMediaDecoder d2;
                     lock (decLock) { d2 = dec; dec = null; }
                     try { d2?.Dispose(); } catch (Exception) { }
+                    Dispose();
                 }
             }
         }

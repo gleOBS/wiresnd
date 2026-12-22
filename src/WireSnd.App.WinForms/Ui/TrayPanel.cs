@@ -14,7 +14,22 @@ namespace WireSnd.App.WinForms.Ui
     /// </summary>
     sealed class TrayPanel : Form
     {
-        public const int WidthDp = 340;
+        public const int WidthDp = 390;
+        public readonly Button SwitchMode = new Button { AutoSize = true }, Play = new Button { AutoSize = true };
+        public readonly TrackBar Volume = new TrackBar { TickStyle = TickStyle.None, AutoSize = false };
+        readonly Label level = new Label { AutoSize = true };
+        readonly FlowLayoutPanel quick = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
+
+        public void SetVolume(bool cinema, int value)
+        {
+            if (Volume.Capture) return;
+            Volume.Minimum = cinema ? -60 : 0;
+            Volume.Maximum = cinema ? 0 : 100;
+            Volume.Value = value;
+            level.Text = value + (cinema ? " dB" : " %");
+            Volume.AccessibleName = L.T("hc.volume");
+            listHost.Visible = LinkRooms.Visible = !cinema;
+        }
 
         public readonly Label LblNow = new Label { Name = "lblTrayNow", AutoSize = true, Margin = Padding.Empty };
         public readonly Label LblState = new Label { Name = "lblTrayState", AutoSize = true, Tag = "bold", Margin = Padding.Empty };
@@ -29,7 +44,7 @@ namespace WireSnd.App.WinForms.Ui
         readonly RoomsList list;
         readonly Panel listHost = new Panel { Name = "panelTrayRooms", AutoScroll = true, Margin = Padding.Empty };
         readonly TableLayoutPanel root = new TableLayoutPanel { Name = "layoutTray", ColumnCount = 1, Dock = DockStyle.Fill, Margin = Padding.Empty };
-        readonly FlowLayoutPanel links = new FlowLayoutPanel { Name = "panelTrayLinks", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
+        readonly FlowLayoutPanel links = new FlowLayoutPanel { Name = "panelTrayLinks", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
         bool modern = true, fitting;
         bool atRight = true, growUp = true;
         Rectangle area;
@@ -46,17 +61,21 @@ namespace WireSnd.App.WinForms.Ui
             DoubleBuffered = true;
             Padding = new Padding(1);
 
-            for (int i = 0; i < 4; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int i = 0; i < 5; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.Controls.Add(LblNow, 0, 0);
             root.Controls.Add(LblState, 0, 1);
             list.Dock = DockStyle.Top;
             listHost.Controls.Add(list);
             listHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            root.Controls.Add(listHost, 0, 2);
+            Play.Tag = "primary";
+            quick.Controls.AddRange(new Control[] { Play, SwitchMode, Volume, level });
+            quick.SetFlowBreak(SwitchMode, true);
+            root.Controls.Add(quick, 0, 2);
+            root.Controls.Add(listHost, 0, 3);
             links.Controls.Add(LinkOpen);
             links.Controls.Add(LinkRooms);
-            root.Controls.Add(links, 0, 3);
+            root.Controls.Add(links, 0, 4);
             Controls.Add(root);
 
             LblNow.Visible = false;
@@ -148,7 +167,7 @@ namespace WireSnd.App.WinForms.Ui
             fitting = true;
             try
             {
-                int w = Dp(WidthDp), pad = Dp(12), inner = w - 2 * pad - 2;
+                int w = Math.Min(Dp(WidthDp), Math.Max(Dp(220), area.Width - Dp(16))), pad = Dp(12), inner = w - 2 * pad - 2;
                 if (root.Padding.All != pad) root.Padding = new Padding(pad);
                 LblNow.MaximumSize = new Size(inner, 0);
                 LblState.MaximumSize = new Size(inner, 0);
@@ -159,7 +178,10 @@ namespace WireSnd.App.WinForms.Ui
                 list.FitWidth(inner);
                 int listH = list.GetPreferredSize(new Size(inner, 0)).Height;
 
-                int others = pad * 2 + 2 + links.GetPreferredSize(Size.Empty).Height + links.Margin.Vertical
+                links.MaximumSize = new Size(inner, 0);
+                quick.MaximumSize = new Size(inner, 0);
+                Volume.Size = new Size(inner - Dp(85), Dp(30));
+                int others = quick.GetPreferredSize(new Size(inner, 0)).Height + pad * 2 + 2 + links.GetPreferredSize(new Size(inner, 0)).Height + links.Margin.Vertical
                     + (LblNow.Visible ? LblNow.GetPreferredSize(new Size(inner, 0)).Height + LblNow.Margin.Vertical : 0)
                     + LblState.GetPreferredSize(new Size(inner, 0)).Height + LblState.Margin.Vertical;
                 int maxList = Math.Max(Dp(80), (int)(area.Height * 0.8) - others - Dp(16));
@@ -167,7 +189,7 @@ namespace WireSnd.App.WinForms.Ui
                 listHost.AutoScroll = listH > lh;
                 listHost.MinimumSize = new Size(0, lh);
                 listHost.MaximumSize = new Size(0, lh);
-                int h = others + lh;
+                int h = others + (listHost.Visible ? lh : 0);
 
                 int m = Dp(8);
                 int x = atRight ? area.Right - w - m : area.Left + m;

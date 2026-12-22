@@ -99,6 +99,46 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(Hc.AllFinite(x));
             Assert.True(x.Skip(150000).All(v => Math.Abs(v) < 1e-6));
         }
+
+        [Fact]
+        public void SilenceLeavesNoSubnormalFilterState()
+        {
+            var c = new BiquadCascade(FilterDesign.Design(FilterSpec.LowPass(80, FilterFamily.LinkwitzRiley, 4), 48000));
+            c.Process(1.0);
+            double last = 1;
+            for (int i = 0; i < 48000 * 10; i++) last = c.Process(0.0);
+            Assert.Equal(0.0, last);
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        public void BesselWorksUpToTheHighestAllowedFrequency(int order)
+        {
+            foreach (var hz in new[] { 10000.0, 16000, FilterSpec.MaxFrequency(48000) })
+            {
+                var lp = FilterDesign.Design(FilterSpec.LowPass(hz, FilterFamily.Bessel, order), 48000);
+                var hp = FilterDesign.Design(FilterSpec.HighPass(hz, FilterFamily.Bessel, order), 48000);
+                Assert.InRange(FilterDesign.Db(FilterDesign.Response(lp, hz, 48000)), -3.2, -2.8);
+                Assert.InRange(FilterDesign.Db(FilterDesign.Response(hp, hz, 48000)), -3.2, -2.8);
+            }
+        }
+
+        [Fact]
+        public void FlatFilterGainIsLimitedLikeAnyOtherGain()
+        {
+            var loud = new FilterSpec { Type = FilterType.FullRange, GainDb = 200 };
+            Assert.NotEmpty(loud.Validate(48000));
+            Assert.Throws<ArgumentException>(() => FilterDesign.Design(loud, 48000));
+
+            var profile = DefaultProfiles.OwnerSetup();
+            profile.Routing.Links[0].Filters.Add(loud);
+            var imported = ProfileJson.Read(ProfileJson.Write(profile));
+            Assert.Throws<ArgumentException>(() => new HomeCinemaEngine(imported.Profile, 48000, ChannelLayout.Stereo));
+
+            Assert.Empty(new FilterSpec { Type = FilterType.FullRange, GainDb = -6 }.Validate(48000));
+        }
     }
 
     public class CrossoverTests
@@ -120,7 +160,7 @@ namespace WireSnd.Tests.HomeCinema
         [Fact]
         public void ButterworthSecondOrderSumIsNotFlatAndSaysSo()
         {
-            var x = new Crossover(48000, new[] { 120.0 }, FilterFamily.Butterworth, 2);
+            var x = new Crossover(48000, [120.0], FilterFamily.Butterworth, 2);
             Assert.False(x.ExactSum);
             Assert.True(x.MaxSumDeviationDb() > 2.5);
         }

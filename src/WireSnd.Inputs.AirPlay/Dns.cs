@@ -30,7 +30,7 @@ namespace WireSnd.Inputs.AirPlay
         public bool CacheFlush;
         public uint Ttl;
         /// <summary>Raw data for A, AAAA, TXT and unknown types.</summary>
-        public byte[] Data = new byte[0];
+        public byte[] Data = Array.Empty<byte>();
         /// <summary>PTR target or SRV target host.</summary>
         public string Target = "";
         public ushort Port, Priority, Weight;

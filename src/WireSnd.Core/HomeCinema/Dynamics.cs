@@ -90,7 +90,9 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>Feed-forward compressor for the Night preset (linked across channels, RMS detector).</summary>
     public sealed class Compressor
     {
-        public double ThresholdDb = -24, Ratio = 3, MakeupDb = 6;
+        public double ThresholdDb { get; set; } = -24;
+        public double Ratio { get; set; } = 3;
+        public double MakeupDb { get; set; } = 6;
         readonly double att, rel, rmsCoef;
         double env, gainDb;
 

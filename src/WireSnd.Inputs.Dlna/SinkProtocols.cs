@@ -43,7 +43,7 @@ namespace WireSnd.Inputs.Dlna
             var list = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void Add(string e) { if (seen.Add(e)) list.Add(e); }
-            foreach (var raw in mimes ?? new string[0])
+            foreach (var raw in mimes ?? Array.Empty<string>())
             {
                 string m = (raw ?? "").Trim();
                 if (m.Length == 0) continue;

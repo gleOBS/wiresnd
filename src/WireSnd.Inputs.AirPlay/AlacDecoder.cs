@@ -25,7 +25,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <exception cref="ArgumentException">The parameters describe something other than 16-bit stereo ALAC.</exception>
         public AlacDecoder(int[] fmtp)
         {
-            if (fmtp == null || fmtp.Length < 12) throw new ArgumentException("fmtp");
+            if (fmtp == null || fmtp.Length < 12) throw new ArgumentException("Expected twelve ALAC format fields", nameof(fmtp));
             maxSamples = fmtp[1];
             sampleSize = fmtp[3];
             riceHistoryMult = fmtp[4];

@@ -9,27 +9,48 @@ namespace WireSnd.Core.Profiling
 {
     public sealed class ProfileReport
     {
-        public int Rate, PacketSize;
-        public double DurationSec;
-        public long Expected, Received, Duplicates;
-        public double LossPct;
-        public int LossEvents, MaxBurst;
-        public int[] BurstHistogram = new int[11];   // [1..9] exact length, [10] = 10 and more
-        public int Reordered, MaxReorderDistance;
+        public int Rate { get; internal set; }
+        public int PacketSize { get; internal set; }
+        public double DurationSec { get; internal set; }
+        public long Expected { get; internal set; }
+        public long Received { get; internal set; }
+        public long Duplicates { get; internal set; }
+        public double LossPct { get; internal set; }
+        public int LossEvents { get; internal set; }
+        public int MaxBurst { get; internal set; }
+        public int[] BurstHistogram { get; } = new int[11];   // [1..9] exact length, [10] = 10 and more
+        public int Reordered { get; internal set; }
+        public int MaxReorderDistance { get; internal set; }
 
-        public double VarP50Ms, VarP95Ms, VarP99Ms, VarP999Ms, VarMaxMs;   // one-way delay above the moving floor
-        public double OneWayMs = double.NaN;                               // absolute, within ± asymmetry bound
-        public double GapP50Ms, GapP99Ms, GapMaxMs;
-        public int RttSamples;
-        public double RttP50Ms, RttP95Ms, RttP99Ms, RttP999Ms;
+        public double VarP50Ms { get; internal set; }
+        public double VarP95Ms { get; internal set; }
+        public double VarP99Ms { get; internal set; }
+        public double VarP999Ms { get; internal set; }
+        public double VarMaxMs { get; internal set; }   // one-way delay above the moving floor
+        public double OneWayMs { get; internal set; } = double.NaN;   // absolute, within ± asymmetry bound
+        public double GapP50Ms { get; internal set; }
+        public double GapP99Ms { get; internal set; }
+        public double GapMaxMs { get; internal set; }
+        public int RttSamples { get; internal set; }
+        public double RttP50Ms { get; internal set; }
+        public double RttP95Ms { get; internal set; }
+        public double RttP99Ms { get; internal set; }
+        public double RttP999Ms { get; internal set; }
 
-        public bool ClockConverged;
-        public double OffsetMs, SkewPpm, ClockResidualMs, AsymmetryBoundMs;
-        public int PredictionSamples;
-        public double PredictionP50Ms = double.NaN, PredictionP95Ms = double.NaN;
+        public bool ClockConverged { get; internal set; }
+        public double OffsetMs { get; internal set; }
+        public double SkewPpm { get; internal set; }
+        public double ClockResidualMs { get; internal set; }
+        public double AsymmetryBoundMs { get; internal set; }
+        public int PredictionSamples { get; internal set; }
+        public double PredictionP50Ms { get; internal set; } = double.NaN;
+        public double PredictionP95Ms { get; internal set; } = double.NaN;
 
-        public int RecommendedDelayMs, RedDepth, ParityGroup, WiredDelayMs;
-        public string Verdict;
+        public int RecommendedDelayMs { get; internal set; }
+        public int RedDepth { get; internal set; }
+        public int ParityGroup { get; internal set; }
+        public int WiredDelayMs { get; internal set; }
+        public string Verdict { get; internal set; }
 
         public string ToText()
         {
@@ -42,7 +63,7 @@ namespace WireSnd.Core.Profiling
             {
                 var parts = new List<string>();
                 for (int i = 1; i < BurstHistogram.Length; i++)
-                    if (BurstHistogram[i] > 0) parts.Add((i == 10 ? "10+" : i.ToString()) + ":" + BurstHistogram[i]);
+                    if (BurstHistogram[i] > 0) parts.Add((i == 10 ? "10+" : i.ToString(CultureInfo.InvariantCulture)) + ":" + BurstHistogram[i]);
                 Line("net.bursts",
                     string.Join("  ", parts), MaxBurst, MaxBurst * 1000.0 / Rate);
             }
@@ -230,7 +251,9 @@ namespace WireSnd.Core.Profiling
         {
             double net = r.VarP999Ms + 2 * r.RttP95Ms;
             var sb = new StringBuilder();
-            if (net >= 40)
+            if (double.IsNaN(net))
+                sb.Append(L.T("net.v.noRtt", r.RecommendedDelayMs));
+            else if (net >= 40)
                 sb.Append(L.T("net.v.bad", r.VarP999Ms, 2 * r.RttP95Ms, net, r.RecommendedDelayMs, r.WiredDelayMs));
             else
                 sb.Append(L.T("net.v.good", net, r.RecommendedDelayMs));

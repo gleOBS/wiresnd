@@ -16,11 +16,11 @@ namespace WireSnd.Core.Net
 
     public sealed class NetConfig
     {
-        public int MediaPort = Ports.Media;
-        public int ClockPort = Ports.Clock;
-        public int DiscoveryPort = Ports.Discovery;
+        public int MediaPort { get; set; } = Ports.Media;
+        public int ClockPort { get; set; } = Ports.Clock;
+        public int DiscoveryPort { get; set; } = Ports.Discovery;
         /// <summary>Multicast group the source also announces itself on (discovery port) and sinks join; null = off.</summary>
-        public IPAddress MulticastGroup = IPAddress.Parse("239.255.47.2");
+        public IPAddress MulticastGroup { get; set; } = IPAddress.Parse("239.255.47.2");
     }
 
     public static class UdpSockets
@@ -139,18 +139,47 @@ namespace WireSnd.Core.Net
         /// <summary>Bound UDP socket with large buffers, no ICMP-reset errors and DSCP EF. Port 0 = ephemeral.</summary>
         public static Socket Create(int port, int receiveBufferBytes = 4 << 20)
         {
-            var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            try { s.ReceiveBufferSize = receiveBufferBytes; s.SendBufferSize = 1 << 20; } catch (SocketException) { }
+            return OpenWithRetry(port, () => ConfigureAndBind(
+                new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp), port, receiveBufferBytes));
+        }
 
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        // Windows may transiently exhaust UDP resources when several rooms start together.
+        // Only retry ephemeral sockets, with a fresh handle each time and a bounded startup delay.
+        internal static Socket OpenWithRetry(int port, Func<Socket> open)
+        {
+            for (int attempt = 0; ; attempt++)
             {
-                // otherwise an ICMP "port unreachable" makes the next ReceiveFrom throw WSAECONNRESET
-                try { s.IOControl(SIO_UDP_CONNRESET, new byte[4], null); } catch (SocketException) { }
+                try { return open(); }
+                catch (SocketException e) when (port == 0 && attempt < 2 &&
+                    e.SocketErrorCode == SocketError.NoBufferSpaceAvailable)
+                {
+                    System.Threading.Thread.Sleep(10 << attempt);
+                }
             }
-            try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, DscpEf); } catch (SocketException) { }
+        }
 
-            s.Bind(new IPEndPoint(IPAddress.Any, port));
-            return s;
+        // Takes ownership immediately, including when Bind fails before Create can return.
+        internal static Socket ConfigureAndBind(Socket s, int port, int receiveBufferBytes)
+        {
+            try
+            {
+                try { s.ReceiveBufferSize = receiveBufferBytes; s.SendBufferSize = 1 << 20; } catch (SocketException) { }
+
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    // otherwise an ICMP "port unreachable" makes the next ReceiveFrom throw WSAECONNRESET
+                    try { s.IOControl(SIO_UDP_CONNRESET, new byte[4], null); } catch (SocketException) { }
+                }
+                try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, DscpEf); } catch (SocketException) { }
+
+                s.Bind(new IPEndPoint(IPAddress.Any, port));
+                return s;
+            }
+            catch
+            {
+                s.Dispose();
+                throw;
+            }
         }
     }
 }

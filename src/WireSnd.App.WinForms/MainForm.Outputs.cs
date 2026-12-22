@@ -2,6 +2,7 @@ using System;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Net;
 using System.Windows.Forms;
 using WireSnd.App.WinForms.Ui;
@@ -65,8 +66,46 @@ namespace WireSnd.App.WinForms
                 deviceList = WasapiDevices.RenderDevices();
                 foreach (var d in deviceList) cmbCapture.Items.Add(new DeviceChoice { Id = d.Id, Text = d.ToString() });
             }
-            catch (Exception ex) { Log(L.T("dev.listFail", ex.Message)); }
+            catch (Exception ex) { LogError(L.T("dev.listFail", ex.Message)); }
             Select(cmbCapture, settings.CaptureId, true);
+            cmbCapture.DropDown += (s, e) => RefreshDevices();
+        }
+
+        /// <summary>A device plugged in since the start can be chosen. A failure keeps the old list.</summary>
+        void RefreshDevices()
+        {
+            try { deviceList = WasapiDevices.RenderDevices(); }
+            catch (Exception ex) { AppLog.Write("RefreshDevices: " + ex); return; }
+            bool was = loading;
+            loading = true;
+            try
+            {
+                RefillDevices(cmbCapture, SelectedId(cmbCapture));
+                foreach (var r in outputs) RefillDevices(r.Device, r.DeviceId);
+                playersSyncing = true;
+                try { if (inputs != null) RefillDevices(cmbInputOutput, inputs.OutputId); }
+                finally { playersSyncing = false; }
+            }
+            finally { loading = was; }
+        }
+
+        /// <summary>Leaves an unchanged combo box alone, so it does not flicker.</summary>
+        void RefillDevices(ComboBox cmb, string selectedId)
+        {
+            var current = new List<(string Id, string Text)>();
+            foreach (DeviceChoice c in cmb.Items) current.Add((c.Id, c.Text));
+            var devices = new List<(string Id, string Text)>();
+            foreach (var d in deviceList) devices.Add((d.Id, d.ToString()));
+            var wanted = DeviceList.Items(devices, selectedId, L.T("dev.missing"));
+            if (current.SequenceEqual(wanted)) return;
+            cmb.BeginUpdate();
+            try
+            {
+                cmb.Items.Clear();
+                foreach (var item in wanted) cmb.Items.Add(new DeviceChoice { Id = item.Id, Text = item.Text });
+                Select(cmb, selectedId, true);
+            }
+            finally { cmb.EndUpdate(); }
         }
 
         void FillDevices(ComboBox cmb, string selectedId)
@@ -181,6 +220,7 @@ namespace WireSnd.App.WinForms
             };
             p.Name = "outputRow" + n;
 
+            r.Device.DropDown += (s, e) => RefreshDevices();
             r.Device.SelectionChangeCommitted += (s, e) => OutputDeviceSelected(r);
             r.Name.Leave += (s, e) => OutputNameChanged(r);
             r.Name.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; OutputNameChanged(r); } };
@@ -218,7 +258,7 @@ namespace WireSnd.App.WinForms
             if (text.Length > 0) Log(text);
         }
 
-        string ResolveId(string id) => id ?? WasapiDevices.DefaultRenderId() ?? "";
+        static string ResolveId(string id) => id ?? WasapiDevices.DefaultRenderId() ?? "";
 
         OutputRow DeviceTakenBy(OutputRow except, string id)
         {
@@ -232,6 +272,7 @@ namespace WireSnd.App.WinForms
         {
             if (loading) return;
             if (outputs.Count >= MaxOutputs) { Note(L.T("out.noMore", MaxOutputs)); return; }
+            RefreshDevices();
             AudioDeviceInfo pick = null;
             foreach (var d in deviceList)
                 if (DeviceTakenBy(null, d.Id) == null) { pick = d; break; }
@@ -312,7 +353,7 @@ namespace WireSnd.App.WinForms
             if (loading || roomsSyncing) return;
             r.UserAtMs = NowMs;
             r.Sink?.SetVolume(r.Volume.Value * 10, r.Mute.Checked);
-            SaveSettings();
+            SaveSettings(soon: true);
         }
 
         void OutputTrimChanged(OutputRow r)
@@ -320,7 +361,7 @@ namespace WireSnd.App.WinForms
             if (loading || roomsSyncing) return;
             r.UserAtMs = NowMs;
             if (r.Sink != null) r.Sink.TrimMs = (int)r.Trim.Value;
-            SaveSettings();
+            SaveSettings(soon: true);
         }
 
         void OutputEnabledChanged(OutputRow r)
@@ -385,7 +426,7 @@ namespace WireSnd.App.WinForms
             string ip = txtSource.Text.Trim();
             if (ip.Length == 0) return null;
             if (IPAddress.TryParse(ip, out var manual)) return manual;
-            if (log) Log(L.T("ip.invalid", ip));
+            if (log) LogError(L.T("ip.invalid", ip));
             return null;
         }
 
@@ -419,7 +460,7 @@ namespace WireSnd.App.WinForms
             }
             catch (Exception ex)
             {
-                Log(L.T("out.startFail", Quoted(r), ex.Message));
+                LogError(L.T("out.startFail", Quoted(r), ex.Message));
                 r.Sink = null;
                 r.Render = null;
                 if (s != null) { try { source?.DetachLocal(s); s.Dispose(); } catch (Exception) { } }
@@ -508,7 +549,7 @@ namespace WireSnd.App.WinForms
             if (c.Volume != v || c.Muted != muted || c.TrimMs != trim)
             {
                 c.Volume = v; c.Muted = muted; c.TrimMs = trim;
-                settings.Save();
+                settings.SaveSoon();
             }
         }
 

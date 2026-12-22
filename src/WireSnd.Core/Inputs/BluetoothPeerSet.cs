@@ -10,10 +10,10 @@ namespace WireSnd.Core.Inputs
     public sealed class BluetoothPeer
     {
         /// <summary>"bt:AABBCCDDEEFF".</summary>
-        public string Id = "";
-        public string Name = "";
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
         /// <summary>"ожидает", "подключено", "заблокировано" or "ошибка: …".</summary>
-        public string State = "";
+        public string State { get; set; } = "";
 
         public override string ToString() => (Name.Length > 0 ? Name : Id) + " — " + State;
     }
@@ -23,9 +23,9 @@ namespace WireSnd.Core.Inputs
     /// <summary>What the platform layer must do. <see cref="Attempt"/> identifies the connection the command is about.</summary>
     public struct BluetoothCommand
     {
-        public BluetoothCommandKind Kind;
-        public string Id;
-        public long Attempt;
+        public BluetoothCommandKind Kind { get; set; }
+        public string Id { get; set; }
+        public long Attempt { get; set; }
         public override string ToString() => Kind + " " + Id + "#" + Attempt;
     }
 
@@ -265,9 +265,10 @@ namespace WireSnd.Core.Inputs
                 foreach (var p in peers.Values)
                     list.Add(new BluetoothPeer { Id = p.Id, Name = p.Name, State = StateText(p) });
             }
+            var byName = StringComparer.CurrentCultureIgnoreCase;
             list.Sort((a, b) =>
             {
-                int c = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                int c = byName.Compare(a.Name, b.Name);
                 return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
             });
             return list;

@@ -412,12 +412,22 @@ namespace WireSnd.Core.Inputs
                 if (o == null) throw new InvalidOperationException(L.T("in.outNotOpen"));
                 var mine = o;
                 // raised on the audio thread: only note it, the runner reacts on the next Tick
-                o.Failed += ex => { lock (state) { failedOutput = mine; failedMessage = ex == null ? L.T("in.outFail") : ex.Message; } };
+                o.Failed += ex =>
+                {
+                    lock (state)
+                    {
+                        if (!ReferenceEquals(mine, output) || disposed) return;
+                        failedOutput = mine;
+                        failedMessage = ex == null ? L.T("in.outFail") : ex.Message;
+                    }
+                };
+                // Publish before Start, which may report a failure synchronously.
+                lock (state) output = o;
                 o.Start(player);
-                output = o;
             }
             catch (Exception ex)
             {
+                lock (state) output = null;
                 if (o != null) { try { o.Dispose(); } catch (Exception) { } }
                 outputRetryAt = now + OutputRetry;
                 LogOutputError(now, ex.Message);
@@ -426,8 +436,8 @@ namespace WireSnd.Core.Inputs
 
         void CloseOutput()
         {
-            var o = output;
-            output = null;
+            IAudioOutput o;
+            lock (state) { o = output; output = null; }
             idleSince = null;
             if (o == null) return;
             try { o.Dispose(); } catch (Exception ex) { Say(L.T("in.outCloseErr", ex.Message)); }

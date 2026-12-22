@@ -36,7 +36,9 @@ namespace WireSnd.Core.Audio
         readonly long[] srcTime = new long[Slots];
         long latest, readFrame;
 
-        public long Received, Late;   // written by the writer thread only
+        long received, late;
+        public long Received => Volatile.Read(ref received);
+        public long Late => Volatile.Read(ref late);
 
         public PcmFrameBuffer() { Reset(); }
 
@@ -75,7 +77,11 @@ namespace WireSnd.Core.Audio
         bool Begin(long frame, out int slot)
         {
             slot = (int)(frame & Mask);
-            if (frame < 0 || frame <= Volatile.Read(ref readFrame)) { Late++; return false; }
+            if (frame < 0 || frame <= Volatile.Read(ref readFrame) || frame < Volatile.Read(ref frameNo[slot]))
+            {
+                Interlocked.Increment(ref late);
+                return false;
+            }
             Volatile.Write(ref frameNo[slot], -1);
             return true;
         }
@@ -85,7 +91,7 @@ namespace WireSnd.Core.Audio
             srcTime[slot] = srcTimeNs;
             Volatile.Write(ref frameNo[slot], frame);
             if (frame > Volatile.Read(ref latest)) Volatile.Write(ref latest, frame);
-            Received++;
+            Interlocked.Increment(ref received);
         }
 
         /// <summary>Newest frame and its source time, used to map source time to sample index.</summary>

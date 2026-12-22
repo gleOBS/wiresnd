@@ -75,6 +75,7 @@ namespace WireSnd.Inputs.Dlna
     /// </summary>
     internal sealed class SsdpResponder : IDisposable
     {
+        static readonly string[] LineBreaks = { "\r\n", "\n" };
         readonly DlnaIdentity id;
         readonly IInputGate gate;
         readonly Func<int> httpPort;
@@ -264,7 +265,7 @@ namespace WireSnd.Inputs.Dlna
             mx = 1;
             if (length <= 0 || length > 2048) return null;
             string text = Encoding.ASCII.GetString(data, 0, length);
-            var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+            var lines = text.Split(LineBreaks, StringSplitOptions.None);
             if (lines.Length == 0 || !lines[0].StartsWith("M-SEARCH", StringComparison.OrdinalIgnoreCase)) return null;
             string st = null, man = null, mxs = null;
             for (int i = 1; i < lines.Length; i++)

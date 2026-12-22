@@ -75,6 +75,34 @@ namespace WireSnd.Tests
             }
         }
 
+        [Fact]
+        public void FailedCaptureStartCanBeDetachedAndRetriedOnTheSameStream()
+        {
+            var original = new Kit.PushCapture();
+            var failed = new Kit.PushCapture { FailOnStart = true };
+            var retry = new Kit.PushCapture();
+            using (var src = new SourceNode(original, "swap", Kit.Ports()))
+            {
+                src.Start();
+                uint stream = src.StreamId;
+                Assert.Throws<InvalidOperationException>(() => src.SetCapture(failed));
+                Assert.False(original.HasListeners);
+                Assert.Equal(1, original.Disposed);
+                Assert.True(failed.HasListeners);
+
+                // Same sequence as CaptureFailed and the next recovery tick.
+                src.SetCapture(null);
+                Assert.False(failed.HasListeners);
+                Assert.Equal(1, failed.Disposed);
+                src.SetCapture(retry);
+                Assert.True(retry.HasListeners);
+                Assert.Equal(stream, src.StreamId);
+            }
+            Assert.Equal(1, failed.Disposed);
+            Assert.Equal(1, retry.Disposed);
+            Assert.False(retry.HasListeners);
+        }
+
         // ---- 4: levels ----
 
         [Fact]
@@ -322,6 +350,21 @@ namespace WireSnd.Tests
         // ---- 7a/d: several local sinks on one source ----
 
         [Fact]
+        public void SignalSearchIncludesAudioSentAfterSlowRoomDiscovery()
+        {
+            var b = new PcmFrameBuffer();
+            const int frame = 260;
+            var signal = new float[960];
+            for (int i = 0; i < signal.Length; i++) signal[i] = Kit.Sig(i / 2, i % 2);
+            b.WriteFloat(frame, 2_600_000_000L, signal, false);
+            b.WriteSilence(frame + 70, 3_300_000_000L);
+
+            Assert.Equal(frame * 480, Kit.FindStart(b));
+            Assert.Equal(-1, Kit.FindStart(b, 0, 0, 96000));
+            Kit.AssertSignal(b, frame * 480, 0, 480);
+        }
+
+        [Fact]
         public void SeveralLocalSinksGetTheSameSamplesAndAreControlledSeparately()
         {
             var net = Kit.Ports();
@@ -348,7 +391,7 @@ namespace WireSnd.Tests
                 // the rooms: three local ones (the first keeps the id "local"), then the network one
                 var sinks = src.GetSinks();
                 Assert.Equal(4, sinks.Count);
-                Assert.Equal(new[] { "local", "local:000000b2", "local:000000c3" }, sinks.Take(3).Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000b2", "local:000000c3"], sinks.Take(3).Select(s => s.Id).ToArray());
                 Assert.All(sinks.Take(3), s => Assert.True(s.IsLocal && s.CanControl && s.CanTrim));
                 Assert.Equal(new uint[] { 0xA1, 0xB2, 0xC3 }, sinks.Take(3).Select(s => s.RoomId).ToArray());
                 Assert.Equal(3, remote.GetRooms().Count(r => r.IsLocal));
@@ -387,18 +430,18 @@ namespace WireSnd.Tests
                 Assert.False(src.SetSinkVolume("local:00000999", 1, false));
 
                 // detaching: this one gets nothing more, the others go on
-                long latestJack = jack.LocalBuffer.LatestFrame;
                 Assert.True(src.DetachLocal(jack));
+                long latestJack = jack.LocalBuffer.LatestFrame;
                 Assert.False(src.DetachLocal(jack));
                 Assert.Equal(2, src.LocalSinks.Count);
-                Assert.Equal(new[] { "local", "local:000000c3" }, src.GetSinks().Take(2).Select(s => s.Id).ToArray());
+                Assert.Equal<string>(["local", "local:000000c3"], src.GetSinks().Take(2).Select(s => s.Id).ToArray());
                 Assert.False(src.SetSinkVolume("local:000000b2", 1, false));
                 Assert.True(Kit.WaitFor(() => remote.GetRooms().Count == 3, 3000));
                 long latestTv = tv.LocalBuffer.LatestFrame;
-                Thread.Sleep(300);
+                // Observe at least 30 further frames on both live rooms, even on a busy runner.
+                Assert.True(Kit.WaitFor(() => tv.LocalBuffer.LatestFrame >= latestTv + 30 &&
+                    third.LocalBuffer.LatestFrame >= latestTv + 30, 3000));
                 Assert.Equal(latestJack, jack.LocalBuffer.LatestFrame);
-                Assert.True(tv.LocalBuffer.LatestFrame > latestTv);
-                Assert.True(third.LocalBuffer.LatestFrame > latestTv);
                 src.AttachLocal(jack);                       // and it can be attached again
                 Assert.Equal(3, src.LocalSinks.Count);
                 Assert.Throws<ArgumentException>(() => src.AttachLocal(remote));

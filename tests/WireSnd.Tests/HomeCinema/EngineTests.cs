@@ -450,6 +450,81 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(worst < -40, "residual " + worst + " dB");
         }
 
+        sealed class InterleavedClock : IMonotonicClock
+        {
+            public Action OnRead;
+            public long NowNs
+            {
+                get
+                {
+                    var action = OnRead;
+                    OnRead = null;
+                    action?.Invoke();
+                    return 0;
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ClockBridgeDoesNotPlayOverwrittenFramesDuringAnOverlap(bool readerFirst)
+        {
+            var clock = new InterleavedClock();
+            var bridge = new DeviceClockBridge(1, Fs, 960, 2048, clock);
+            var block = Enumerable.Repeat(0.125f, 480).ToArray();
+            for (int i = 0; i < 4; i++) bridge.Write(block, block.Length);
+            var burst = Enumerable.Repeat(0.5f, 3072).ToArray();
+            var output = new float[480];
+            void WriteBurst() => bridge.Write(burst, burst.Length);
+            void Render() => bridge.Read(output, output.Length);
+            // Force a wrap after the reader snapshots the end, or before the writer publishes it.
+            if (readerFirst) { clock.OnRead = WriteBurst; Render(); }
+            else { clock.OnRead = Render; WriteBurst(); }
+            Assert.True(output.All(sample => sample == 0f));
+            Render();
+            Assert.All(output, sample => Assert.Equal(0.5f, sample, 4));
+        }
+
+        [Fact]
+        public void ClockBridgeRejectsUnrepresentableRingSizes()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(1, Fs, 960, int.MaxValue));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(2, Fs, int.MaxValue));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceClockBridge(8, Fs, 960, 1 << 29));
+        }
+
+        [Fact]
+        public void ClockBridgeRejectsOverflowBeforeReservingAnyRingSpace()
+        {
+            var clock = new SimClock();
+            var bridge = new DeviceClockBridge(2, Fs, 960, 2048, clock);
+            var block = Enumerable.Repeat(0.25f, 960).ToArray();
+            for (int i = 0; i < 4; i++) bridge.Write(block, 480);
+            Assert.ThrowsAny<ArgumentException>(() => bridge.Write(block, int.MaxValue));
+            Assert.Equal(0, bridge.Overruns);
+            var output = new float[960];
+            bridge.Read(output, 480);
+            Assert.Equal(0.25f, output[120], 4);
+            Assert.ThrowsAny<ArgumentException>(() => bridge.Read(output, int.MaxValue));
+        }
+
+        [Fact]
+        public void ClockBridgeResumesFromTheRetainedTailAfterAnOversizedWrite()
+        {
+            var clock = new SimClock();
+            var bridge = new DeviceClockBridge(1, Fs, 960, 2048, clock);
+            // A long capture packet arrives in one callback. Its beginning no longer exists in the ring.
+            var packet = new float[3072];
+            for (int i = 0; i < packet.Length; i++) packet[i] = i < packet.Length - 960 ? -0.25f : 0.25f;
+            bridge.Write(packet, packet.Length);
+            var output = new float[480];
+            bridge.Read(output, output.Length);
+            Assert.True(bridge.Overruns > 0);
+            Assert.Equal(0, bridge.Underruns);
+            Assert.All(output.Skip(24), sample => Assert.Equal(0.25f, sample, 4));
+        }
+
         [Fact]
         public void ClockBridgeCountsUnderrunsAndOverruns()
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.IO;
@@ -17,6 +18,9 @@ namespace WireSnd.Platform.Windows
     /// </summary>
     public sealed class MediaFoundationDecoderFactory : IMediaDecoderFactory, IMediaFormatSupport
     {
+        static readonly string[] FlacTypes = { "audio/flac", "audio/x-flac" };
+        static readonly string[] AacTypes = { "audio/aac", "audio/aacp", "audio/x-aac", "audio/mp4", "audio/x-m4a", "audio/m4a" };
+        static readonly string[] Mp3Types = { "audio/mpeg", "audio/mp3", "audio/x-mpeg" };
         static readonly object init = new object();
         static int state;   // 0 not tried, 1 started, −1 unavailable
         static string[] mimes;
@@ -47,9 +51,9 @@ namespace WireSnd.Platform.Windows
                 {
                     try
                     {
-                        if (Mf.HasDecoder(Mf.AudioFormat(0x0055))) l.AddRange(new[] { "audio/mpeg", "audio/mp3", "audio/x-mpeg" });
-                        if (Mf.HasDecoder(Mf.AudioFormat(0x1610))) l.AddRange(new[] { "audio/aac", "audio/aacp", "audio/x-aac", "audio/mp4", "audio/x-m4a", "audio/m4a" });
-                        if (Mf.HasDecoder(Mf.AudioFormat(0xF1AC))) l.AddRange(new[] { "audio/flac", "audio/x-flac" });
+                        if (Mf.HasDecoder(Mf.AudioFormat(0x0055))) l.AddRange(Mp3Types);
+                        if (Mf.HasDecoder(Mf.AudioFormat(0x1610))) l.AddRange(AacTypes);
+                        if (Mf.HasDecoder(Mf.AudioFormat(0xF1AC))) l.AddRange(FlacTypes);
                         if (Mf.HasDecoder(Mf.AudioFormat(0x0161)) || Mf.HasDecoder(Mf.AudioFormat(0x0162))) l.Add("audio/x-ms-wma");
                     }
                     catch (Exception) { }
@@ -62,7 +66,11 @@ namespace WireSnd.Platform.Windows
         /// <inheritdoc/>
         public IMediaDecoder Open(Uri url, string mimeHint, long startPositionMs)
         {
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(url);
+#else
             if (url == null) throw new ArgumentNullException(nameof(url));
+#endif
             if (!EnsureStarted()) throw new NotSupportedException(L.T("mf.unavailable"));
             var stream = HttpMediaStream.Open(url, 0);
             try
@@ -72,7 +80,7 @@ namespace WireSnd.Platform.Windows
                 {
                     // chunked / no Content-Length (the Windows media server does this): Media Foundation needs a size and seeking,
                     // so the body is read to memory first (bounded; a stream that never ends is refused)
-                    data = SpoolToMemory(stream);
+                    data = StreamSpooler.ReadAll(stream);
                 }
                 return new MfDecoder(stream, data, url, string.IsNullOrEmpty(mimeHint) ? stream.ContentType : mimeHint, startPositionMs);
             }
@@ -81,22 +89,6 @@ namespace WireSnd.Platform.Windows
                 stream.Dispose();
                 throw;
             }
-        }
-
-        const long MaxSpoolBytes = 256L * 1024 * 1024;
-
-        static MemoryStream SpoolToMemory(Stream s)
-        {
-            var ms = new MemoryStream();
-            var buf = new byte[65536];
-            int n;
-            while ((n = s.Read(buf, 0, buf.Length)) > 0)
-            {
-                ms.Write(buf, 0, n);
-                if (ms.Length > MaxSpoolBytes) { ms.Dispose(); throw new NotSupportedException(L.T("mf.tooLong")); }
-            }
-            ms.Position = 0;
-            return ms;
         }
 
         // ---- decoder -----------------------------------------------------------------------------------
@@ -112,7 +104,7 @@ namespace WireSnd.Platform.Windows
             IMFSourceReader reader;
             int disposed;
             bool eof;
-            float[] pend = new float[0];
+            float[] pend = Array.Empty<float>();
             int pendPos, pendLen;   // floats
             readonly int rate;
             readonly long duration;
@@ -194,7 +186,7 @@ namespace WireSnd.Platform.Windows
             {
                 var inner = com.LastError;
                 if (inner != null) return new IOException(L.T("mf.readErr", inner.Message), inner);
-                return new NotSupportedException(L.T("mf.notOpened", what, hr.ToString("X8")));
+                return new NotSupportedException(L.T("mf.notOpened", what, hr.ToString("X8", CultureInfo.InvariantCulture)));
             }
 
             void Check(int hr, string what)
@@ -230,7 +222,7 @@ namespace WireSnd.Platform.Windows
                 {
                     int hr = reader.ReadSample(FirstAudio, 0, out _, out uint flags, out _, out IMFSample sample);
                     if (disposed != 0) return false;
-                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException(L.T("mf.readErr", com.LastError.Message), com.LastError) : new IOException(L.T("mf.decodeErr", hr.ToString("X8")));
+                    if (hr < 0) throw com.LastError != null ? (Exception)new IOException(L.T("mf.readErr", com.LastError.Message), com.LastError) : new IOException(L.T("mf.decodeErr", hr.ToString("X8", CultureInfo.InvariantCulture)));
                     if ((flags & 1) != 0) throw new IOException(L.T("mf.streamErr"));
                     if ((flags & 0x20) != 0)   // the output type changed in the middle: a stream we cannot follow
                     {
@@ -290,65 +282,6 @@ namespace WireSnd.Platform.Windows
                     if (!ReferenceEquals(body, http)) { try { body.Dispose(); } catch (Exception) { } }
                 }
             }
-        }
-
-        /// <summary>The managed stream as an IStream for MFCreateMFByteStreamOnStream.</summary>
-        [ClassInterface(ClassInterfaceType.None)]
-        sealed class ComStream : IStream
-        {
-            readonly Stream s;
-            readonly object sync = new object();
-            public Exception LastError;
-
-            public ComStream(Stream s) { this.s = s; }
-
-            static COMException Fail(int hr) => new COMException("stream", hr);
-
-            public void Read(byte[] pv, int cb, IntPtr pcbRead)
-            {
-                try
-                {
-                    int n;
-                    // IStream::Read must return all cb bytes unless the stream ended: a short read means "end" to Media Foundation
-                    lock (sync)
-                    {
-                        n = 0;
-                        while (n < cb)
-                        {
-                            int r = s.Read(pv, n, cb - n);
-                            if (r <= 0) break;
-                            n += r;
-                        }
-                    }
-                    if (pcbRead != IntPtr.Zero) Marshal.WriteInt32(pcbRead, n);
-                }
-                catch (Exception e) { LastError = e; throw Fail(unchecked((int)0x80004005)); }
-            }
-
-            public void Seek(long dlibMove, int dwOrigin, IntPtr plibNewPosition)
-            {
-                try
-                {
-                    long p;
-                    lock (sync) p = s.Seek(dlibMove, (SeekOrigin)dwOrigin);
-                    if (plibNewPosition != IntPtr.Zero) Marshal.WriteInt64(plibNewPosition, p);
-                }
-                catch (Exception e) { LastError = e; throw Fail(unchecked((int)0x80004005)); }
-            }
-
-            public void Stat(out System.Runtime.InteropServices.ComTypes.STATSTG pstatstg, int grfStatFlag)
-            {
-                pstatstg = new System.Runtime.InteropServices.ComTypes.STATSTG { type = 2, cbSize = s.Length, grfMode = 0 };
-            }
-
-            public void Write(byte[] pv, int cb, IntPtr pcbWritten) { throw Fail(unchecked((int)0x80030005)); }   // STG_E_ACCESSDENIED
-            public void SetSize(long libNewSize) { throw Fail(unchecked((int)0x80030005)); }
-            public void CopyTo(IStream pstm, long cb, IntPtr pcbRead, IntPtr pcbWritten) { throw Fail(unchecked((int)0x80004001)); }
-            public void Commit(int grfCommitFlags) { }
-            public void Revert() { throw Fail(unchecked((int)0x80004001)); }
-            public void LockRegion(long libOffset, long cb, int dwLockType) { throw Fail(unchecked((int)0x80030001)); }
-            public void UnlockRegion(long libOffset, long cb, int dwLockType) { throw Fail(unchecked((int)0x80030001)); }
-            public void Clone(out IStream ppstm) { ppstm = null; throw Fail(unchecked((int)0x80004001)); }
         }
 
         // ---- interop -----------------------------------------------------------------------------------

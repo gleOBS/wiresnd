@@ -73,7 +73,7 @@ namespace WireSnd.Inputs.Dlna
             new StateVarDef { Name = name, Type = type, Evented = evented, Allowed = allowed, Range = range };
 
         static readonly ArgDef[] Inst = Args("InstanceID", "A_ARG_TYPE_InstanceID");
-        static readonly ArgDef[] None = new ArgDef[0];
+        static readonly ArgDef[] None = Array.Empty<ArgDef>();
 
         public static readonly ServiceDef AvTransport = new ServiceDef
         {

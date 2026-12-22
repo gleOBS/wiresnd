@@ -1,5 +1,6 @@
 // Not verified on a device: written and compiled in a Linux container.
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using WireSnd.Core.Clock;
@@ -70,6 +71,7 @@ namespace WireSnd.Platform.Windows
         readonly AutoResetEvent bufferEvent = new AutoResetEvent(false);
         readonly ManualResetEventSlim ready = new ManualResetEventSlim(false);
         Thread thread;
+        Exception startupFailure;
         volatile bool stop;
         bool disposed;
         IMultichannelRenderSource source;
@@ -94,18 +96,23 @@ namespace WireSnd.Platform.Windows
             tryExclusive = exclusive;
         }
 
-        /// <summary>Opens the device on its own MTA thread and returns once the format is known (or opening failed:
-        /// then <see cref="Failed"/> has been raised).</summary>
+        /// <summary>Waits for the client to start on its MTA thread. Startup failures are thrown
+        /// to the caller. Later failures are reported through <see cref="Failed"/>.</summary>
         public void Start(IMultichannelRenderSource source)
         {
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(source);
+#else
             if (source == null) throw new ArgumentNullException(nameof(source));
+#endif
             if (disposed) throw new ObjectDisposedException(nameof(WasapiMultichannelRender));
             if (thread != null) throw new InvalidOperationException();
             this.source = source;
             thread = new Thread(Run) { IsBackground = true, Name = "WASAPI multichannel render", Priority = ThreadPriority.Highest };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
-            ready.Wait(StartTimeoutMs);
+            if (!ready.Wait(StartTimeoutMs)) throw new TimeoutException("WASAPI output startup timed out");
+            if (startupFailure != null) throw startupFailure;
         }
 
         sealed class Opened
@@ -144,7 +151,7 @@ namespace WireSnd.Platform.Windows
 
                 int ch = fmt.Channels, rate = fmt.SampleRate;
                 Channels = ch;
-                SampleRate = rate;
+                source.Prepare(rate);
                 ChannelMask = fmt.ChannelMask;
                 ReportedLatencyMs = latencyHns / 10_000.0;
                 BufferFrames = bufferFrames;
@@ -165,6 +172,7 @@ namespace WireSnd.Platform.Windows
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
                 client.Start();
+                SampleRate = rate;
                 stage = L.T("wasapi.st.play");
                 ready.Set();
 
@@ -223,8 +231,12 @@ namespace WireSnd.Platform.Windows
             }
             catch (Exception ex)
             {
-                ready.Set();
-                if (!stop) WasapiError.Raise(Failed, WasapiError.Describe(ex, "output", stage));
+                if (!stop)
+                {
+                    var failure = WasapiError.Describe(ex, "output", stage);
+                    if (!ready.IsSet) startupFailure = failure;
+                    else WasapiError.Raise(Failed, failure);
+                }
             }
             finally
             {
@@ -247,7 +259,7 @@ namespace WireSnd.Platform.Windows
         }
 
         /// <summary>Shared mode in the mix format: IAudioClient3 at the minimum engine period, else a 10 ms buffer.</summary>
-        Opened OpenShared(IMMDevice dev)
+        static Opened OpenShared(IMMDevice dev)
         {
             object o3 = null;
             try
@@ -267,7 +279,7 @@ namespace WireSnd.Platform.Windows
                     return new Opened
                     {
                         Client = client, Format = f, Exclusive = false,
-                        Mode = "shared, low-latency period " + period + " frames (" + (period * 1000.0 / f.SampleRate).ToString("0.##") + " ms)",
+                        Mode = "shared, low-latency period " + period + " frames (" + (period * 1000.0 / f.SampleRate).ToString("0.##", CultureInfo.InvariantCulture) + " ms)",
                     };
                 }
                 finally { Marshal.FreeCoTaskMem(mix); }
@@ -299,7 +311,7 @@ namespace WireSnd.Platform.Windows
         }
 
         /// <summary>Exclusive mode at the device's default period; null (with the reason) if no candidate format opens.</summary>
-        Opened OpenExclusive(IMMDevice dev, out string refusal)
+        static Opened OpenExclusive(IMMDevice dev, out string refusal)
         {
             refusal = null;
             IAudioClient c = Activate(dev);
@@ -317,6 +329,12 @@ namespace WireSnd.Platform.Windows
                 CoreAudio.Release(c);
                 refusal = Reason(ex);
                 return null;
+            }
+
+            catch
+            {
+                CoreAudio.Release(c);
+                throw;
             }
 
             var candidates = new[]
@@ -354,7 +372,7 @@ namespace WireSnd.Platform.Windows
                     return new Opened
                     {
                         Client = c, Format = f, Exclusive = true,
-                        Mode = "exclusive, period " + (period / 10_000.0).ToString("0.##") + " ms",
+                        Mode = "exclusive, period " + (period / 10_000.0).ToString("0.##", CultureInfo.InvariantCulture) + " ms",
                     };
                 }
                 catch (Exception ex) when (Recoverable(ex))
@@ -379,14 +397,14 @@ namespace WireSnd.Platform.Windows
 
         /// <summary>A COM refusal we can fall back from; a lost device is not one.</summary>
         static bool Recoverable(Exception ex) =>
-            ((ex is COMException || ex is InvalidCastException) && !WasapiError.DeviceGone(ex.HResult))
+            (WasapiError.FromHResult(ex) && !WasapiError.DeviceGone(ex.HResult))
             || ex is NotSupportedException;
 
         static string Reason(Exception ex)
         {
             if ((uint)ex.HResult == E_NOINTERFACE) return "interface not available";
             string reason = WasapiError.Decode(ex.HResult) ?? ex.Message;
-            return reason + " (0x" + ((uint)ex.HResult).ToString("X8") + ")";
+            return reason + " (0x" + ((uint)ex.HResult).ToString("X8", CultureInfo.InvariantCulture) + ")";
         }
 
         internal static IAudioClient Activate(IMMDevice dev) =>

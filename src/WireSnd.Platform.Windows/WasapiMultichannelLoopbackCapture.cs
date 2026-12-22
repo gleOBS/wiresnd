@@ -26,6 +26,8 @@ namespace WireSnd.Platform.Windows
 
         public event MultichannelCaptureCallback Data;
         public event Action<Exception> Failed;
+        /// <summary>Raised once on the capture thread after the client actually starts.</summary>
+        public event Action Started;
         public string DeviceId => deviceId;
         public ChannelLayout Layout { get; }
         public int SampleRate { get; }
@@ -45,6 +47,13 @@ namespace WireSnd.Platform.Windows
         public static int MixChannels(string renderDeviceId) => ReadMixFormat(renderDeviceId).Channels;
 
         public static int MixSampleRate(string renderDeviceId) => ReadMixFormat(renderDeviceId).SampleRate;
+
+        public static int OutputFormat(string id, out uint mask)
+        {
+            var format = ReadMixFormat(id);
+            mask = format.ChannelMask;
+            return format.Channels;
+        }
 
         static WaveFormatInfo ReadMixFormat(string id)
         {
@@ -100,17 +109,20 @@ namespace WireSnd.Platform.Windows
                 finally { Marshal.FreeCoTaskMem(mix); }
                 if (!fmt.IsFloat && !(fmt.IsPcm && (fmt.Bits == 16 || fmt.Bits == 24 || fmt.Bits == 32)))
                     throw new NotSupportedException(L.T("wasapi.fmtUnsupported", fmt));
-                if (fmt.Channels != Layout.Count || fmt.SampleRate != SampleRate)
+                if (fmt.Channels != Layout.Count || fmt.SampleRate != SampleRate ||
+                    !Layout.Equals(ChannelLayout.FromMask(fmt.ChannelMask, fmt.Channels)))
                     throw new InvalidOperationException("the format of " + deviceId + " changed since the window read it: " + fmt);
 
                 cap = (IAudioCaptureClient)client.GetService(ref CoreAudio.IID_IAudioCaptureClient);
                 int ch = fmt.Channels, bps = fmt.Bits / 8;
-                var raw = new byte[0];
-                var buf = new float[0];
+                int capacity = checked((int)client.GetBufferSize());
+                var raw = new byte[checked(capacity * fmt.BlockAlign)];
+                var buf = new float[checked(capacity * ch)];
 
                 mmcss = Mmcss.Join();
                 stage = L.T("wasapi.st.start");
                 client.Start();
+                Started?.Invoke();
                 stage = L.T("wasapi.st.capture");
                 while (!stop)
                 {
@@ -122,13 +134,11 @@ namespace WireSnd.Platform.Windows
                         if (hr < 0) Marshal.ThrowExceptionForHR(hr);
 
                         int n = (int)frames;
-                        if (buf.Length < n * ch) buf = new float[n * ch];
                         bool silent = (flags & CoreAudio.BufferFlagsSilent) != 0;
                         if (silent) Array.Clear(buf, 0, n * ch);
                         else
                         {
                             int bytes = n * fmt.BlockAlign;
-                            if (raw.Length < bytes) raw = new byte[bytes];
                             Marshal.Copy(data, raw, 0, bytes);
                         }
                         cap.ReleaseBuffer(frames);

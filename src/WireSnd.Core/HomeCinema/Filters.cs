@@ -18,14 +18,14 @@ namespace WireSnd.Core.HomeCinema
     /// lower and Frequency2 the upper edge; for a Biquad band filter Frequency is the center and Q the width.</summary>
     public sealed class FilterSpec
     {
-        public FilterType Type = FilterType.FullRange;
-        public FilterFamily Family = FilterFamily.LinkwitzRiley;
-        public double Frequency = 1000;
-        public double Frequency2;
-        public double Q = 0.7071067811865476;
-        public double GainDb;
-        public int Order = 4;
-        public bool Bypass;
+        public FilterType Type { get; set; } = FilterType.FullRange;
+        public FilterFamily Family { get; set; } = FilterFamily.LinkwitzRiley;
+        public double Frequency { get; set; } = 1000;
+        public double Frequency2 { get; set; }
+        public double Q { get; set; } = 0.7071067811865476;
+        public double GainDb { get; set; }
+        public int Order { get; set; } = 4;
+        public bool Bypass { get; set; }
 
         public FilterSpec Clone() => (FilterSpec)MemberwiseClone();
 
@@ -46,7 +46,13 @@ namespace WireSnd.Core.HomeCinema
         public List<string> Validate(double sampleRate)
         {
             var e = new List<string>();
-            if (Type == FilterType.FullRange) return e;
+            bool badGain = double.IsNaN(GainDb) || GainDb < -36 || GainDb > 24;
+            if (Type == FilterType.FullRange)
+            {
+                // A flat filter still applies its gain.
+                if (badGain) e.Add("gain must be within −36…+24 dB");
+                return e;
+            }
             double max = MaxFrequency(sampleRate);
             bool Bad(double f) => double.IsNaN(f) || double.IsInfinity(f) || f < MinFrequency || f > max;
             string R(double f) => f.ToString("0.#", CultureInfo.InvariantCulture);
@@ -60,7 +66,7 @@ namespace WireSnd.Core.HomeCinema
             bool usesQ = Family == FilterFamily.Biquad || Type == FilterType.Peak || Type == FilterType.LowShelf
                 || Type == FilterType.HighShelf || Type == FilterType.AllPass;
             if (usesQ && (double.IsNaN(Q) || Q < 0.1 || Q > 30)) e.Add("Q must be within 0.1–30");
-            if (double.IsNaN(GainDb) || GainDb < -36 || GainDb > 24) e.Add("gain must be within −36…+24 dB");
+            if (badGain) e.Add("gain must be within −36…+24 dB");
             bool usesOrder = !usesQ;
             if (usesOrder)
             {
@@ -81,7 +87,11 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>Normalised biquad: y = b0 x + b1 x1 + b2 x2 − a1 y1 − a2 y2.</summary>
     public struct BiquadCoefficients
     {
-        public double B0, B1, B2, A1, A2;
+        public double B0 { get; set; }
+        public double B1 { get; set; }
+        public double B2 { get; set; }
+        public double A1 { get; set; }
+        public double A2 { get; set; }
 
         public static readonly BiquadCoefficients Identity = new BiquadCoefficients { B0 = 1 };
 
@@ -110,7 +120,7 @@ namespace WireSnd.Core.HomeCinema
 
         public BiquadCascade(BiquadCoefficients[] sections)
         {
-            c = (BiquadCoefficients[])(sections ?? new BiquadCoefficients[0]).Clone();
+            c = sections == null || sections.Length == 0 ? Array.Empty<BiquadCoefficients>() : (BiquadCoefficients[])sections.Clone();
             z1 = new double[c.Length];
             z2 = new double[c.Length];
         }
@@ -126,6 +136,9 @@ namespace WireSnd.Core.HomeCinema
                 double y = c[k].B0 * x + z1[k];
                 z1[k] = c[k].B1 * x - c[k].A1 * y + z2[k];
                 z2[k] = c[k].B2 * x - c[k].A2 * y;
+                // After sound stops the state decays into subnormal numbers, which the CPU computes many times slower.
+                if (Math.Abs(z1[k]) < 1e-30) z1[k] = 0;
+                if (Math.Abs(z2[k]) < 1e-30) z2[k] = 0;
                 x = y;
             }
             return x;
@@ -255,7 +268,8 @@ namespace WireSnd.Core.HomeCinema
                 case FilterFamily.Bessel:
                     foreach (var (m, q) in BesselSections[order])
                     {
-                        double fc = high ? f / m : f * m;
+                        // Scale the pre-warped cutoff, not the frequency in Hz: f · m can pass Nyquist and turn unstable.
+                        double fc = fs / Math.PI * Math.Atan(Math.Tan(Math.PI * f / fs) * (high ? 1 / m : m));
                         s.Add(double.IsNaN(q) ? (high ? HighPass1(fs, fc) : LowPass1(fs, fc)) : (high ? HighPass2(fs, fc, q) : LowPass2(fs, fc, q)));
                     }
                     break;

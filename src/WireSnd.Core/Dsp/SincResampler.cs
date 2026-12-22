@@ -11,7 +11,9 @@ namespace WireSnd.Core.Dsp
         /// <summary>Fractional-delay kernel for the playout rate correction (ratio within 1 ± 0.5 %).</summary>
         public static readonly SincKernel Playout = new SincKernel(24, 256, 1.0, 8.0);
 
-        public readonly int Taps, Half, Phases;
+        public int Taps { get; }
+        public int Half { get; }
+        public int Phases { get; }
         readonly float[] table;
 
         /// <param name="cutoff">relative to the input Nyquist frequency; below 1 when downsampling</param>
@@ -89,11 +91,17 @@ namespace WireSnd.Core.Dsp
         int count;              // frames in buf
         double pos;             // read position in buf, frames
 
-        public SincResampler(int inRate, int outRate)
+        public SincResampler(int inRate, int outRate) : this(inRate, outRate, 0) { }
+
+        /// <summary>Reserve the largest expected input packet plus the filter's retained history.</summary>
+        public SincResampler(int inRate, int outRate, int maxInputFrames)
         {
+            if (inRate <= 0) throw new ArgumentOutOfRangeException(nameof(inRate));
+            if (outRate <= 0) throw new ArgumentOutOfRangeException(nameof(outRate));
+            if (maxInputFrames < 0) throw new ArgumentOutOfRangeException(nameof(maxInputFrames));
             step = (double)inRate / outRate;
             kernel = new SincKernel(Taps, 512, Math.Min(1.0, (double)outRate / inRate) * 0.96, 9.0);
-            buf = new float[4096];
+            buf = new float[Math.Max(4096, checked((maxInputFrames + Taps) * 2))];
             count = kernel.Half - 1;   // leading zeros: the first output sits on the first input frame
             pos = kernel.Half - 1;
         }
@@ -121,7 +129,8 @@ namespace WireSnd.Core.Dsp
                 pos += step;
             }
 
-            int drop = (int)pos - (half - 1);
+            // A high downsampling ratio may step beyond this packet. Keep the remaining skip in pos.
+            int drop = Math.Min(count, (int)pos - (half - 1));
             if (drop > 0)
             {
                 Array.Copy(buf, drop * 2, buf, 0, (count - drop) * 2);
