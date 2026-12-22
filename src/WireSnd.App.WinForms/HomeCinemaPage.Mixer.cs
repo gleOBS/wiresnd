@@ -69,7 +69,7 @@ namespace WireSnd.App.WinForms
             strip.Controls.AddRange(new Control[] { speaker, sides, oneSpeaker, bothSpeakers, selectedMeter, speakerStatus,
                 Field("hc.trim", trimGain), Field("hc.extraDelay", trimDelay), trimMute, Row(solo, applyTrim) });
             tuning.Controls.AddRange(new Control[] { Row(Field("hc.dialog", dialogLevel), Field("hc.sub", subLevel)),
-                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)), 
+                Row(Field("hc.surround", surroundLevel), Field("hc.expand", expansion)),
                 Row(Field("hc.centerStereo", centerStereo), Field("hc.rearBass", rearBass)) });
             var apply = new Button { AutoSize = true };
             tuning.Controls.Add(apply);
