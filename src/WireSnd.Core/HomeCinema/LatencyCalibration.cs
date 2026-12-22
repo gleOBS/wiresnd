@@ -35,6 +35,13 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
+        /// <summary>Channels of one device share its converter, so only the air path differs. 20 ms is about 7 m; a larger
+        /// difference is a wrong arrival, not a speaker.</summary>
+        public const double MaxChannelSpreadMs = 20;
+        /// <summary>How long before the loudest arrival the direct sound is looked for (40 ms is a 14 m longer path).</summary>
+        const double LookBackMs = 40;
+        /// <summary>The direct sound may be this much weaker than the loudest reflection (about −9 dB).</summary>
+        const double DirectRatio = 0.35;
         readonly int[] devChannels;
         readonly (string Key, string Endpoint, int Mask, string[] Roles)[] measured;
         readonly List<(int Device, int Channel, bool Sub)> targets = new List<(int, int, bool)>();
@@ -82,7 +89,7 @@ namespace WireSnd.Core.HomeCinema
                             targets.Add((d, c, device.Assignments.Count != 0 && device.Assignments[c] == "LFE"));
             }
             int n = (int)Math.Round(sweepSeconds * sampleRate);
-            sweep = TestSignals.LogSweep(300, Math.Min(8000, sampleRate * 0.4), sampleRate, n, Math.Pow(10, levelDbfs / 20));
+            sweep = TestSignals.LogSweep(SweepLowHz, SweepHighHz(sampleRate), sampleRate, n, Math.Pow(10, levelDbfs / 20));
             lowSweep = TestSignals.LogSweep(35, 125, sampleRate, n, Math.Pow(10, levelDbfs / 20));
             int fade = Math.Min(n / 4, (int)(0.01 * sampleRate));
             for (int i = 0; i < fade; i++)
@@ -170,6 +177,8 @@ namespace WireSnd.Core.HomeCinema
                 // A short overlap with the next speaker can have a large peak-to-RMS
                 // ratio in an otherwise quiet window. Require a full, matching waveform.
                 if (conf >= MinConfidence && !Matches(window, peak, reference)) conf = 0;
+                // The loudest arrival can be a reflection. A bass sweep is too narrow to tell arrivals apart.
+                if (conf >= MinConfidence && !target.Sub) peak = FirstArrival(window, reference, peak, cancellation);
                 peak += start;
                 var r = new DeviceLatencyResult { Device = target.Device, Channel = PerChannel ? target.Channel : -1, Confidence = conf, Heard = conf >= MinConfidence };
                 raw[d] = r.Heard ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN;
@@ -181,6 +190,78 @@ namespace WireSnd.Core.HomeCinema
                 results[i].LatencyMs = results[i].Heard ? Math.Round(raw[i] - min, 1) : 0;
             return results;
         }
+
+        /// <summary>True when the channels of one device differ by more than the air path can explain. Subwoofers are left
+        /// out: their crossover delays the sound and a bass sweep is measured less exactly.</summary>
+        public bool SpreadTooLarge(IReadOnlyList<DeviceLatencyResult> results)
+        {
+            if (!PerChannel || results.Count != targets.Count) return false;
+            for (int d = 0; d < Devices; d++)
+            {
+                double min = double.MaxValue, max = double.MinValue;
+                for (int i = 0; i < results.Count; i++)
+                {
+                    if (targets[i].Device != d || targets[i].Sub || !results[i].Heard) continue;
+                    min = Math.Min(min, results[i].LatencyMs);
+                    max = Math.Max(max, results[i].LatencyMs);
+                }
+                if (max - min > MaxChannelSpreadMs + 0.05) return true;   // the results are rounded to 0.1 ms
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The first arrival of the sweep at or before <paramref name="loudest"/>. Dividing the spectrum by the sweep's own
+        /// gives the impulse response without the long ripple of a plain correlation, and dropping the negative
+        /// frequencies gives its envelope, so an inverted arrival counts as well.
+        /// </summary>
+        int FirstArrival(float[] observed, float[] reference, int loudest, CancellationToken cancellation)
+        {
+            int from = Math.Max(0, loudest - (int)(LookBackMs * sampleRate / 1000));
+            int length = Math.Min(observed.Length - from, loudest - from + reference.Length + (int)(0.05 * sampleRate));
+            int n = 1;
+            while (n < length + reference.Length) n <<= 1;
+            var xr = new double[n]; var xi = new double[n];
+            var rr = new double[n]; var ri = new double[n];
+            for (int i = 0; i < length; i++) xr[i] = observed[from + i];
+            for (int i = 0; i < reference.Length; i++) rr[i] = reference[i];
+            Fft(xr, xi, false, cancellation);
+            Fft(rr, ri, false, cancellation);
+            double top = 0;
+            for (int i = 0; i < n / 2; i++) top = Math.Max(top, rr[i] * rr[i] + ri[i] * ri[i]);
+            double low = SweepLowHz * n / sampleRate, high = SweepHighHz(sampleRate) * n / sampleRate;
+            for (int i = 0; i < n; i++)
+            {
+                if (i <= low || i >= high) { xr[i] = xi[i] = 0; continue; }
+                double weight = 0.5 * (1 - Math.Cos(2 * Math.PI * (i - low) / (high - low))) / (rr[i] * rr[i] + ri[i] * ri[i] + 1e-3 * top);
+                double a = xr[i] * rr[i] + xi[i] * ri[i];
+                double b = xi[i] * rr[i] - xr[i] * ri[i];
+                xr[i] = a * weight; xi[i] = b * weight;
+            }
+            Fft(xr, xi, true, cancellation);
+
+            int count = Math.Min(n, loudest - from + (int)(0.001 * sampleRate) + 1);
+            var envelope = new double[count];
+            double max = 0;
+            for (int i = 0; i < count; i++)
+            {
+                envelope[i] = Math.Sqrt(xr[i] * xr[i] + xi[i] * xi[i]);
+                max = Math.Max(max, envelope[i]);
+            }
+            var sorted = (double[])envelope.Clone();
+            Array.Sort(sorted);
+            double threshold = Math.Max(DirectRatio * max, 5 * sorted[count / 2]);   // the median is the room noise
+            for (int i = 0; i < count; i++)
+            {
+                if (envelope[i] < threshold) continue;
+                while (i + 1 < count && envelope[i + 1] > envelope[i]) i++;
+                return from + i;
+            }
+            return loudest;   // nothing stands out of the noise
+        }
+
+        const double SweepLowHz = 300;
+        static double SweepHighHz(double sampleRate) => Math.Min(8000, sampleRate * 0.4);
 
         static bool Matches(float[] observed, int offset, float[] reference)
         {
@@ -210,6 +291,7 @@ namespace WireSnd.Core.HomeCinema
                     current.EndpointId != previous.Endpoint || current.ReportedMask != previous.Mask ||
                     current.Assignments == null || !previous.Roles.SequenceEqual(current.Assignments)) return false;
             }
+            if (SpreadTooLarge(results)) return false;
             var slowest = new double[Devices];
             for (int i = 0; i < results.Count; i++)
             {
