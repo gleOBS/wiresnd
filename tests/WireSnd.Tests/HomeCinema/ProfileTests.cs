@@ -265,7 +265,7 @@ namespace WireSnd.Tests.HomeCinema
         public void FactoryPresetsAreValidAndUnique()
         {
             var all = FactoryPresets.All();
-            Assert.Equal(10, all.Count);
+            Assert.Equal(11, all.Count);
             Assert.All(FactoryPresets.Basic, id => Assert.NotNull(FactoryPresets.Get(id)));
             foreach (var old in new[] { "competitive", "custom", "party" }) Assert.NotNull(FactoryPresets.Get(FactoryPresets.ReplacementFor(old)));
             Assert.Null(FactoryPresets.Get("competitive"));   // was the same as pure-direct

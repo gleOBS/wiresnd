@@ -222,6 +222,7 @@ namespace WireSnd.App.WinForms
                 switch (Preset.Id)
                 {
                     case FactoryPresets.Universal: return L.T("hc.preset.universal");
+                    case FactoryPresets.Auto: return L.T("hc.preset.auto");
                     case "night": return L.T("hc.preset.night");
                     case FactoryPresets.StereoAll: return L.T("hc.preset.stereo-all");
                     case "pure-direct": return L.T("hc.preset.direct");

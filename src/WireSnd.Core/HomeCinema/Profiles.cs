@@ -66,7 +66,12 @@ namespace WireSnd.Core.HomeCinema
         /// percent: its left speaker adds FL and its right one FR. 0 = the same centre on both, as before this setting.
         /// </summary>
         public int CenterStereo { get; set; }
-        public bool ValidMix => CenterStereo >= 0 && CenterStereo <= 100 && SurroundFill >= 0 && SurroundFill <= 100 &&
+        /// <summary>
+        /// How much of the front bass the rear speakers repeat while stereo is played, in percent. Such sound has no LFE, so
+        /// <see cref="BassManagement.SetRearShare"/> does nothing for it. Only for a subwoofer shared by all speakers.
+        /// </summary>
+        public int StereoRearBass { get; set; }
+        public bool ValidMix => StereoRearBass >= 0 && StereoRearBass <= 100 && CenterStereo >= 0 && CenterStereo <= 100 && SurroundFill >= 0 && SurroundFill <= 100 &&
             DialogDb >= -24 && DialogDb <= 6 && BassDb >= -24 && BassDb <= 6 && SurroundDb >= -24 && SurroundDb <= 6;
 
         public List<OutputDevice> Devices { get; set; } = new List<OutputDevice>();
@@ -121,11 +126,14 @@ namespace WireSnd.Core.HomeCinema
         /// Discrete sources keep their positions in this preset. StereoAll explicitly folds down first.</summary>
         public const string Universal = "universal";
 
+        /// <summary>As Universal, but the levels follow what is playing: speech, music, or anything else.</summary>
+        public const string Auto = "auto";
+
         /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
         public const string StereoAll = "stereo-all";
 
         /// <summary>The presets the window shows; the others only with "show all".</summary>
-        public static readonly IReadOnlyList<string> Basic = new[] { Universal, StereoAll, "night" };
+        public static readonly IReadOnlyList<string> Basic = new[] { Universal, Auto, StereoAll, "night" };
 
         /// <summary>Removed presets that old profiles can still name: "competitive" was the same as "pure-direct", and
         /// "custom" had nothing to customise, "party" became <see cref="StereoAll"/>. Null for any other id.</summary>
@@ -140,6 +148,7 @@ namespace WireSnd.Core.HomeCinema
                 Mode = UpmixMode.AdaptiveCinema, DialogFocus = 0.7, CenterWidth = 0.4, SurroundLevelDb = -4, Decorrelation = 0.6,
                 AllSpeakerFill = true, AllSpeakerFillDb = -12,
             }),
+            P(Auto, "Auto", new UpmixSettings { Mode = UpmixMode.Auto, Decorrelation = 0.6 }),
             P(StereoAll, "Stereo on all speakers", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = 0, RearDelayMs = 0 }),
             P("pure-direct", "Pure PCM / Direct", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("gaming", "Gaming", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency, Intensity = 0.6, RearDelayMs = 0, Decorrelation = 0.3, DialogFocus = 0.5 }),
@@ -345,6 +354,7 @@ namespace WireSnd.Core.HomeCinema
             {
                 // Added after v1 files were in use: written only when set, so that other files stay byte for byte the same.
                 if (o is HardwareProfile hardware && p.Name == nameof(HardwareProfile.CenterStereo) && hardware.CenterStereo == 0) continue;
+                if (o is HardwareProfile hw && p.Name == nameof(HardwareProfile.StereoRearBass) && hw.StereoRearBass == 0) continue;
                 obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
             }
         }

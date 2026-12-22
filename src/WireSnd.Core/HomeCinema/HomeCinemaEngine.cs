@@ -72,6 +72,21 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>The native multichannel source currently carries stereo only, so it is upmixed like a stereo source.</summary>
         public bool StereoInNativeSource => Volatile.Read(ref stereoContent);
 
+        /// <summary>What the Auto preset takes the sound for, or null when it is off or real multichannel sound is playing.</summary>
+        public StereoContent? AutoContent
+        {
+            get
+            {
+                var u = upmixer ?? (StereoInNativeSource ? stereoUpmixer : null);
+                return u?.Settings.Mode == UpmixMode.Auto ? u.Content : (StereoContent?)null;
+            }
+        }
+
+        // The bass of plain stereo for the rears: taken before the upmix, which keeps the rears free of bass.
+        const double RearBassHz = 120;
+        readonly float rearBassGain;
+        readonly BiquadCascade rearBassLeft, rearBassRight;
+
         readonly BassManagementSettings bass;
         readonly bool fillBackLeft, fillBackRight;
         readonly float mainScale, fillScale;
@@ -215,6 +230,15 @@ namespace WireSnd.Core.HomeCinema
                     }
                 }
                 upmixer = new Upmixer(sound.Upmix, sampleRate, maxBlock);
+            }
+
+            if (sound.Upmix.Mode != UpmixMode.Direct && !stereoEverywhere && bass != null && bass.Enabled && bass.SharedHardwareSubwoofer)
+                rearBassGain = profile.Hardware.StereoRearBass * 0.01f;
+            if (rearBassGain > 0)
+            {
+                var low = FilterDesign.Design(FilterSpec.LowPass(RearBassHz, FilterFamily.Butterworth, 2), sampleRate).ToArray();
+                rearBassLeft = new BiquadCascade(low);
+                rearBassRight = new BiquadCascade(low);
             }
 
             // ---- routing
@@ -442,6 +466,17 @@ namespace WireSnd.Core.HomeCinema
             }
         }
 
+        void AddRearBass(float[][] buses, int n)
+        {
+            if (rearBassGain == 0) return;
+            float[] l = buses[Upmixer.SL], r = buses[Upmixer.SR];
+            for (int k = 0; k < n; k++)
+            {
+                l[k] += (float)rearBassLeft.Process((double)left[k]) * rearBassGain;
+                r[k] += (float)rearBassRight.Process((double)right[k]) * rearBassGain;
+            }
+        }
+
         static float Clean(float x) => float.IsNaN(x) || float.IsInfinity(x) ? 0 : x;
 
         static float PeakOf(float[] b, int n)
@@ -472,6 +507,7 @@ namespace WireSnd.Core.HomeCinema
             Array.Copy(l, left, n);
             Array.Copy(r, right, n);
             stereoUpmixer.Process(left, right, stereoOuts, n);   // always, so that its filters are settled at the crossfade
+            AddRearBass(stereoOuts, n);
             Expand(logical, n, true);
             Expand(stereoOuts, n, false);
             double target = stereoContent ? 1 : 0, start = stereoBlend;
@@ -538,6 +574,7 @@ namespace WireSnd.Core.HomeCinema
                     break;
             }
             upmixer.Process(left, right, upOuts, n);
+            AddRearBass(upOuts, n);
             for (int k = 0; k < n; k++) { mid[k] = 0.5f * (left[k] + right[k]); side[k] = 0.5f * (left[k] - right[k]); }
         }
     }

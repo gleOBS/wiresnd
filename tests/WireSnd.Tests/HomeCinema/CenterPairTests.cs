@@ -238,6 +238,47 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Contains("5.1", RoomLayout.Offered(jacks));
         }
 
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(50, 0.5)]
+        [InlineData(100, 1)]
+        public void StereoBassReachesTheRearsOnlyWhenAsked(int percent, double expected)
+        {
+            var p = Profile(0);
+            p.Hardware.StereoRearBass = percent;
+            string json = ProfileJson.Write(p);
+            Assert.Equal(percent > 0, json.Contains("stereoRearBass", StringComparison.Ordinal));
+            p = ProfileJson.Read(json).Profile;
+            Assert.Equal(percent, p.Hardware.StereoRearBass);
+            foreach (var layout in new[] { ChannelLayout.Stereo, ChannelLayout.Surround51Back })
+            {
+                var bass = PlayStereo(p, layout, 45);
+                Assert.InRange(bass[0], 0.95, 1.05);                         // the front keeps its own
+                Assert.InRange(bass[2], expected * 0.9 - 0.01, expected * 1.05 + 0.11);
+                Assert.True(PlayStereo(p, layout, 2000)[2] < PlayStereo(Profile(0), layout, 2000)[2] + 0.02);
+            }
+            // a real 5.1 track has LFE of its own and is left alone
+            Assert.Equal(Play(Profile(0), 0, 45)[0][2], Play(p, 0, 45)[0][2], 6);
+        }
+
+        /// <summary>RMS of the box channels, relative to the input, while the left channel alone plays a tone for two seconds.</summary>
+        static double[] PlayStereo(HomeCinemaProfile p, ChannelLayout layout, double hz)
+        {
+            var engine = new HomeCinemaEngine(p, Fs, layout);
+            const int frames = 96000, tail = 24000;
+            int ch = layout.Count;
+            var input = new float[frames * ch];
+            for (int i = 0; i < frames; i++) input[i * ch] = (float)(0.1 * Math.Sin(2 * Math.PI * hz * i / Fs));
+            var output = new[] { new float[frames * 4], new float[frames * 2] };
+            engine.Process(input, frames, output);
+            return Enumerable.Range(0, 4).Select(c =>
+            {
+                double sum = 0;
+                for (int i = frames - tail; i < frames; i++) sum += output[0][i * 4 + c] * (double)output[0][i * 4 + c];
+                return Math.Sqrt(2 * sum / tail) / 0.1;
+            }).ToArray();
+        }
+
         [Fact]
         public void PairIsOneDeviceWithTwoSpeakersOfARole()
         {

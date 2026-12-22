@@ -19,6 +19,10 @@ namespace WireSnd.Core.HomeCinema
         MusicAmbience,
         /// <summary>Centre extraction only in the voice band; optional quiet fill of all speakers for mono speech.</summary>
         VoiceSurround,
+        /// <summary>Adaptive Cinema whose centre, width and rears follow the content (<see cref="ContentDetector"/>): speech goes
+        /// to the centre, music keeps a wide front, everything else gets more of the rears. The band edges, the filters and the
+        /// rear delay come from the settings; the levels are its own.</summary>
+        Auto,
     }
 
     /// <summary>
@@ -105,6 +109,16 @@ namespace WireSnd.Core.HomeCinema
             public double Focus, Ambience;
         }
 
+        // Auto: the levels for mixed content (films, games), speech and music
+        static readonly double[] AutoFocus = { 0.7, 1, 0.35 }, AutoKeep = { 0.4, 0.15, 0.8 };
+        static readonly double[] AutoRear = { Gain(-2), Gain(-9), Gain(-4) }, AutoFill = { Gain(-14), Gain(-20), Gain(-10) };
+        static double Gain(double db) => Math.Pow(10, db / 20);
+
+        readonly ContentDetector content;
+        int contentKind;
+        /// <summary>What Auto takes the sound for; Mixed in the other modes. Any thread.</summary>
+        public StereoContent Content => (StereoContent)System.Threading.Volatile.Read(ref contentKind);
+
         readonly Band[] bands;
         readonly Crossover.Splitter splitL, splitR;
         readonly float[][] bandL, bandR;
@@ -126,7 +140,8 @@ namespace WireSnd.Core.HomeCinema
             relCoef = Math.Exp(-1000.0 / (Settings.ReleaseMs * sampleRate));
 
             var u = Settings;
-            bool three = u.Mode == UpmixMode.AdaptiveCinema || u.Mode == UpmixMode.VoiceSurround;
+            bool three = u.Mode == UpmixMode.AdaptiveCinema || u.Mode == UpmixMode.VoiceSurround || u.Mode == UpmixMode.Auto;
+            if (u.Mode == UpmixMode.Auto) content = new ContentDetector(sampleRate);
             if (three)
             {
                 var x = new Crossover(sampleRate, new[] { u.BandLowHz, u.BandHighHz }, FilterFamily.LinkwitzRiley, 4);
@@ -138,6 +153,7 @@ namespace WireSnd.Core.HomeCinema
                 double[] focus = u.Mode == UpmixMode.VoiceSurround
                     ? new[] { 0.0, u.DialogFocus, 0.0 }
                     : new[] { u.DialogFocus * u.LowBandIntensity, u.DialogFocus * u.MidBandIntensity, u.DialogFocus * u.HighBandIntensity };
+                if (content != null) focus = new[] { u.LowBandIntensity, u.MidBandIntensity, u.HighBandIntensity };
                 double[] amb = u.Mode == UpmixMode.VoiceSurround ? new[] { 0.0, 1.0, 1.0 } : new[] { u.LowBandIntensity, u.MidBandIntensity, u.HighBandIntensity };
                 for (int k = 0; k < 3; k++) bands[k] = new Band { Focus = focus[k], Ambience = amb[k] };
             }
@@ -225,6 +241,20 @@ namespace WireSnd.Core.HomeCinema
                 bl = oneL; br = oneR;
             }
 
+            double focus = 1;   // the strength of Focus, which the other modes have in the band already
+            if (content != null)
+            {
+                for (int i = 0; i < n; i++) content.Add(bl[1][i], br[1][i]);
+                double speech = content.Speech, music = content.Music, mixed = 1 - speech - music;
+                double Blend(double[] v) => v[0] * mixed + v[1] * speech + v[2] * music;
+                focus = Blend(AutoFocus);
+                keep = Blend(AutoKeep);
+                rg = Blend(AutoRear);
+                fill = Blend(AutoFill);
+                System.Threading.Volatile.Write(ref contentKind,
+                    (int)(speech > 0.6 ? StereoContent.Speech : music > 0.6 ? StereoContent.Music : StereoContent.Mixed));
+            }
+
             Array.Clear(s, 0, n);
             Array.Clear(f, 0, n);
             for (int k = 0; k < bands.Length; k++)
@@ -239,7 +269,7 @@ namespace WireSnd.Core.HomeCinema
                     b.ELR = l * r + (b.ELR - l * r) * winCoef;
                     double e = b.ELL + b.ERR;
                     double c = e > 1e-12 ? 2 * b.ELR / e : 0;
-                    double target = c <= u.Sensitivity ? 0 : (c - u.Sensitivity) / (1 - u.Sensitivity) * b.Focus;
+                    double target = c <= u.Sensitivity ? 0 : (c - u.Sensitivity) / (1 - u.Sensitivity) * b.Focus * focus;
                     b.W = target > b.W ? target + (b.W - target) * attCoef : target + (b.W - target) * relCoef;
 
                     double m = 0.5 * (l + r), side = 0.5 * (l - r);
