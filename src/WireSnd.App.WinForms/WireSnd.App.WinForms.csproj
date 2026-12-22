@@ -9,7 +9,7 @@
     <ApplicationIcon>WireSnd.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>0.3.0</Version>
-    <InformationalVersion>0.3.0-beta</InformationalVersion>
+    <InformationalVersion>0.3.0</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

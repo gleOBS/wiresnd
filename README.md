@@ -134,8 +134,8 @@ Firewall rules are limited to the local subnet.
 
 *Taken with a demo profile and no audio devices, so every speaker is marked "!".*
 
-Release 0.2.0 does not have this mode yet. The 0.3.0-beta build is the **WireSnd-exe** artifact of the latest successful
-run on the [Actions](../../actions/workflows/ci.yml) page (GitHub sign-in required).
+Available since release 0.3.0. The sound of this version has not been checked on real speakers yet, so start at a low
+volume.
 
 1. In Windows, make a separate silent output that is not one of your speakers the default device and set it to 5.1,
    48 kHz. WireSnd captures the sound from it and does not install a virtual device.
