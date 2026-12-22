@@ -23,7 +23,11 @@ namespace WireSnd.Tests
             public string DeviceId => "fake";
             public event CaptureCallback Data;
             public event Action<Exception> Failed { add { } remove { } }
-            public void Start() { }
+            public bool FailOnStart { get; set; }
+            public void Start()
+            {
+                if (FailOnStart) throw new InvalidOperationException("capture failed to start");
+            }
             public void Push(float[] s, int frames, long hostNs) => Data?.Invoke(s, frames, hostNs, CaptureFlags.None);
             public bool HasListeners => Data != null;
             public void Dispose() { Interlocked.Increment(ref Disposed); }

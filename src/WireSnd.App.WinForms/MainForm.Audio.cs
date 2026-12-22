@@ -172,7 +172,13 @@ namespace WireSnd.App.WinForms
             if (s == null) return;
             var cap = MakeCapture();
             try { s.SetCapture(cap); }
-            catch (Exception ex) { AppLog.Write("SetCapture: " + ex); }
+            catch (Exception ex)
+            {
+                AppLog.Write("SetCapture: " + ex);
+                // Start can throw before the worker can raise Failed. The replacement
+                // is already attached, so use the same fallback or retry path.
+                if (s == source) CaptureFailed(cap, ex);
+            }
         }
 
         void CaptureFailed(IAudioCapture c, Exception ex)

@@ -75,6 +75,34 @@ namespace WireSnd.Tests
             }
         }
 
+        [Fact]
+        public void FailedCaptureStartCanBeDetachedAndRetriedOnTheSameStream()
+        {
+            var original = new Kit.PushCapture();
+            var failed = new Kit.PushCapture { FailOnStart = true };
+            var retry = new Kit.PushCapture();
+            using (var src = new SourceNode(original, "swap", Kit.Ports()))
+            {
+                src.Start();
+                uint stream = src.StreamId;
+                Assert.Throws<InvalidOperationException>(() => src.SetCapture(failed));
+                Assert.False(original.HasListeners);
+                Assert.Equal(1, original.Disposed);
+                Assert.True(failed.HasListeners);
+
+                // Same sequence as CaptureFailed and the next recovery tick.
+                src.SetCapture(null);
+                Assert.False(failed.HasListeners);
+                Assert.Equal(1, failed.Disposed);
+                src.SetCapture(retry);
+                Assert.True(retry.HasListeners);
+                Assert.Equal(stream, src.StreamId);
+            }
+            Assert.Equal(1, failed.Disposed);
+            Assert.Equal(1, retry.Disposed);
+            Assert.False(retry.HasListeners);
+        }
+
         // ---- 4: levels ----
 
         [Fact]
