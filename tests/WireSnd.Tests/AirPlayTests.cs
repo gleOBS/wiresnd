@@ -956,7 +956,49 @@ namespace WireSnd.Tests
             }
         }
 
+        /// <summary>
+        /// The receiver drops sound that is more than half a second late, so a machine that freezes for that long makes the
+        /// session shorter by design. Only then the session is played again; a short session without a freeze is a failure.
+        /// </summary>
         static void RunFullSession(bool encrypted, bool compressed)
+        {
+            for (int attempt = 1; ; attempt++)
+                using (var stall = new StallWatch())
+                    if (PlayFullSession(encrypted, compressed, stall, attempt < 4)) return;
+        }
+
+        /// <summary>The longest time for which this process did not run.</summary>
+        sealed class StallWatch : IDisposable
+        {
+            readonly Thread thread;
+            volatile bool stop;
+            long longest;
+
+            public StallWatch()
+            {
+                thread = new Thread(Watch) { IsBackground = true, Name = "stall watch" };
+                thread.Start();
+            }
+
+            public long LongestMs => Interlocked.Read(ref longest);
+
+            void Watch()
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                for (long last = 0; !stop;)
+                {
+                    Thread.Sleep(5);
+                    long now = clock.ElapsedMilliseconds;
+                    if (now - last > longest) Interlocked.Exchange(ref longest, now - last);
+                    last = now;
+                }
+            }
+
+            public void Dispose() { stop = true; thread.Join(); }
+        }
+
+        /// <summary>False when the machine froze during the session and it may be played again.</summary>
+        static bool PlayFullSession(bool encrypted, bool compressed, StallWatch stall, bool mayRepeat)
         {
             var gate = new APGate(); var sink = new APSink();
             using (var rig = APUtil.NewRig(gate, sink))
@@ -984,7 +1026,9 @@ namespace WireSnd.Tests
                     Stream(c, sink.Last, N, seq0, ts0, compressed, lost, rec, true, out var expected);
                     var ses = sink.Last;
                     Assert.NotNull(ses);
-                    Assert.True(APUtil.WaitFor(() => ses.Frames >= N * 352, 8000), "frames received: " + ses.Frames);
+                    bool complete = APUtil.WaitFor(() => ses.Frames >= N * 352, 8000);
+                    if (!complete && mayRepeat && stall.LongestMs >= 400) return false;
+                    Assert.True(complete, "frames received: " + ses.Frames + ", longest freeze " + stall.LongestMs + " ms");
                     var got = ses.Snapshot();
                     for (int i = 0; i < N; i++)
                     {
@@ -997,6 +1041,7 @@ namespace WireSnd.Tests
                     Assert.True(APUtil.WaitFor(() => ses.Closed, 2000));
                 }
             }
+            return true;
         }
 
         [Fact]

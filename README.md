@@ -148,7 +148,7 @@ run on the [Actions](../../actions/workflows/ci.yml) page (GitHub sign-in requir
 | Auto | Recognises speech, music or film in stereo and smoothly adjusts the centre and the surround |
 | Surround | Spreads stereo over the speakers the same way for any content |
 | Stereo on all speakers | The same stereo at the front and at the back |
-| Night | Quieter peaks, clearer speech |
+| Night | Surround with the loud parts turned down |
 
 The surround presets pass real multichannel sound to its own channels. Advanced settings hold dialogue, bass and surround
 levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
