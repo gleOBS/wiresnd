@@ -79,7 +79,20 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>The bass goes to the front speakers of a system without an LFE input, and there are rear ones to add it to.</summary>
-        public static bool CanFeedRears(HomeCinemaProfile p) => FrontBass(p) != null && Outputs(p, RearRoles.Contains).Count > 0;
+        public static bool CanFeedRears(HomeCinemaProfile p) => CanFeedRears(p, out _);
+
+        public static bool CanFeedRears(HomeCinemaProfile p, out bool manual)
+        {
+            manual = false;
+            if (FrontBass(p) == null) return false;
+            var rears = Outputs(p, RearRoles.Contains);
+            // A direct route can carry its own gain, polarity, filters and delay.
+            // The shared control must neither overwrite it nor add a parallel feed.
+            manual = p.Routing.Links.Any(link => !link.Bypass && link.Action != LinkAction.Suppress &&
+                link.Id?.StartsWith(LinkPrefix, StringComparison.Ordinal) != true &&
+                (link.From == p.Bass.BassBusId || link.From == p.Bass.LfeInputId) && rears.Contains(link.To));
+            return rears.Count > 0 && !manual;
+        }
 
         /// <summary>How much of the bass (LFE) the rear speakers get, in percent of the front level.</summary>
         public static int RearShare(HomeCinemaProfile p)

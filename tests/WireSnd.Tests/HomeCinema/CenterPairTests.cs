@@ -191,6 +191,25 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(0, BassManagement.RearShare(p));
         }
 
+        [Theory]
+        [InlineData("BASS")]
+        [InlineData("LFE")]
+        public void RearShareDoesNotDoubleAManualBassFeed(string from)
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            var link = p.Routing.Send(from, "rl:2", -6);
+            link.DelayMs = 3;
+            string before = ProfileJson.Write(p);
+            double level = Play(p, 3, 50)[0][2];
+            Assert.True(level > 0.1);
+            BassManagement.SetRearShare(p, 100);
+            Assert.Equal(level, Play(p, 3, 50)[0][2], 6);
+            Assert.False(BassManagement.CanFeedRears(p));
+            Assert.Equal(before, ProfileJson.Write(p));
+            p.Routing.Links.Remove(link);
+            Assert.True(BassManagement.CanFeedRears(p));
+        }
+
         [Fact]
         public void RearLfeNeedsRearsAndASharedSubwoofer()
         {

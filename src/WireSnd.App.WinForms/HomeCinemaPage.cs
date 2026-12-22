@@ -478,6 +478,7 @@ namespace WireSnd.App.WinForms
             profile.Routing = g;
             profile.Bass = bass;
             rearBass.Value = BassManagement.RearShare(profile);
+            UpdateRearBassControl();
             DropStaleAttempt();
             if (profile.Hardware.Devices.Any(d => d.Assignments.Count == 0))
             {

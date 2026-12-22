@@ -202,13 +202,22 @@ namespace WireSnd.App.WinForms
                 if (c is FlowLayoutPanel) c.MaximumSize = new Size(w, 0);
         }
 
+        void UpdateRearBassControl()
+        {
+            rearBass.Enabled = BassManagement.CanFeedRears(profile, out bool manual);
+            fields["hc.rearBass"].Text = rearBass.AccessibleName = L.T(manual ? "hc.rearBassManual" : "hc.rearBass");
+            rearBass.Visible = !manual;
+        }
+
         void MixerTexts()
         {
             foreach (var entry in fields)
             {
+                if (entry.Key == "hc.rearBass") continue;
                 entry.Value.Text = L.T(entry.Key);
                 entry.Value.Parent.Controls[1].AccessibleName = entry.Value.Text;
             }
+            UpdateRearBassControl();
             speaker.AccessibleName = selectedMeter.AccessibleName = L.T("hc.speaker");
             perChannel.Text = L.T("hc.perChannel");
             perChannel.Enabled = calibration == null;
@@ -303,7 +312,7 @@ namespace WireSnd.App.WinForms
             expansion.Value = hw.SurroundFill;
             centerStereo.Value = hw.CenterStereo;
             rearBass.Value = BassManagement.RearShare(profile);
-            rearBass.Enabled = BassManagement.CanFeedRears(profile);
+            UpdateRearBassControl();
             centerStereo.Enabled = hw.Devices.Any(d => Speakers.CenterPair(Speakers.Describe(profile, d), out _, out _));
             subLevel.Enabled = positions.Any(p => p.Role == "LFE") || profile.Bass == null || profile.Bass.Destinations.Count > 0;
             dialogLevel.Enabled = positions.Any(p => p.Role == "FC");
