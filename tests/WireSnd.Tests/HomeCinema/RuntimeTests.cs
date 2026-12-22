@@ -265,6 +265,34 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
+        public void DelayedProgramAudioExpiresWhileTestingAChannel()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            profile.Hardware.Devices[0].Trim(0).DelayMs = 100;
+            var cap = new MockCapture();
+            var master = new MockOutput("master", 4);
+            using var runtime = new HomeCinemaRuntime(profile, cap, new IMultichannelOutput[] { master, new MockOutput("b", 2) });
+            runtime.Start();
+            var silence = new float[960];
+            void Feed(int blocks)
+            {
+                for (int i = 0; i < blocks; i++) { cap.Push(silence, 480); master.Pull(480); }
+            }
+            Feed(20);
+            cap.Push(Enumerable.Repeat(0.25f, 960).ToArray(), 480);
+            master.Pull(480);
+            Feed(6); // the burst is now in the alignment and trim delay lines
+            Assert.Equal(0, Hc.Peak(master.Channel(0)));
+            runtime.Test = new ChannelTest(profile.Hardware, 48000, -30) { AutoAdvance = false };
+            Feed(100);
+            Assert.True(Hc.Peak(master.Channel(0)) > 0);
+            runtime.Test = null;
+            master.Played.Clear();
+            Feed(40);
+            Assert.InRange(Hc.Peak(master.Channel(0)), 0, 0.00001);
+        }
+
+        [Fact]
         public void ChannelTestPlaysOneChannelAtATimeThenTheSourceComesBack()
         {
             var profile = DefaultProfiles.OwnerSetup();
@@ -471,6 +499,10 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(0, Hc.AllocatedBytes(Pump));
             Assert.True(Hc.AllFinite(main) && Hc.AllFinite(other));
             Assert.True(Hc.TailRms(main) > 0.01 && Hc.TailRms(other) > 0.01);
+            runtime.Test = new ChannelTest(DefaultProfiles.OwnerSetup().Hardware, 48000, -30) { AutoAdvance = false };
+            Pump();
+            Assert.Equal(0, Hc.AllocatedBytes(Pump));
+            Assert.Equal(0, Hc.Peak(other));
         }
     }
 }

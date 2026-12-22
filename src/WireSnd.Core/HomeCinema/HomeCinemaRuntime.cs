@@ -224,11 +224,19 @@ namespace WireSnd.Core.HomeCinema
             var t = Volatile.Read(ref test);
             var measurement = t as LatencyCalibration;
             bool muted = Engine.Muted;
-            if (t != null && !muted && !t.Done && (measurement == null || measurement.RecordedFrames > 0))
-                t.Fill(dev, n);
-            else if (AuditionOnly || measurement != null || t != null && muted)
+            bool audition = AuditionOnly;
+            bool playTest = t != null && !muted && !t.Done && (measurement == null || measurement.RecordedFrames > 0);
+            if (playTest || audition || measurement != null || t != null && muted)
             {
-                for (int d = 0; d < dev.Length; d++) Array.Clear(dev[d], 0, n * devChannels[d]);
+                // Keep delay lines and filters moving while the program is replaced.
+                // Feed silence so content from the test interval cannot play afterwards.
+                if (!audition)
+                {
+                    Array.Clear(src, 0, n * srcChannels);
+                    Engine.Process(src, n, dev);
+                }
+                if (playTest) t.Fill(dev, n);
+                else for (int d = 0; d < dev.Length; d++) Array.Clear(dev[d], 0, n * devChannels[d]);
             }
             else Engine.Process(src, n, dev);
             for (int d = 1; d < bridges.Length; d++) bridges[d].Write(dev[d], n);
