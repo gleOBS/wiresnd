@@ -174,7 +174,9 @@ namespace WireSnd.App.WinForms
                 if (!settings.CinemaMode && WizardWanted) RunWizard();   // the first start: a few questions instead of a page of switches
                 if (IsDisposed || Disposing) return;   // Exit in the tray while the wizard was open
                 if (manageFirewall) CheckFirewall();
-                if (!rolesStarted) ApplyRoles();
+                if (rolesStarted) return;
+                ApplyRoles();
+                PlayCinemaAtLaunch();
             };
         }
 

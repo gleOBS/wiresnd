@@ -233,7 +233,7 @@ namespace WireSnd.App.WinForms
             solo.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.solo");
             applyTrim.Text = tuning.Controls[tuning.Controls.Count - 1].Text = L.T("hc.applyMix");
             bool normal = step == 0 && profile.Hardware.Devices.Count > 0;
-            pathText.Visible = strip.Visible = tuning.Visible = devicesOpen.Visible = delaysOpen.Visible = normal;
+            chkAutoPlay.Visible = pathText.Visible = strip.Visible = tuning.Visible = devicesOpen.Visible = delaysOpen.Visible = normal;
             devicesBox.Visible = normal && devicesOpen.Checked;
             delays.Visible = step == 4 || normal && delaysOpen.Checked;
             tuning.Enabled = normal && calibration == null && !waitingForDevice && !Starting;

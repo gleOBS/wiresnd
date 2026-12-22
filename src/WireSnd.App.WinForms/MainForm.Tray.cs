@@ -205,7 +205,13 @@ namespace WireSnd.App.WinForms
             if (!Visible) tray?.ShowBalloonTip(5000, L.T("nav.cinema"), text, ToolTipIcon.Warning);
         }
 
-        /// <summary>Started in the tray, the cinema does not start by itself.</summary>
+        void PlayCinemaAtLaunch()
+        {
+            if (settings.CinemaMode && settings.CinemaAutoPlay) homeCinema.PlayAtLaunch();
+            if (!Visible && !homeCinema.Active) CinemaReadyHint();
+        }
+
+        /// <summary>Started in the tray without the automatic start, the cinema waits for a click.</summary>
         void CinemaReadyHint()
         {
             if (settings.CinemaHintShown || !settings.CinemaMode || homeCinema.OutputCount == 0) return;
@@ -268,7 +274,7 @@ namespace WireSnd.App.WinForms
                 if (!IsHandleCreated) CreateHandle();
                 rolesStarted = true;
                 BeginInvoke(new Action(() => ApplyRoles()));
-                BeginInvoke(new Action(CinemaReadyHint));
+                BeginInvoke(new Action(PlayCinemaAtLaunch));
                 value = false;
             }
             base.SetVisibleCore(value);

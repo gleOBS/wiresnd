@@ -759,3 +759,4 @@ set.damaged=The settings file was damaged and there is no good copy. Default set
 set.recovered=The settings file was damaged or missing, so the previous copy was loaded. Phone playback is off and allowed devices have to be allowed again.
 hc.rearBass=LFE to the rears, %
 hc.rearBassManual=Rear LFE is set in the router
+hc.autoPlay=Play as soon as WireSnd starts

@@ -39,6 +39,7 @@ namespace WireSnd.App.WinForms
         readonly Button btnStart = new Button { AutoSize = true, Tag = "primary" };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
+        readonly CheckBox chkAutoPlay = new CheckBox { AutoSize = true };
         readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
         readonly Label lblTest = new Label { AutoEllipsis = true, UseMnemonic = false };
         readonly Label lblMic = new Label { AutoSize = true };
@@ -110,6 +111,17 @@ namespace WireSnd.App.WinForms
             else StartRuntime();
         }
 
+        /// <summary>Starts with the program. A device that is not there yet (a TV that is off) is waited for, as after a loss.</summary>
+        public void PlayAtLaunch()
+        {
+            EnsureDevices();
+            var devices = profile.Hardware.Devices;
+            if (Active || step != 0 || devices.Count == 0 || string.IsNullOrEmpty(endpoints.Source) ||
+                devices.Any(d => string.IsNullOrEmpty(endpoints.Output(d)))) return;
+            StopRuntime(L.T("hc.waitDevice"), log: false, wait: true);
+            Retry();
+        }
+
         public void EnsureDevices()
         {
             if (initialized) return;
@@ -151,11 +163,17 @@ namespace WireSnd.App.WinForms
             tests.Controls.AddRange(new Control[] { Row(map, strip), Row(btnTest, btnNext), lblTest });
             delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), perChannel });
             txtStatus.Height = 62;
-            root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), pathText, lblNote,
+            root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), chkAutoPlay, pathText, lblNote,
                 Row(cmbPreset, lblVolume), Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
                 devicesOpen, devicesBox, delaysOpen, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
+            chkAutoPlay.Checked = settings.CinemaAutoPlay;
+            chkAutoPlay.CheckedChanged += (s, e) =>
+            {
+                settings.CinemaAutoPlay = chkAutoPlay.Checked;
+                settings.Save();
+            };
             btnStart.Click += (s, e) => Toggle();
             retryTimer.Tick += (s, e) => Retry();
             trkVolume.ValueChanged += (s, e) =>
@@ -261,6 +279,7 @@ namespace WireSnd.App.WinForms
             cmbPreset.AccessibleName = lblPreset.Text;
             trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
+            chkAutoPlay.Text = L.T("hc.autoPlay");
             btnStart.Text = L.T(Active ? "hc.stop" : "hc.start");
             btnLoad.Text = L.T("hc.load");
             btnTest.Text = L.T(runtime?.Test is ChannelTest ? "hc.testStop" : "hc.testStart");
@@ -347,14 +366,7 @@ namespace WireSnd.App.WinForms
             try { devices = WasapiDevices.RenderDevices(); }
             catch (Exception e) { Status(DeviceError(e)); }
             if (devices != null || rebuilding)
-            {
-                devices = devices ?? new List<AudioDeviceInfo>();
-                availableOutputs.Clear();
-                foreach (var device in devices) availableOutputs.Add(device.Id);
-                Fill(cmbCapture, devices, endpoints.Source);
-                for (int i = 0; i < cmbOutputs.Count; i++)
-                    Fill(cmbOutputs[i], devices, endpoints.Output(profile.Hardware.Devices[i]));
-            }
+                FillEndpoints(devices ?? new List<AudioDeviceInfo>());
             try
             {
                 var mics = WasapiDevices.CaptureDevices();
@@ -367,6 +379,17 @@ namespace WireSnd.App.WinForms
                 Status(DeviceError(e));
             }
         }
+
+        void FillEndpoints(List<AudioDeviceInfo> devices)
+        {
+            availableOutputs.Clear();
+            foreach (var device in devices) availableOutputs.Add(device.Id);
+            Fill(cmbCapture, devices, endpoints.Source);
+            for (int i = 0; i < cmbOutputs.Count; i++)
+                Fill(cmbOutputs[i], devices, endpoints.Output(profile.Hardware.Devices[i]));
+        }
+
+        bool EndpointMissing => cmbCapture.SelectedItem is MissingEndpoint || cmbOutputs.Any(c => c.SelectedItem is MissingEndpoint);
 
         static void Fill(ComboBox cmb, List<AudioDeviceInfo> devices, string selectedId)
         {
@@ -712,7 +735,8 @@ namespace WireSnd.App.WinForms
 
         void Refuse(string key)
         {
-            Status(L.T(key));
+            if (waitingForDevice) StopRuntime(L.T(key));   // waiting cannot repair a wrong choice
+            else Status(L.T(key));
             ShowDevices();
         }
 
@@ -783,6 +807,13 @@ namespace WireSnd.App.WinForms
             if (!waitingForDevice || Running) { retryTimer.Stop(); return; }
             if (multiroomBusy()) { StopRuntime(L.T("hc.multiroomBusy")); return; }
             if (Choosing(this)) return;   // the next tick tries again after the list closes
+            if (EndpointMissing)
+            {
+                // The lists were filled while the device was away: it has to be looked for again.
+                try { FillEndpoints(WasapiDevices.RenderDevices()); }
+                catch (Exception e) { AppLog.Write("Home Cinema devices: " + e.Message); return; }
+                if (EndpointMissing) return;
+            }
             StartRuntime();
         }
 

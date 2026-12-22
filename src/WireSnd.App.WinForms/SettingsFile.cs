@@ -18,6 +18,7 @@ namespace WireSnd.App.WinForms
         {
             "GroupKeyDpapi", "Source", "Sink", "CaptureId", "CaptureMode", "SourceIp", "LastSourceIp", "Bitrate",
             "DelayAuto", "DelayMs", "FirewallAsked", "FirewallPath", "CloseToTray", "TrayHintShown", "CinemaHintShown", "DarkTheme", "CinemaMode",
+            "CinemaAutoPlay",
             "ResumeSource", "ResumeSink", "LastPage", "CinemaDb", "LegacyUi", "WizardDone", "PlayersAdvanced", "Language",
             "OutputId", "TrimMs", "RoomId", "RoomName", "Volume", "Muted", "InputsEnabled", "InputAirPlay", "InputDlna",
             "InputBluetooth", "InputName", "InputOutputId", "InputOnlyAllowed", "InputRuleCount",

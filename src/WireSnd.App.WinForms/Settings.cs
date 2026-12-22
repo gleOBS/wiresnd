@@ -71,6 +71,7 @@ namespace WireSnd.App.WinForms
         public bool CloseToTray = true;                // the close button hides the window; "Выход" in the tray menu quits
         public bool TrayHintShown;                     // the "still running in the tray" balloon is shown once
         public bool CinemaHintShown;                   // the "press Play" balloon after a start in the tray is shown once
+        public bool CinemaAutoPlay;                    // Home Cinema plays as soon as the program starts
         public bool DarkTheme, CinemaMode, ResumeSource, ResumeSink;
         public int LastPage, CinemaDb = -20;
         public bool LegacyUi;                          // the classic window without styling; false = the modern one
@@ -144,6 +145,7 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("CinemaHintShown", out v)) s.CinemaHintShown = v == "1";
                 if (d.TryGetValue("DarkTheme", out v)) s.DarkTheme = v == "1";
                 if (d.TryGetValue("CinemaMode", out v)) s.CinemaMode = v == "1";
+                if (d.TryGetValue("CinemaAutoPlay", out v)) s.CinemaAutoPlay = v == "1";
                 if (d.TryGetValue("ResumeSource", out v)) s.ResumeSource = v == "1";
                 if (d.TryGetValue("ResumeSink", out v)) s.ResumeSink = v == "1";
                 if (d.TryGetValue("LastPage", out v)) s.LastPage = Int(v, 0, 0, 6);
@@ -260,6 +262,7 @@ namespace WireSnd.App.WinForms
                     "CinemaHintShown=" + (CinemaHintShown ? "1" : "0"),
                     "DarkTheme=" + (DarkTheme ? "1" : "0"),
                     "CinemaMode=" + (CinemaMode ? "1" : "0"),
+                    "CinemaAutoPlay=" + (CinemaAutoPlay ? "1" : "0"),
                     "ResumeSource=" + (ResumeSource ? "1" : "0"),
                     "ResumeSink=" + (ResumeSink ? "1" : "0"),
                     "LastPage=" + LastPage.ToString(CultureInfo.InvariantCulture),
