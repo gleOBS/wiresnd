@@ -47,5 +47,21 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WireSnd-exe
-          path: src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe
+          path: |
+            src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe
+            src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe.config
           if-no-files-found: error
+
+      # The window itself, without audio devices: every page opens, responds and closes.
+      - name: Open every page
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./tests/ui-smoke/run.ps1 -Exe src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe -Out ui
+
+      - name: Upload pictures of the window
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window
+          path: ui/*.png
+          if-no-files-found: warn
