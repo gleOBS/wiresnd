@@ -205,11 +205,13 @@ namespace WireSnd.App.WinForms
 
         void UpdateRearBassControl()
         {
-            rearBass.Enabled = BassManagement.CanFeedRears(profile, out bool manual);
+            // Enabled reads false while the whole block is off during a start, so it cannot tell what was set here
+            bool canFeed = BassManagement.CanFeedRears(profile, out bool manual);
+            rearBass.Enabled = canFeed;
             fields["hc.rearBass"].Text = rearBass.AccessibleName = L.T(manual ? "hc.rearBassManual" : "hc.rearBass");
             rearBass.Visible = !manual;
             // the engine adds it only when the front speakers feed a shared subwoofer
-            stereoBass.Enabled = (rearBass.Enabled || manual) && profile.Bass != null && profile.Bass.Enabled && profile.Bass.SharedHardwareSubwoofer;
+            stereoBass.Enabled = (canFeed || manual) && profile.Bass != null && profile.Bass.Enabled && profile.Bass.SharedHardwareSubwoofer;
         }
 
         void MixerTexts()

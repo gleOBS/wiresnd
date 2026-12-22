@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 1102](https://img.shields.io/badge/tests-1102-brightgreen)
+![Tests: 1109](https://img.shields.io/badge/tests-1109-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -38,7 +38,8 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
 
 **Home Cinema (preview)**
 - One PC plays 2.0 to 7.1 through several Windows outputs at once, for example a sound card and an HDMI TV.
-- Setup wizard, channel test, delay measurement with a microphone, saved profiles.
+- Real 5.1/7.1 keeps its channels, surround for stereo is computed. The Auto preset follows speech, music and film.
+- Setup wizard, channel test, delay measurement with a microphone, saved profiles, start together with the program.
 
 **Security**
 - With a group key, WireSnd authenticates control traffic and encrypts audio. Only PCs with that key can join or control the group.
@@ -102,6 +103,7 @@ Protocol and algorithms in detail: [docs/architecture.md](docs/architecture.md).
 | Several outputs on one PC, recovery of an output that disappeared | Work |
 | iPhone, AirPlay | Plays |
 | Android 11 phone, BubbleUPnP, DLNA | Plays |
+| Home Cinema 0.3.3: Realtek 4.0 (Logitech Z-540) and a Samsung TV over HDMI as the centre | Channels in their places, delays measured with a microphone, a 5.1 source reaches the rears |
 
 Not yet confirmed on real devices: Bluetooth (simulated only), Windows "Cast to device", blocking a phone during
 playback, discovery when broadcast is blocked, Windows 7, 150 % display scaling. The offset between rooms was judged by
@@ -134,8 +136,9 @@ Firewall rules are limited to the local subnet.
 
 *Taken with a demo profile and no audio devices, so every speaker is marked "!".*
 
-Available since release 0.3.0. The sound of this version has not been checked on real speakers yet, so start at a low
-volume.
+Checked on one set: four speakers with a shared subwoofer and a TV over HDMI. Other layouts, such as 7.1, have not been
+tried on real speakers. Start at a low volume. With a TV in the layout the sound comes about 130 ms late: a player can
+compensate for it in video, in games it can be noticeable.
 
 1. In Windows, make a separate silent output that is not one of your speakers the default device and set it to 5.1,
    48 kHz. WireSnd captures the sound from it and does not install a virtual device.
@@ -153,8 +156,8 @@ volume.
 The surround presets pass real multichannel sound to its own channels. Advanced settings hold dialogue, bass and surround
 levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
 
-The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. The
-[hardware results](docs/home-cinema/HARDWARE-TESTS.md) were measured on an earlier version.
+The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. See also the
+[hardware results](docs/home-cinema/HARDWARE-TESTS.md).
 
 ## Build and test
 

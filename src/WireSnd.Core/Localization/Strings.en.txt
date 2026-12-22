@@ -183,6 +183,7 @@ hc.loopback=The source is also an output: the sound would loop back. Choose anot
 hc.measure=Measure delays
 hc.measureApplied=Delays measured and applied.
 hc.measureNeedsRun=Start Home Cinema first, then measure the delays.
+hc.measureSpread=The delays were not applied: speakers of one device differ by more than {0} ms, so the microphone probably caught a reflection. Move it away from walls and measure again.
 hc.measured={0}: {1} ms (confidence {2})
 hc.measuring=Measuring: please keep quiet, a short sweep plays on each device in turn…
 hc.menu=Home Cinema…

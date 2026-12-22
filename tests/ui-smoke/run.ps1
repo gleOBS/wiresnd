@@ -15,6 +15,7 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
 }
 '@
+Add-Type -Path (Join-Path $PSScriptRoot 'Wheel.cs')
 $data = Join-Path $env:APPDATA 'WireSnd'
 New-Item -ItemType Directory -Force $data, $Out | Out-Null
 $pages = @(
@@ -60,6 +61,10 @@ foreach ($language in 'en', 'ru') {
         $handle = [IntPtr]$control.Current.NativeWindowHandle
         [void][Win]::PostMessage($handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
         Start-Sleep -Milliseconds 700
+      }
+      if ($p.Down) {
+        $problem = [Wheel]::Check($app.MainWindowHandle, $handle)
+        if ($problem) { $bad += "$name`: $problem" } else { Write-Host "$name`: the wheel scrolls" }
       }
       for ($h = $handle; $p.Down -and $h -ne [IntPtr]::Zero; $h = [Win]::GetParent($h)) {
         [void][Win]::SendMessage($h, 0x115, [IntPtr]7, [IntPtr]::Zero)   # WM_VSCROLL, SB_BOTTOM

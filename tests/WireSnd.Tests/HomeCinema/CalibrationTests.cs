@@ -86,6 +86,76 @@ namespace WireSnd.Tests.HomeCinema
             Assert.Equal(0, r[1].LatencyMs, 1);
         }
 
+        /// <summary>Per-channel measurement of one four-channel card: every channel arrives directly at 5 ms with
+        /// <paramref name="direct"/>, and again from a wall after its own extra delay with <paramref name="reflected"/>.</summary>
+        static (LatencyCalibration Cal, HardwareProfile Hw) QuadRoom(double[] directMs, double[] wallMs, double direct, double reflected, double noise)
+        {
+            var hw = DefaultProfiles.OwnerSetup().Hardware;
+            hw.Devices.RemoveAt(1);
+            var cal = new LatencyCalibration(hw, 48000, bridgeMs: 0, levelDbfs: -24, perChannel: true);
+            var data = new float[cal.TotalFrames * 4];
+            cal.Fill([data], cal.TotalFrames);
+            var rnd = new Random(5);
+            var mic = new float[cal.TotalFrames + 9600];
+            for (int i = 0; i < mic.Length; i++) mic[i] = (float)((rnd.NextDouble() * 2 - 1) * noise);
+            for (int c = 0; c < 4; c++)
+            {
+                int first = (int)Math.Round(directMs[c] * 48), wall = first + (int)Math.Round(wallMs[c] * 48);
+                for (int i = 0; i < cal.TotalFrames; i++)
+                {
+                    float x = data[4 * i + c];
+                    if (i + first < mic.Length) mic[i + first] += (float)(direct * x);
+                    if (i + wall < mic.Length) mic[i + wall] += (float)(reflected * x);
+                }
+            }
+            cal.Record(mic, mic.Length, 1);
+            return (cal, hw);
+        }
+
+        /// <summary>Found on the owner's PC 2026-12-22: two runs gave 9.8 ms for FR, then 21.2 ms for RL and 9.6 ms for RR,
+        /// because the loudest arrival was taken and a reflection can be louder than the direct sound.</summary>
+        [Theory]
+        [InlineData(0.4, 0.7, 0.0005)]
+        [InlineData(0.4, 0.7, 0.003)]
+        [InlineData(0.4, -0.7, 0.0005)]   // a reflection may also come back inverted
+        [InlineData(0.7, 0.4, 0.0005)]
+        public void ALouderReflectionDoesNotReplaceTheDirectSound(double direct, double reflected, double noise)
+        {
+            var (cal, hw) = QuadRoom([5, 5, 6.6, 6.6], [3.1, 9.8, 21.2, 9.6], direct, reflected, noise);
+            var r = cal.Analyze();
+            Assert.All(r, x => Assert.True(x.Heard, "confidence " + x.Confidence));
+            double[] expected = [0, 0, 1.6, 1.6];
+            for (int c = 0; c < 4; c++) Assert.InRange(r[c].LatencyMs, expected[c] - 0.2, expected[c] + 0.2);
+            Assert.True(cal.Apply(hw, r));
+        }
+
+        [Fact]
+        public void NoiseBeforeACleanSweepIsNotTakenForAnEarlierArrival()
+        {
+            foreach (double noise in new[] { 0.0, 0.003, 0.01, 0.02 })
+            {
+                var (cal, _) = QuadRoom([5, 8, 11, 5], [0, 0, 0, 0], 0.5, 0, noise);
+                var r = cal.Analyze();
+                double[] expected = [0, 3, 6, 0];
+                for (int c = 0; c < 4; c++)
+                    Assert.True(r[c].Heard && Math.Abs(r[c].LatencyMs - expected[c]) <= 0.2, "noise " + noise + ", channel " + c + ": " + r[c].LatencyMs);
+            }
+        }
+
+        [Theory]
+        [InlineData(15, true)]
+        [InlineData(21.2, false)]
+        public void AnImpossibleSpreadInsideOneDeviceIsNotApplied(double rearLeft, bool applied)
+        {
+            var (cal, hw) = QuadRoom([5, 5, 5 + rearLeft, 5], [0, 0, 0, 0], 0.5, 0, 0.0005);
+            hw.Devices[0].LatencyMs = 7;
+            var r = cal.Analyze();
+            Assert.All(r, x => Assert.True(x.Heard));
+            Assert.Equal(!applied, cal.SpreadTooLarge(r));
+            Assert.Equal(applied, cal.Apply(hw, r));
+            Assert.Equal(applied ? rearLeft : 7, hw.Devices[0].LatencyMs, 0.1);
+        }
+
         [Fact]
         public void MicrophoneRecordingIsBoundedAndDoesNotAllocate()
         {
