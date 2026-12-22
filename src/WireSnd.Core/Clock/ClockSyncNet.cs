@@ -16,7 +16,8 @@ namespace WireSnd.Core.Clock
         readonly Thread thread;
         volatile bool disposed;
 
-        public long Requests;
+        long requests;
+        public long Requests => Interlocked.Read(ref requests);
         readonly IPacketAuth auth;
 
         public ClockSyncServer(int port = Ports.Clock, IMonotonicClock clock = null) : this(port, clock, (IPacketAuth)null) { }
@@ -55,8 +56,8 @@ namespace WireSnd.Core.Clock
                 p.Write(buf);
                 int outLen = ClockPacket.Size;
                 if (auth != null) outLen = auth.SealControl(buf, outLen);
-                try { sock.SendTo(buf, 0, outLen, SocketFlags.None, ep); } catch (SocketException) { }
-                Interlocked.Increment(ref Requests);
+                try { sock.SendTo(buf, 0, outLen, SocketFlags.None, ep); } catch (SocketException) { } catch (ObjectDisposedException) { return; }
+                Interlocked.Increment(ref requests);
             }
         }
 
@@ -77,9 +78,9 @@ namespace WireSnd.Core.Clock
         readonly Thread rx, tx;
         readonly ClockEstimator est = new ClockEstimator();
         readonly object gate = new object();
-        readonly long[] sentT1 = new long[256];
+        readonly (uint Seq, long T1)?[] pending = new (uint, long)?[256];
         readonly uint clientId = WireSnd.Core.Net.SecureRandom.NextId();
-        volatile EndPoint server;
+        volatile IPEndPoint server;
         volatile bool disposed;
         long fastUntilNs;
         uint seq;
@@ -103,8 +104,9 @@ namespace WireSnd.Core.Clock
         public int FastRate { get; set; } = 20;
         public int NormalRate { get; set; } = 4;
         public long FastPhaseNs { get; set; } = 3_000_000_000L;
+        volatile bool forceFast;
         /// <summary>Keep the fast rate all the time (profiling needs many RTT samples).</summary>
-        public volatile bool ForceFast;
+        public bool ForceFast { get => forceFast; set => forceFast = value; }
 
         public ClockSyncClient(IMonotonicClock clock = null)
         {
@@ -122,12 +124,13 @@ namespace WireSnd.Core.Clock
         {
             lock (gate)
             {
+                server = ep;
+                Array.Clear(pending, 0, pending.Length);
                 est.Reset();
                 predictionErrors.Clear();
                 published = null;
+                Volatile.Write(ref fastUntilNs, clock.NowNs + FastPhaseNs);
             }
-            Volatile.Write(ref fastUntilNs, clock.NowNs + FastPhaseNs);
-            server = ep;
         }
 
         public ClockEstimate Estimate { get { lock (gate) return est.Current; } }
@@ -165,13 +168,19 @@ namespace WireSnd.Core.Clock
             var buf = new byte[ClockPacket.Size + 32];
             while (!disposed)
             {
-                var s = server;
+                IPEndPoint s;
+                ClockPacket p = default;
+                lock (gate)
+                {
+                    s = server;
+                    if (s != null)
+                    {
+                        p = new ClockPacket { Type = PacketType.ClockRequest, ClientId = clientId, Seq = seq++, T1 = clock.NowNs };
+                        pending[p.Seq & 255] = (p.Seq, p.T1);
+                    }
+                }
                 if (s != null)
                 {
-                    uint q = seq++;
-                    var p = new ClockPacket { Type = PacketType.ClockRequest, ClientId = clientId, Seq = q };
-                    p.T1 = clock.NowNs;
-                    sentT1[q & 255] = p.T1;
                     p.Write(buf);
                     int outLen = ClockPacket.Size;
                     var au = Auth;
@@ -199,13 +208,16 @@ namespace WireSnd.Core.Clock
                 if (au != null && !au.OpenControl(buf, ref len, ep)) continue;
                 if (!ClockPacket.TryRead(new ReadOnlySpan<byte>(buf, 0, len), out var p)) continue;
                 if (p.Type != PacketType.ClockReply || p.ClientId != clientId) continue;
-                var srv = server;
-                if (srv == null || !srv.Equals(ep)) continue;   // a late reply from the previous server
-                if (sentT1[p.Seq & 255] != p.T1) continue;   // stale or duplicated reply
-
                 var sample = new ClockSample(p.T1, p.T2, p.T3, t4);
+                if (!sample.Usable) continue;
                 lock (gate)
                 {
+                    // A new stream can reuse the same endpoint. Match and consume
+                    // the request in the same critical section as the estimate.
+                    if (server == null || !server.Equals(ep)) continue;
+                    uint slot = p.Seq & 255;
+                    if (pending[slot] != (p.Seq, p.T1)) continue;
+                    pending[slot] = null;
                     var cur = est.Current;
                     if (cur.Converged && sample.RttNs <= cur.RttP20Ns)
                         predictionErrors.Add(est.PredictionErrorNs(sample));

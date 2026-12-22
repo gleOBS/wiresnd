@@ -9,19 +9,21 @@ namespace WireSnd.App.WinForms.Ui
     /// Lays the (already existing) controls of one section out in a scrolling page. Modern: caption above its control,
     /// one column. Classic: caption left, control right, like a dialog. Only containers and captions are created here.
     /// </summary>
-    sealed class PageBuilder
+    sealed class PageBuilder : Panel
     {
         readonly bool modern;
         readonly Func<int, int> S;
         readonly List<Label> wraps = new List<Label>();
-        public readonly Panel Host;
         public readonly TableLayoutPanel Table;
 
         public PageBuilder(string name, bool modern, Func<int, int> scale)
         {
             this.modern = modern;
             S = scale;
-            Host = new Panel { Name = name, Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+            Name = name;
+            Dock = DockStyle.Fill;
+            AutoScroll = true;
+            Margin = Padding.Empty;
             Table = new TableLayoutPanel
             {
                 Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, GrowStyle = TableLayoutPanelGrowStyle.AddRows,
@@ -34,14 +36,15 @@ namespace WireSnd.App.WinForms.Ui
                 Table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(215)));   // captions line up across the page
                 Table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             }
-            Host.Controls.Add(Table);
-            Host.Resize += (s, e) => UpdateWraps();
+            Controls.Add(Table);
+            Resize += (s, e) => UpdateWraps();
         }
 
         void UpdateWraps()
         {
-            float k = Host.DeviceDpi / 96f;
-            int w = Host.ClientSize.Width - Table.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
+            if (Table.IsDisposed) return;
+            float k = DeviceDpi / 96f;
+            int w = ClientSize.Width - Table.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
             if (modern) w = Math.Min(w, (int)(640 * k));
             w = Math.Max(w, (int)(200 * k));
             foreach (var l in wraps) l.MaximumSize = new Size(w, 0);

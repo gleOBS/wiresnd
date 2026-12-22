@@ -24,7 +24,8 @@ namespace WireSnd.Probe
             Console.OutputEncoding = Encoding.UTF8;
             if (args.Length == 0) return Usage();
 
-            var opt = ParseOptions(args);
+            var opt = ProbeOptions.Parse(args);
+            if (opt == null) return Usage();
             try
             {
                 switch (args[0].ToLowerInvariant())
@@ -32,11 +33,13 @@ namespace WireSnd.Probe
                     case "server":
                         return RunServer(opt);
                     case "client":
-                        if (args.Length < 2 || !IPAddress.TryParse(args[1], out var ip)) return Usage();
-                        return RunClient(ip, opt);
+                        if (args.Length < 2 || !IPAddress.TryParse(args[1], out var ip) ||
+                            ip.AddressFamily != AddressFamily.InterNetwork || !TryParameters(opt, 30, out var client)) return Usage();
+                        return RunClient(ip, opt, client);
                     case "selftest":
+                        if (!TryParameters(opt, 10, out var local)) return Usage();
                         using (StartServer(opt))
-                            return RunClient(IPAddress.Loopback, opt, defaultDurationSec: 10);
+                            return RunClient(IPAddress.Loopback, opt, local);
                     default:
                         return Usage();
                 }
@@ -66,37 +69,47 @@ namespace WireSnd.Probe
             return 1;
         }
 
-        static Dictionary<string, string> ParseOptions(string[] args)
-        {
-            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 1; i < args.Length; i++)
-                if (args[i].Equals("--unlimited", StringComparison.OrdinalIgnoreCase)) d["unlimited"] = "1";
-                else if (args[i].StartsWith("--") && i + 1 < args.Length) d[args[i].Substring(2)] = args[++i];
-            return d;
-        }
-
         static int Int(Dictionary<string, string> o, string key, int def) =>
-            o.TryGetValue(key, out var s) && int.TryParse(s, out var v) ? v : def;
+            !o.TryGetValue(key, out var s) ? def : int.TryParse(s, out var v) ? v : 0;
+
+        static bool TryParameters(Dictionary<string, string> opt, int seconds, out ProbeParams prm) =>
+            ProbeParams.TryFromSeconds(Int(opt, "duration", seconds), Int(opt, "rate", 50), Int(opt, "size", 1200), out prm);
 
         sealed class ServerPair : IDisposable
         {
             public ClockSyncServer Clock;
             public ProbeServer Probe;
-            public void Dispose() { Probe?.Dispose(); Clock?.Dispose(); }
+            public bool TimerActive;
+            public void Dispose()
+            {
+                try { Probe?.Dispose(); }
+                finally
+                {
+                    try { Clock?.Dispose(); }
+                    finally
+                    {
+                        if (TimerActive && timeEndPeriod(1) != 0)
+                            System.Diagnostics.Trace.TraceWarning("timeEndPeriod failed");
+                        TimerActive = false;
+                    }
+                }
+            }
         }
 
         static ServerPair StartServer(Dictionary<string, string> opt)
         {
             opt.TryGetValue("key", out string key);
             bool unlimited = opt.ContainsKey("unlimited");
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                timeBeginPeriod(1);   // only the probe's packet pacing needs it; the audio path is event-driven
-
             var p = new ServerPair();
-            p.Clock = new ClockSyncServer(Ports.Clock, null, key);
-            try { p.Probe = new ProbeServer(Ports.Media, null, unlimited, key); }
-            catch { p.Clock.Dispose(); throw; }
-            p.Probe.Log += m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ") + m);
+            try
+            {
+                p.Clock = new ClockSyncServer(Ports.Clock, null, key);
+                p.Probe = new ProbeServer(Ports.Media, null, unlimited, key);
+                // Only the probe's packet pacing needs it; the audio path is event-driven.
+                p.TimerActive = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && timeBeginPeriod(1) == 0;
+            }
+            catch { p.Dispose(); throw; }
+            p.Probe.Log += m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + m);
             return p;
         }
 
@@ -115,14 +128,8 @@ namespace WireSnd.Probe
             return 0;
         }
 
-        static int RunClient(IPAddress ip, Dictionary<string, string> opt, int defaultDurationSec = 30)
+        static int RunClient(IPAddress ip, Dictionary<string, string> opt, ProbeParams prm)
         {
-            var prm = new ProbeParams
-            {
-                DurationMs = Int(opt, "duration", defaultDurationSec) * 1000,
-                Rate = Int(opt, "rate", 50),
-                PacketSize = Int(opt, "size", 1200),
-            };
             string outDir = opt.TryGetValue("out", out var o) ? o : Environment.CurrentDirectory;
             var clock = StopwatchClock.Instance;
 
@@ -148,22 +155,22 @@ namespace WireSnd.Probe
                 {
                     if (opt.TryGetValue("key", out string rkey)) rx.GroupKey = rkey;
                     rx.Start();
-                    long startTick = Environment.TickCount;
-                    long lastPrint = startTick;
+                    long startNs = clock.NowNs;
+                    long lastPrint = 0;
                     bool warned = false;
                     while (!rx.Finished)
                     {
                         Thread.Sleep(200);
-                        long elapsed = Environment.TickCount - startTick;
+                        long elapsed = (clock.NowNs - startNs) / 1_000_000L;
                         if (elapsed > prm.DurationMs + 5000) { Console.WriteLine("Сервер не прислал завершение, заканчиваю по таймауту."); break; }
                         if (!warned && rx.Count == 0 && elapsed > 3000)
                         {
                             Console.Error.WriteLine("Поток не идёт (UDP 47000). Проверьте брандмауэр на источнике.");
                             warned = true;
                         }
-                        if (Environment.TickCount - lastPrint >= 5000)
+                        if (elapsed - lastPrint >= 5000)
                         {
-                            lastPrint = Environment.TickCount;
+                            lastPrint = elapsed;
                             PrintStatus(elapsed / 1000.0, rx.Count, prm, cs);
                         }
                     }
@@ -195,7 +202,7 @@ namespace WireSnd.Probe
             try
             {
                 Directory.CreateDirectory(dir);
-                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
                 string txt = Path.Combine(dir, $"probe-{stamp}.txt");
                 string csv = Path.Combine(dir, $"probe-{stamp}-packets.csv");
                 File.WriteAllText(txt, report, Encoding.UTF8);
@@ -222,10 +229,12 @@ namespace WireSnd.Probe
                     .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
                     .Select(a => a.ToString());
             }
-            catch (SocketException) { return new string[0]; }
+            catch (SocketException) { return Array.Empty<string>(); }
         }
 
         [DllImport("winmm.dll")]
         static extern uint timeBeginPeriod(uint ms);
+        [DllImport("winmm.dll")]
+        static extern uint timeEndPeriod(uint ms);
     }
 }

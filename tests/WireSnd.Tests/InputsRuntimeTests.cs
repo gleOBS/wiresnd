@@ -95,7 +95,7 @@ namespace WireSnd.Tests
                     () => { if (ClockFails) throw new InvalidOperationException("clock"); lock (Order) return Now; });
             }
 
-            IAudioOutput OpenOutput()
+            FakeOutput OpenOutput()
             {
                 if (OpenFailure != null) throw OpenFailure;
                 var o = new FakeOutput();
@@ -830,6 +830,30 @@ namespace WireSnd.Tests
 
                 rig.Gate.SetService(InputService.AirPlay, false);                        // the detail is only for a running service
                 Assert.Equal("выключено", rig.Rt.StatusOf(InputService.AirPlay));
+            }
+        }
+
+        [Fact]
+        public void LateFailureFromRetiredOutputCannotMaskCurrentFailure()
+        {
+            using (var rig = new Rig())
+            {
+                rig.Register(InputService.AirPlay);
+                rig.TurnOn(InputAccessMode.AllExceptBlocked, InputService.AirPlay);
+                var session = rig.Live1(InputService.AirPlay).Sink.Open(InputService.AirPlay, Dev());
+                var retired = rig.Outputs.Single();
+                rig.Rt.RestartOutput();
+                var current = rig.Outputs.Last();
+                current.Fail(new IOException("current failure"));
+                retired.Fail(new IOException("late failure"));
+                rig.Rt.Tick();
+                Assert.True(current.Disposed);
+                Assert.Contains(rig.Logs, l => l.Contains("current failure"));
+                Assert.DoesNotContain(rig.Logs, l => l.Contains("late failure"));
+                rig.Advance(6);
+                rig.Rt.Tick();
+                Assert.Equal(3, rig.Outputs.Count);
+                Assert.False(session.Closed);
             }
         }
     }

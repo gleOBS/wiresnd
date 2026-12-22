@@ -45,19 +45,21 @@ namespace WireSnd.Core.Audio
         readonly float[] cur = new float[Frame * 2];
         long curFrame = long.MinValue;
         volatile int delaySamples;
-        long readerEpoch;
+        long readerEpoch = -1, decodedEpoch;
         bool curMissing, opusRun;
         int concealRun;
 
-        public long Received, Duplicates, Late;   // written by the network thread only
-        public long ConcealedFrames;              // written by the audio thread only
+        long received, late, duplicates, concealedFrames;
+        public long Received => Volatile.Read(ref received);
+        public long Late => Volatile.Read(ref late);
+        public long Duplicates => Volatile.Read(ref duplicates);
+        public long ConcealedFrames => Volatile.Read(ref concealedFrames);
 
         public FrameJitterBuffer(IFrameDecoder decoder)
         {
             this.decoder = decoder;
             for (int i = 0; i < Slots; i++) data[i] = new byte[MaxPayload];
             Reset();
-            readerEpoch = epoch;
         }
 
         /// <summary>Network thread: the source restarted its stream.</summary>
@@ -70,6 +72,7 @@ namespace WireSnd.Core.Audio
             Volatile.Write(ref epoch, (Volatile.Read(ref epoch) + 1) & EpochMask);
         }
 
+        internal long Epoch => Volatile.Read(ref epoch);
         public long LatestFrame => Volatile.Read(ref latest);
 
         /// <summary>Look-ahead of the stream's codec; the receiver sets it from the packet flags.</summary>
@@ -104,8 +107,9 @@ namespace WireSnd.Core.Audio
                 if ((k & FrameKind.Pcm) != 0 && payload.Length != MaxPayload) return false;
             }
             int slot = (int)(frame & Mask);
-            if (Volatile.Read(ref frameNo[slot]) == frame) { Duplicates++; return false; }
-            if (frame <= ReadFrame) { Late++; return false; }
+            long stored = Volatile.Read(ref frameNo[slot]);
+            if (stored == frame) { Interlocked.Increment(ref duplicates); return false; }
+            if (frame < stored || frame <= ReadFrame) { Interlocked.Increment(ref late); return false; }
 
             if (Volatile.Read(ref latest) < 0) Volatile.Write(ref first, frame);
             Volatile.Write(ref frameNo[slot], -1);
@@ -115,13 +119,13 @@ namespace WireSnd.Core.Audio
             srcTime[slot] = srcTimeNs;
             Volatile.Write(ref frameNo[slot], frame);
             if (frame > Volatile.Read(ref latest)) Volatile.Write(ref latest, frame);
-            Received++;
+            Interlocked.Increment(ref received);
             return true;
         }
 
         public bool TryGetAnchor(out long frame, out long srcTimeNs)
         {
-            readerEpoch = Volatile.Read(ref epoch);   // before `latest`: see Reset
+            readerEpoch = Epoch;   // before `latest`: see Reset
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 frame = Volatile.Read(ref latest);
@@ -137,6 +141,19 @@ namespace WireSnd.Core.Audio
 
         public int CopyOut(long sampleIndex, float[] dst, int dstFrame, int frames)
         {
+            // A restarted stream can reuse the same frame numbers. Only the audio thread
+            // touches decoder history. Keep the read position tied to the original anchor.
+            long currentEpoch = Epoch;
+            if (readerEpoch >= 0 && readerEpoch != currentEpoch)
+            {
+                Array.Clear(dst, dstFrame * 2, frames * 2);
+                return frames;
+            }
+            if (decodedEpoch != currentEpoch)
+            {
+                curFrame = long.MinValue;
+                decodedEpoch = currentEpoch;
+            }
             int missing = 0, done = 0;
             while (done < frames)
             {
@@ -216,11 +233,11 @@ namespace WireSnd.Core.Audio
                     opusRun = false;
                 }
                 curMissing = true;
-                if (f >= Volatile.Read(ref first)) ConcealedFrames++;   // frames from before we joined are not losses
+                if (f >= Volatile.Read(ref first)) Interlocked.Increment(ref concealedFrames);   // frames from before we joined are not losses
             }
 
             curFrame = f;
-            Volatile.Write(ref readState, (readerEpoch << EpochShift) | ((f + 1) & FrameBits));
+            Volatile.Write(ref readState, (decodedEpoch << EpochShift) | ((f + 1) & FrameBits));
         }
 
         bool TryTake(long f, out int len, out FrameKind k)

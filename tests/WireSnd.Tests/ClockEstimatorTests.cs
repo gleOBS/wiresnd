@@ -74,6 +74,39 @@ namespace WireSnd.Tests
             Assert.InRange(est.PredictionErrorNs(s), -500_000, 500_000);
         }
 
+        [Theory]
+        [InlineData(1L << 52)]
+        [InlineData(-(1L << 52))]
+        public void StartupResidualIsIndependentOfMachineUptime(long offset)
+        {
+            var est = new ClockEstimator();
+            est.Add(new ClockSample(0, offset + 1_000_000, offset + 1_000_000, 4_000_000));
+            est.Add(new ClockSample(100_000_000, offset + 103_000_000, offset + 103_000_000, 104_000_000));
+            Assert.Equal(2, est.Current.Points);
+            Assert.Equal((double)offset, est.Current.OffsetNs);
+            Assert.Equal(1_000_000, est.Current.ResidualRmsNs, 3);
+        }
+
+        [Theory]
+        [InlineData(1000, 15_000_000_000L)]
+        [InlineData(-1000, 15_000_000_000L)]
+        [InlineData(1000, 105_000_000_000L)]
+        [InlineData(-1000, 105_000_000_000L)]
+        public void ConversionsStayInverseAcrossTheEstimationWindow(int skew, long local)
+        {
+            var estimate = new ClockEstimate { Valid = true, OffsetNs = 5e9, SkewPpm = skew, RefLocalNs = 60_000_000_000 };
+            Assert.InRange(estimate.ToLocal(estimate.ToRemote(local)) - local, -1, 1);
+        }
+
+        [Fact]
+        public void AReversedServerIntervalIsNotANetworkDelay()
+        {
+            var est = new ClockEstimator();
+            est.Add(new ClockSample(50, 1050, 1040, 60));
+            Assert.False(est.Current.Valid);
+            Assert.Equal(0, est.WindowCount);
+        }
+
         [Fact]
         public void ConversionsAreInverse()
         {

@@ -7,6 +7,7 @@ namespace WireSnd.Core.Inputs
     /// <summary>Readable device names from the raw text that controllers send, and a ranking so a good name is never replaced by a worse one.</summary>
     public static class DeviceNames
     {
+        static readonly char[] Spaces = { ' ' };
         const string Dot = " · ";
 
         /// <summary>
@@ -26,7 +27,7 @@ namespace WireSnd.Core.Inputs
                 sb.Append(c < ' ' || c == ';' || c == ',' ? ' ' : c);
             }
             string platform = "", app = "";
-            foreach (string tok in sb.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string tok in sb.ToString().Split(Spaces, StringSplitOptions.RemoveEmptyEntries))
             {
                 int slash = tok.IndexOf('/');
                 string name = slash > 0 ? tok.Substring(0, slash) : tok;
@@ -95,7 +96,7 @@ namespace WireSnd.Core.Inputs
                 if (c == '|' || c < ' ') sb.Append(' ');
                 else sb.Append(c);
             }
-            string s = string.Join(" ", sb.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            string s = string.Join(" ", sb.ToString().Split(Spaces, StringSplitOptions.RemoveEmptyEntries));
             return s.Length > 60 ? s.Substring(0, 60).Trim() : s;
         }
     }

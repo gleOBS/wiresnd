@@ -6,9 +6,16 @@ namespace WireSnd.Core.Clock
     /// <summary>One NTP-lite exchange: T1/T4 on the local clock, T2/T3 on the remote clock, ns.</summary>
     public struct ClockSample
     {
-        public long T1, T2, T3, T4;
+        public long T1 { get; set; }
+        public long T2 { get; set; }
+        public long T3 { get; set; }
+        public long T4 { get; set; }
 
         public ClockSample(long t1, long t2, long t3, long t4) { T1 = t1; T2 = t2; T3 = t3; T4 = t4; }
+
+        // Both endpoints measure monotonic intervals. A backwards server clock
+        // would otherwise look like extra network delay and shift the offset.
+        internal bool Usable => T4 >= T1 && T3 >= T2 && T4 - T1 >= 0 && T3 - T2 >= 0 && RttNs >= 0;
 
         public long RttNs => (T4 - T1) - (T3 - T2);
 
@@ -21,14 +28,17 @@ namespace WireSnd.Core.Clock
     /// <summary>Linear model remote(t) = t + OffsetNs + SkewPpm * 1e-6 * (t - RefLocalNs).</summary>
     public struct ClockEstimate
     {
-        public bool Valid;
-        public bool Converged;          // skew is being fitted, not assumed zero
-        public long RefLocalNs;
-        public double OffsetNs;
-        public double SkewPpm;
-        public long RttMinNs, RttP20Ns, RttP50Ns, RttP95Ns;
-        public int Points;
-        public double ResidualRmsNs;
+        public bool Valid { get; set; }
+        public bool Converged { get; set; }          // skew is being fitted, not assumed zero
+        public long RefLocalNs { get; set; }
+        public double OffsetNs { get; set; }
+        public double SkewPpm { get; set; }
+        public long RttMinNs { get; set; }
+        public long RttP20Ns { get; set; }
+        public long RttP50Ns { get; set; }
+        public long RttP95Ns { get; set; }
+        public int Points { get; set; }
+        public double ResidualRmsNs { get; set; }
 
         public double OffsetAt(long localNs) => OffsetNs + SkewPpm * 1e-6 * (localNs - RefLocalNs);
 
@@ -36,8 +46,10 @@ namespace WireSnd.Core.Clock
 
         public long ToLocal(long remoteNs)
         {
-            long guess = remoteNs - (long)OffsetNs;
-            return remoteNs - (long)Math.Round(OffsetAt(guess));
+            // Solve the affine model for local time. One fixed-point iteration
+            // leaves an error proportional to elapsed time times skew squared.
+            double scale = 1 + SkewPpm * 1e-6;
+            return remoteNs - (long)Math.Round(OffsetAt(remoteNs) / scale);
         }
 
         /// <summary>Worst case error from path asymmetry; it cannot be measured, only bounded.</summary>
@@ -74,7 +86,7 @@ namespace WireSnd.Core.Clock
 
         public void Add(ClockSample s)
         {
-            if (s.RttNs < 0) return;
+            if (!s.Usable) return;
 
             // replies may arrive out of order; keep the window sorted by time
             int i = window.Count;
@@ -161,18 +173,27 @@ namespace WireSnd.Core.Clock
             Array.Sort(scratch, 0, n);
             double thr = scratch[k - 1];
 
-            double sum = 0, sum2 = 0;
+            double sum = 0;
             int c = 0;
             for (int i = 0; i < n; i++)
             {
                 if (window[i].RttNs > thr) continue;
                 double o = window[i].OffsetNs;
-                sum += o; sum2 += o * o; c++;
+                sum += o;
+                scratch[c++] = o;
             }
             e.OffsetNs = sum / c;
             e.SkewPpm = 0;
             e.Points = c;
-            e.ResidualRmsNs = Math.Sqrt(Math.Max(0, sum2 / c - e.OffsetNs * e.OffsetNs));
+            // Uptime differences can be orders of magnitude larger than jitter.
+            // Subtract the mean before squaring to retain small residuals.
+            double residuals = 0;
+            for (int i = 0; i < c; i++)
+            {
+                double delta = scratch[i] - e.OffsetNs;
+                residuals += delta * delta;
+            }
+            e.ResidualRmsNs = Math.Sqrt(residuals / c);
             e.Converged = false;
         }
 

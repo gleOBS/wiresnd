@@ -9,11 +9,11 @@ namespace WireSnd.Core.Inputs
     /// <summary>What is playing through the <see cref="InputPlayer"/> right now.</summary>
     public sealed class InputNowPlaying
     {
-        public InputService Service;
-        public InputDevice Device;
-        public string Title = "";
+        public InputService Service { get; set; }
+        public InputDevice Device { get; set; }
+        public string Title { get; set; } = "";
         /// <summary>Audio arrived within the last two seconds.</summary>
-        public bool Active;
+        public bool Active { get; set; }
     }
 
     /// <summary>
@@ -33,6 +33,10 @@ namespace WireSnd.Core.Inputs
         // The one player of this version. To give each service or device its own output, replace `cur` by a map
         // "service/device -> player with its own IAudioOutput" and route Open() by its arguments; receivers only see
         // IInputAudioSink, so none of them changes (see InputsRuntime, where the output is opened).
+        // One render consumer. Even the largest read, including its filter history, fits in the ring.
+        // Allocate the scratch space once per player, not on the audio thread or on each track change.
+        readonly float[] readWindow = new float[Capacity * 2];
+        readonly SincKernel playbackKernel = SincKernel.Playout;
         readonly IInputGate gate;
         readonly object sync = new object();
         volatile Session cur;
@@ -61,7 +65,7 @@ namespace WireSnd.Core.Inputs
                 if (s == null) return null;
                 return new InputNowPlaying
                 {
-                    Service = s.Service, Device = s.Device, Title = s.Title,
+                    Service = s.Service, Device = s.Device.Snapshot(), Title = s.Title,
                     Active = NowMs() - s.LastWriteMs < 2000,
                 };
             }
@@ -69,7 +73,9 @@ namespace WireSnd.Core.Inputs
 
         public IInputSession Open(InputService service, InputDevice device)
         {
-            if (disposed || device == null || !Allowed(service, device)) return null;
+            if (disposed || device == null) return null;
+            device = device.Snapshot();
+            if (!Allowed(service, device)) return null;
             var s = new Session(this, service, device);
             Session old;
             lock (sync)
@@ -100,7 +106,7 @@ namespace WireSnd.Core.Inputs
         /// <summary>A gate that throws means "no".</summary>
         bool Allowed(InputService service, InputDevice device)
         {
-            try { return gate.IsAllowed(service, device); }
+            try { return gate.IsAllowed(service, device.Snapshot()); }
             catch (Exception) { return false; }
         }
 
@@ -150,7 +156,7 @@ namespace WireSnd.Core.Inputs
             s?.Close();
         }
 
-        sealed class Session : IInputSession
+        sealed class Session : IInputSession, IFlushAwareWriter
         {
             readonly InputPlayer owner;
             readonly object q = new object();
@@ -162,9 +168,10 @@ namespace WireSnd.Core.Inputs
             float gain = 1, gainTarget = 1;
             SincResampler resampler;
             int resamplerRate;
-            volatile bool dropResampler;     // Flush: the resampler's tail belongs to the old position; the writer drops it
-            float[] tmp = new float[0];
-            float[] win = new float[0];      // audio thread
+            // Flush must invalidate both the resampler's history and a writer waiting for queue space.
+            volatile int flushGeneration;
+            int resamplerGeneration; // single writer
+            float[] tmp = Array.Empty<float>();
 
             public readonly InputService Service;
             public readonly InputDevice Device;
@@ -204,26 +211,31 @@ namespace WireSnd.Core.Inputs
                     frac = 0;
                     buffering = true;
                     levelErr = 0;
-                    dropResampler = true;
+                    flushGeneration++;
                     Monitor.PulseAll(q);
                 }
             }
 
-            public bool Write(float[] data, int frames, int sampleRate)
+            public int Generation => flushGeneration;
+            public bool Write(float[] data, int frames, int sampleRate) => Write(data, frames, sampleRate, flushGeneration);
+
+            public bool Write(float[] data, int frames, int sampleRate, int generation)
             {
                 // bad arguments are a failure, not a success: the receiver is told to stop (an empty write is a harmless no-op)
                 if (data == null || frames < 0 || (long)frames * 2 > data.Length) return false;
                 if (sampleRate < 8000 || sampleRate > 384000) return false;
                 if (frames == 0) return !Closed;
+                if (generation != flushGeneration) return !Closed;
                 float[] src = data;
                 int n = frames, off = 0;
-                if (sampleRate != Rate)
+                if (sampleRate == Rate) resampler = null; // a later conversion starts a new segment
+                else
                 {
-                    if (dropResampler) { dropResampler = false; resampler = null; }
-                    if (resampler == null || resamplerRate != sampleRate)
+                    if (resampler == null || resamplerRate != sampleRate || resamplerGeneration != generation)
                     {
                         resampler = new SincResampler(sampleRate, Rate);
                         resamplerRate = sampleRate;
+                        resamplerGeneration = generation;
                     }
                     int max = resampler.MaxOutput(frames);
                     if (tmp.Length < max * 2) tmp = new float[max * 2];
@@ -236,6 +248,7 @@ namespace WireSnd.Core.Inputs
                     while (n > 0)
                     {
                         if (closed) return false;
+                        if (generation != flushGeneration) return true; // discarded by seek, session remains usable
                         long free = Capacity - History - (w - r);
                         if (free <= 0)
                         {
@@ -261,7 +274,8 @@ namespace WireSnd.Core.Inputs
             /// <summary>Audio thread.</summary>
             public void Read(float[] dst, int frames)
             {
-                var kernel = SincKernel.Playout;
+                var kernel = owner.playbackKernel;
+                var win = owner.readWindow;
                 int half = kernel.Half, produced = 0, winBase = 0;
                 double ratio = 1, startFrac = 0;
                 bool interpolate = false;
@@ -300,7 +314,6 @@ namespace WireSnd.Core.Inputs
                             {
                                 double end = frac + produced * ratio;
                                 int span = (half - 1) + (int)end + half + 2;
-                                if (win.Length < span * 2) win = new float[span * 2 + 256];
                                 CopyFromRing(r - (half - 1), win, 0, (int)Math.Min(span, w - (r - (half - 1))));
                                 winBase = half - 1;
                                 startFrac = frac;

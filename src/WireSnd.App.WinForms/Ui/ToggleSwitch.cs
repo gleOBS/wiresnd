@@ -49,7 +49,7 @@ namespace WireSnd.App.WinForms.Ui
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (!modern) { base.OnPaint(e); return; }
+            if (!modern || SystemInformation.HighContrast) { base.OnPaint(e); return; }
 
             var g = e.Graphics;
             using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, ClientRectangle);
@@ -69,12 +69,12 @@ namespace WireSnd.App.WinForms.Ui
             {
                 fill = hot || pressed ? Theme.AccentHover : Theme.Accent;
                 border = fill;
-                knob = Color.White;
+                knob = Theme.Dark ? Color.Black : Color.White;
             }
             else
             {
-                border = pressed || hot ? Color.Black : Color.FromArgb(70, 70, 70);
-                fill = pressed ? Color.FromArgb(210, 210, 210) : Color.Transparent;
+                border = pressed || hot ? Theme.Text : Theme.TextSub;
+                fill = pressed ? Theme.NavSelected : Color.Transparent;
                 knob = border;
             }
 

@@ -212,7 +212,7 @@ namespace WireSnd.Core.Protocol
 
     /// <summary>
     /// Authentication of control packets. A sealed packet is the plain packet followed by a trailer:
-    /// stamp i64 (sender's UTC time, ms, strictly increasing) | tag 8 bytes | magic "WSK1".
+    /// stamp i64 (sender's UTC time, ms, increasing; it follows the clock if that is set back) | tag 8 bytes | magic "WSK1".
     /// The tag is HMAC-SHA256 (truncated) over the whole packet including the stamp. A receiver accepts a packet
     /// whose stamp is within <see cref="MaxSkewMs"/> of its own UTC time and whose tag it has not seen within that
     /// time (two-generation set, so reordering is harmless and a captured packet cannot be replayed).
@@ -221,6 +221,7 @@ namespace WireSnd.Core.Protocol
     {
         public const int TrailerSize = 20;
         public const long MaxSkewMs = 120_000;
+        const long SetBackMs = 10_000;   // the last stamp this far ahead of the clock: the clock was set back
         const long PlausibleFrom = 1_577_836_800_000L, PlausibleTo = 4_102_444_800_000L;   // 2020 .. 2100, ms
         static readonly byte[] Magic = { 0x57, 0x53, 0x4B, 0x31 };
 
@@ -257,7 +258,8 @@ namespace WireSnd.Core.Protocol
             while (true)
             {
                 long last = Interlocked.Read(ref lastStamp);
-                long next = Math.Max(last + 1, now);
+                // keeping the old stamps after such a correction would get every packet refused as stale
+                long next = last - now > SetBackMs ? now : Math.Max(last + 1, now);
                 if (Interlocked.CompareExchange(ref lastStamp, next, last) == last) return next;
             }
         }

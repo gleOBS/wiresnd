@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -121,7 +122,7 @@ namespace WireSnd.App.WinForms.Ui
 
         void Sync(Row r, RoomInfo info, long now)
         {
-            string name = info.Name.Length > 0 ? info.Name : L.T("room.default", info.RoomId.ToString("X8"));
+            string name = info.Name.Length > 0 ? info.Name : L.T("room.default", info.RoomId.ToString("X8", CultureInfo.InvariantCulture));
             if (info.IsSelf || src.IsOwn(info.RoomId)) name += L.T("room.thisPc");
             else if (info.IsLocal) name += L.T("room.sourcePc");
             if (r.Name.Text != name) r.Name.Text = name;
@@ -151,8 +152,13 @@ namespace WireSnd.App.WinForms.Ui
 
             string text = !info.CanControl ? L.T("room.oldVersion")
                 : !info.CanTrim ? L.T("room.oldTrim")
-                : info.LossPermille > 0 ? L.T("room.loss", (info.LossPermille / 10.0).ToString("0.0", L.Culture))
-                : "";
+                : info.Pending ? L.T("stat.waiting")
+                : info.IsLocal ? ""
+                : L.T("room.loss", (info.LossPermille / 10.0).ToString("0.0", L.Culture));
+            r.Info.ForeColor = info.LossPermille > 20 ? (modern ? Theme.Warn : SystemColors.WindowText)
+                : modern ? Theme.TextSub : SystemColors.GrayText;
+            r.Info.AccessibleName = name + " " + text;
+            r.Meter.AccessibleName = name + " " + info.LevelDb + " dBFS";
             if (r.Info.Text != text) r.Info.Text = text;
         }
 
@@ -164,7 +170,7 @@ namespace WireSnd.App.WinForms.Ui
             foreach (var info in list)
             {
                 // runtime-made controls: sizes in device pixels (the form has been scaled already)
-                string id = info.RoomId.ToString("X8");
+                string id = info.RoomId.ToString("X8", CultureInfo.InvariantCulture);
                 var r = new Row
                 {
                     Id = info.RoomId,
@@ -201,7 +207,7 @@ namespace WireSnd.App.WinForms.Ui
                     trimLbl.Visible = false;
                     r.Trim.Visible = false;
                     r.Meter.Margin = Padding.Empty;
-                    r.Meter.Width = Dp(180);
+                    r.Meter.Width = Dp(154);
                 }
                 p.Controls.Add(r.Name, 0, 0);
                 p.SetColumnSpan(r.Name, 2);

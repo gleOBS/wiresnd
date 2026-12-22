@@ -493,6 +493,7 @@ namespace WireSnd.Inputs.Dlna
             try { aborted.Set(); } catch (ObjectDisposedException) { }
             try { registration.Dispose(); } catch (Exception) { }
             CloseBody();
+            if (disposing) aborted.Dispose();
             base.Dispose(disposing);
         }
     }

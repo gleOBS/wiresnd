@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Text;
 
 namespace WireSnd.Inputs.AirPlay
@@ -8,10 +9,20 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>One RTSP request.</summary>
     internal sealed class RtspRequest
     {
+        internal static int VersionFrom(string agent)
+        {
+            int marker = agent?.IndexOf("AirPlay/", StringComparison.Ordinal) ?? -1;
+            if (marker < 0) return 0;
+            int start = marker + 8, end = start;
+            while (end < agent.Length && agent[end] >= '0' && agent[end] <= '9') end++;
+            return int.TryParse(agent.Substring(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out int version)
+                ? version : 0;
+        }
+
         public string Method = "";
         public string Uri = "";
         public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
 
         public string Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
     }
@@ -69,6 +80,7 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>Reads RTSP requests from a stream with hard limits.</summary>
     internal static class RtspReader
     {
+        static readonly string[] LineBreak = { "\r\n" };
         public const int MaxHeaderBytes = 16 * 1024;
         public const int MaxBodyBytes = 2 * 1024 * 1024;
         public const int MaxHeaderLines = 64;
@@ -98,7 +110,7 @@ namespace WireSnd.Inputs.AirPlay
                     if (state == 4) break;
                 }
                 var text = Encoding.UTF8.GetString(head.ToArray());
-                var lines = text.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                var lines = text.Split(LineBreak, StringSplitOptions.None);
                 if (lines.Length > MaxHeaderLines) return RtspReadResult.TooLarge;
                 var rl = lines[0].Split(' ');
                 if (rl.Length != 3 || !rl[2].StartsWith("RTSP/", StringComparison.Ordinal) || rl[0].Length == 0 || rl[0].Length > 32)
@@ -139,6 +151,7 @@ namespace WireSnd.Inputs.AirPlay
     /// <summary>The parts of an ANNOUNCE SDP that a receiver needs.</summary>
     internal sealed class SdpInfo
     {
+        static readonly char[] Whitespace = { ' ', '\t' };
         /// <summary>True for "AppleLossless" (a=rtpmap), false for uncompressed L16.</summary>
         public bool IsAlac;
         public bool IsL16;
@@ -190,17 +203,23 @@ namespace WireSnd.Inputs.AirPlay
                         break;
                     case "rsaaeskey": r.RsaAesKey = val.Trim(); break;
                     case "aesiv": r.AesIv = val.Trim(); break;
-                    case "min-latency": int.TryParse(val.Trim(), out r.MinLatency); break;
-                    case "max-latency": int.TryParse(val.Trim(), out r.MaxLatency); break;
+                    case "min-latency": r.MinLatency = OptionalLatency(val); break;
+                    case "max-latency": r.MaxLatency = OptionalLatency(val); break;
                 }
             }
+            // Inconsistent optional hints cannot constrain the sync packet.
+            if (r.MaxLatency > 0 && r.MinLatency > r.MaxLatency) r.MinLatency = r.MaxLatency = 0;
             return r;
         }
+
+        static int OptionalLatency(string text) =>
+            int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int frames)
+            && frames > 0 && frames <= RaopStream.MaxLatencyFrames ? frames : 0;
 
         /// <summary>"96 AppleLossless" or "96 L16/44100/2". L16 must say 44100 Hz and 2 channels explicitly.</summary>
         static void ParseRtpmap(string val, SdpInfo r)
         {
-            var parts = val.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = val.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) return;
             string enc = parts[1];
             if (enc.StartsWith("AppleLossless", StringComparison.OrdinalIgnoreCase))
@@ -236,7 +255,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>"96 352 0 16 40 10 14 2 255 0 0 44100" → numbers; null when not all are numbers or there are fewer than 12.</summary>
         public static int[] ParseFmtp(string v)
         {
-            var parts = (v ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = (v ?? "").Split(Whitespace, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 12 || parts.Length > 32) return null;
             var res = new int[parts.Length];
             for (int i = 0; i < parts.Length; i++) if (!int.TryParse(parts[i], out res[i])) return null;

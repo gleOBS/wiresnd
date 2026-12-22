@@ -63,6 +63,14 @@ namespace WireSnd.App.WinForms
             L.Use(s.Language);
             return s;
         }
+        /// <summary>Defaults or an older copy in place of the user's settings must not pass without a word.</summary>
+        void ReportSettingsLoad()
+        {
+            if (settings.SavingDisabled) LogError(L.T("set.unreadable"));
+            else if (settings.LoadedFrom == SettingsSource.Damaged) LogError(L.T("set.damaged"));
+            else if (settings.LoadedFrom == SettingsSource.Backup) LogError(L.T("set.recovered"));
+        }
+
         SourceNode source;
         bool loading, calibrating;
         string openedDefaultId, calibratedFor;   // calibratedFor: the source (address) the automatic calibration ran for
@@ -76,12 +84,22 @@ namespace WireSnd.App.WinForms
             this.startHidden = startHidden;
             Text = L.T("app.title");
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(880, 600);   // design units: the first layout pass scales them to the DPI
+            ClientSize = new Size(1060, 720);   // design units: the first layout pass scales them to the DPI
             MinimumSize = new Size(720, 540);
             chkSource = NewToggle("", "chkSource");
             chkSink = NewToggle("", "chkSink");
             chkAutostart = NewToggle("", "chkAutostart");
             chkCloseToTray = NewToggle("", "chkCloseToTray");
+            Theme.Dark = settings.DarkTheme && !settings.LegacyUi;
+            chkDark = NewToggle("", "chkDark");
+            chkDark.Checked = settings.DarkTheme;
+            chkDark.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                settings.DarkTheme = chkDark.Checked;
+                settings.Save();
+                BeginInvoke(new Action(() => { ApplyView(); chkDark.Focus(); }));
+            };
             chkLegacyUi = NewToggle("", "chkLegacyUi");
             InitNames();
 
@@ -106,9 +124,11 @@ namespace WireSnd.App.WinForms
             txtSource.Text = settings.SourceIp;
             chkDelayAuto.Checked = settings.DelayAuto;
             numDelay.Value = settings.DelayMs;
-            chkSource.Checked = settings.Source;
-            chkSink.Checked = settings.Sink;
+            pageIndex = settings.LastPage;
+            chkSource.Checked = !settings.CinemaMode && settings.Source;
+            chkSink.Checked = !settings.CinemaMode && settings.Sink;
             InitOutputs();
+            ReportSettingsLoad();
             InitGroup();
             InitRooms();
             UpdateCaptureUi();
@@ -116,6 +136,8 @@ namespace WireSnd.App.WinForms
             InitPlayers();
             InitWizard();
             InitLanguage();
+            homeCinema = new HomeCinemaPage(this, () => !CanPlayCinema(), settings, c => StylePage(c, modernView), Log);
+            homeCinema.Alert += CinemaAlert;
             InitView();
             ApplyTexts();   // every text of the shared controls; the layout below only places them
             ApplyView();
@@ -132,6 +154,10 @@ namespace WireSnd.App.WinForms
             chkDelayAuto.CheckedChanged += (s, e) => DelayChanged();
             numDelay.ValueChanged += (s, e) => DelayChanged();
             btnOpenLogs.Click += (s, e) => OpenLogFolder();
+            searchLog.TextChanged += (s, e) => RenderHistory();
+            errorsOnly.CheckedChanged += (s, e) => RenderHistory();
+            clearLog.Click += (s, e) => { DrainLog(NowMs); history.Clear(); log.Clear(); };
+            exportSummary.Click += (s, e) => ExportSummary();
             btnCopyLog.Click += (s, e) => CopyLog();
             btnCalibrate.Click += (s, e) => Calibrate(5000);
             timer.Tick += (s, e) => Tick();
@@ -139,28 +165,39 @@ namespace WireSnd.App.WinForms
             FormClosing += (s, e) =>
             {
                 if (CloseGoesToTray(e)) { e.Cancel = true; HideToTray(); return; }
-                timer.Stop(); flyTimer.Stop(); SaveSettings(); StopAll(); RemoveTray(); DisposePlayers();
+                timer.Stop(); flyTimer.Stop(); ApplyTypedFields(); SaveSettings(); homeCinema?.Shutdown(); homeCinema?.Dispose(); StopAll(); RemoveTray(); DisposePlayers();
             };
             // started in the tray, the nodes are already running and this fires when the window is first opened:
             // the firewall question (UAC) never comes up without a window
             Shown += (s, e) =>
             {
-                if (WizardWanted) RunWizard();   // the first start: a few questions instead of a page of switches
+                if (!settings.CinemaMode && WizardWanted) RunWizard();   // the first start: a few questions instead of a page of switches
+                if (IsDisposed || Disposing) return;   // Exit in the tray while the wizard was open
                 if (manageFirewall) CheckFirewall();
-                if (!rolesStarted) ApplyRoles();
+                if (rolesStarted) return;
+                ApplyRoles();
+                PlayCinemaAtLaunch();
             };
         }
 
-        /// <summary>Asks for the inbound rule once (one UAC prompt); after that only reminds in the log.</summary>
+        /// <summary>
+        /// Asks for the inbound rule once (one UAC prompt), and once more after the program was moved; otherwise only
+        /// reminds in the log.
+        /// </summary>
         void CheckFirewall()
         {
-            if (Firewall.RuleExists()) return;
-            if (!settings.FirewallAsked)
+            var state = Firewall.State();
+            if (state == FirewallState.Current) return;
+            string path = Application.ExecutablePath;
+            if (FirewallPolicy.ShouldAsk(settings.FirewallAsked, settings.FirewallPath, path, state))
             {
                 settings.FirewallAsked = true;
-                settings.Save();
-                Firewall.EnsureRules();
-                if (Firewall.RuleExists()) return;
+                settings.FirewallPath = path;
+                if (settings.Save())   // a prompt that cannot be remembered would come back at every start
+                {
+                    Firewall.EnsureRules();
+                    if (Firewall.State() == FirewallState.Current) return;
+                }
             }
             Log(L.T("fw.missing"));
         }
@@ -182,7 +219,7 @@ namespace WireSnd.App.WinForms
 
         static string SelectedId(ComboBox cmb) => (cmb.SelectedItem as DeviceChoice)?.Id;
 
-        void SaveSettings()
+        void SaveSettings(bool soon = false)
         {
             settings.Source = chkSource.Checked;
             settings.Sink = chkSink.Checked;
@@ -192,7 +229,8 @@ namespace WireSnd.App.WinForms
             settings.Bitrate = (cmbBitrate.SelectedItem as BitrateChoice)?.Bitrate ?? 160_000;
             settings.DelayAuto = chkDelayAuto.Checked;
             if (!chkDelayAuto.Checked) settings.DelayMs = (int)numDelay.Value;
-            settings.Save();
+            if (soon) settings.SaveSoon();
+            else settings.Save();
         }
 
         void DelayChanged()
@@ -231,6 +269,8 @@ namespace WireSnd.App.WinForms
         {
             long now = NowMs;
             DrainLog(now);
+            settings.SaveIfDue();
+            homeCinema.UpdateLevels(now);
             UpdateRecovery(now);
             CheckDefaultDevice(now);
 
@@ -240,7 +280,12 @@ namespace WireSnd.App.WinForms
                 : chkDelayAuto.Checked ? L.T("delay.waitMeasure") : "";
             meterCapture.SetLevelDb(source != null ? source.LevelDb : -90);
 
+            sourceSignal.Text = source == null ? L.T("st.stopped") : source.LevelDb <= -90 ? "—" : source.LevelDb + " dBFS";
             var net = NetSink();
+            receiveHealth.Text = net == null ? (AnySink() == null ? L.T("st.stopped") : L.T("st.direct")) :
+                net.Source == null ? L.T("st.waitSource") :
+                L.T("section.receive", L.T(!net.Clock.Valid ? "stat.clockNone" : net.Clock.Converged ? "stat.clockSync" : "stat.clockRough"),
+                    net.SourceDelayMs, net.LossPermille / 10.0);
             btnCalibrate.Enabled = net != null && net.Source != null && net.Clock.Valid && !calibrating;
             lblSinkDelay.Text = AnySink() == null ? ""
                 : net == null ? L.T("sinkdelay.direct")
@@ -284,13 +329,16 @@ namespace WireSnd.App.WinForms
             });
         }
 
+        // the source's clock did not answer: there is no round trip to show
+        static object Known(double ms) => double.IsNaN(ms) ? "—" : (object)ms;
+
         void CalibrationDone(SinkNode s, ProfileReport r, string error)
         {
             calibrating = false;
             if (!IsMine(s)) return;   // roles were restarted meanwhile
-            if (r == null) { Log(L.T("cal.fail", error)); return; }
+            if (r == null) { LogError(L.T("cal.fail", error)); return; }
             Log(L.T("cal.result",
-                r.RttP50Ms, r.RttP95Ms, r.VarP99Ms, r.VarMaxMs, r.LossPct,
+                Known(r.RttP50Ms), Known(r.RttP95Ms), r.VarP99Ms, r.VarMaxMs, r.LossPct,
                 r.MaxBurst > 1 ? L.T("cal.bursts", r.MaxBurst) : ""));
             Log(L.T("cal.recommended", r.RecommendedDelayMs, L.T(s.SourceDelayAuto ? "cal.autoNote" : "cal.manualNote")));
             Log(L.T("cal.verdict", r.Verdict));

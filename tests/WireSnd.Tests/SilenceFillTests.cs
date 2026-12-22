@@ -22,7 +22,7 @@ namespace WireSnd.Tests
             public event Action<Exception> Failed { add { } remove { } }
             public void Start() { }
             public void Push(float[] s, long hostNs) => Data?.Invoke(s, Block, hostNs, CaptureFlags.None);
-            public void Idle() => Data?.Invoke(null, 0, StopwatchClock.Instance.NowNs, CaptureFlags.Idle);
+            public void Idle(long drainedThroughNs) => Data?.Invoke(null, 0, drainedThroughNs, CaptureFlags.Idle);
             public void Dispose() { }
         }
 
@@ -67,9 +67,9 @@ namespace WireSnd.Tests
                     while (clock.NowNs < t0 + (deliverAfter + 1) * 10_000_000L) Thread.Sleep(1);
                     Fill(block, k);
                     cap.Push(block, host);
-                    if (k < StallFrom || k >= StallTo - 1) cap.Idle();   // nothing is reported while stalled or draining
+                    // Only this block has drained, even when the scheduler delivered us late.
+                    if (k < StallFrom || k >= StallTo - 1) cap.Idle(host + 10_000_000L);
                 }
-                Thread.Sleep(300);
 
                 var probe = new float[2];
                 long first = -1;
@@ -82,7 +82,13 @@ namespace WireSnd.Tests
 
                 int n = Total * Block;
                 var got = new float[n * 2];
-                Assert.Equal(0, sink.Buffer.CopyOut(first, got, 0, n));
+                // Keep reporting an empty device after the final block. Its partial packet
+                // needs silence to complete it, independent of the 300 ms capture stall timeout.
+                Assert.True(WaitFor(() =>
+                {
+                    cap.Idle(clock.NowNs);
+                    return sink.Buffer.CopyOut(first, got, 0, n) == 0;
+                }, 2000), "incomplete signal in the sink buffer");
                 for (int i = 0; i < n; i++)
                 {
                     Assert.True(AudioPathTests.Ramp(i, 0) == got[2 * i], "audio replaced at sample " + i);

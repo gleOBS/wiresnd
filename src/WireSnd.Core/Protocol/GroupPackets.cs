@@ -32,9 +32,13 @@ namespace WireSnd.Core.Protocol
         public const int Size = PacketHeader.Size + 4;
         public const byte FlagHasDelay = 1, FlagAuto = 2, FlagHasTest = 4, FlagTestOn = 8;
 
-        public uint StreamId, Number;
-        public bool HasDelay, DelayAuto, HasTest, TestOn;
-        public ushort DelayMs;
+        public uint StreamId { get; set; }
+        public uint Number { get; set; }
+        public bool HasDelay { get; set; }
+        public bool DelayAuto { get; set; }
+        public bool HasTest { get; set; }
+        public bool TestOn { get; set; }
+        public ushort DelayMs { get; set; }
 
         public int Write(Span<byte> d)
         {

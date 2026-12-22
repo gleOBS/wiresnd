@@ -15,7 +15,7 @@ namespace WireSnd.Inputs.Dlna
     {
         public string Method = "", Path = "", Query = "", Version = "HTTP/1.1";
         public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
         public IPEndPoint Remote;
         /// <summary>One slot per TCP connection, owned by the handler.</summary>
         public ConnectionState Conn;
@@ -33,7 +33,7 @@ namespace WireSnd.Inputs.Dlna
         public int Status = 200;
         public string Reason = "OK";
         public readonly List<KeyValuePair<string, string>> Headers = new List<KeyValuePair<string, string>>();
-        public byte[] Body = new byte[0];
+        public byte[] Body = Array.Empty<byte>();
         public bool Close;
         /// <summary>Runs after the response was written to the socket.</summary>
         public Action AfterSent;

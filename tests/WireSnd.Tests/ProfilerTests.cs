@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using WireSnd.Core;
 using WireSnd.Core.Clock;
 using WireSnd.Core.Profiling;
@@ -11,6 +12,63 @@ namespace WireSnd.Tests
 {
     public class ProfilerTests
     {
+        [Theory]
+        [InlineData(0, 50, 1200)]
+        [InlineData(4294968, 50, 1200)] // would wrap to 704 ms with a 32-bit multiplication
+        [InlineData(3601, 50, 1200)]
+        [InlineData(30, 0, 1200)]
+        [InlineData(30, 1001, 1200)]
+        [InlineData(30, 50, 63)]
+        [InlineData(30, 50, 1473)]
+        public void RejectInvalidProbeParametersBeforeConversion(int seconds, int rate, int size)
+        {
+            Assert.False(ProbeParams.TryFromSeconds(seconds, rate, size, out _));
+        }
+
+        [Fact]
+        public void ProbeReceiverRejectsBadDurationBeforeAllocatingOrOpeningASocket()
+        {
+            Assert.True(ProbeParams.TryFromSeconds(3600, 1000, 1472, out var prm));
+            Assert.Equal(3_600_000, prm.DurationMs);
+            prm.DurationMs = -1000;
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProbeReceiver(null, prm));
+        }
+
+        [Fact]
+        public void ProbeReceiverRejectsMissingOrUnsupportedDestinationsBeforeStartingWorkers()
+        {
+            var prm = new ProbeParams();
+            Assert.Throws<ArgumentNullException>(() => new ProbeReceiver(null, prm));
+            Assert.Throws<ArgumentException>(() => new ProbeReceiver(new IPEndPoint(IPAddress.IPv6Loopback, 1), prm));
+            Assert.Throws<ArgumentException>(() => new ProbeReceiver(new IPEndPoint(IPAddress.Loopback, 0), prm));
+        }
+
+        [Theory]
+        [InlineData("client ")]
+        [InlineData("client --duration 5")]
+        [InlineData("server --kee test")]
+        [InlineData("server -key test")]
+        [InlineData("server --key first --KEY second")]
+        [InlineData("server --key --unlimited")]
+        [InlineData("server --key test extra")]
+        [InlineData("selftest --duratio 5")]
+        public void ProbeOptionsRejectAmbiguousArgumentsBeforeOpeningAnything(string line)
+        {
+            Assert.Null(WireSnd.Probe.ProbeOptions.Parse(line.Split(' ')));
+        }
+
+        [Fact]
+        public void ProbeOptionsPreserveDeliberateOpenAndKeyedModes()
+        {
+            Assert.Empty(WireSnd.Probe.ProbeOptions.Parse(["server"]));
+            var keyed = WireSnd.Probe.ProbeOptions.Parse(["server", "--unlimited", "--KEY", "test value"]);
+            Assert.Equal("test value", keyed["key"]);
+            Assert.True(keyed.ContainsKey("unlimited"));
+            var client = WireSnd.Probe.ProbeOptions.Parse(["client", "host", "--duration", "10", "--key", "test"]);
+            Assert.Equal("10", client["duration"]);
+            Assert.Equal("test", client["key"]);
+        }
+
         sealed class Truth
         {
             public ProbeRecording Rec;
@@ -43,6 +101,19 @@ namespace WireSnd.Tests
                 ArrivalNs = arrivals.Select(a => a.arr).ToArray(),
             };
             return new Truth { Rec = rec, Lost = lost };
+        }
+
+        [Fact]
+        public void DiagnosticReportsKeepIndependentDefaults()
+        {
+            var first = new ProfileReport();
+            var other = new ProfileReport();
+            first.BurstHistogram[10] = 1;
+            Assert.Equal(11, other.BurstHistogram.Length);
+            Assert.Equal(0, other.BurstHistogram[10]);
+            Assert.True(double.IsNaN(first.OneWayMs));
+            Assert.True(double.IsNaN(first.PredictionP50Ms));
+            Assert.True(double.IsNaN(first.PredictionP95Ms));
         }
 
         [Fact]

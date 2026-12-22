@@ -120,6 +120,41 @@ namespace WireSnd.Tests
         }
 
         [Fact]
+        public void Rate_correction_does_not_allocate_when_the_render_block_grows()
+        {
+            var input = Const(Rate, 0.25f);
+            var buffer = new float[8192 * 2];
+            // As in HcTestKit, allow for one-off tiered JIT work. A fresh player on every
+            // attempt ensures we still catch even a single allocation on the first large block.
+            long allocated = long.MaxValue;
+            for (int i = 0; i < 4 && allocated != 0; i++)
+            {
+                using var player = new InputPlayer(OpenGate());
+                using var session = player.Open(InputService.AirPlay, Dev());
+                Assert.True(session.Write(input, Rate, Rate));
+                Array.Clear(buffer);
+                player.Render(buffer, 480, 0);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                player.Render(buffer, 8192, 0);
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0.25f, buffer[buffer.Length - 1], 4);
+            }
+            Assert.Equal(0, allocated);
+        }
+
+        [Fact]
+        public void Native_rate_audio_breaks_the_previous_resampler_history()
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(InputService.Dlna, Dev());
+            // The filter has not emitted the first block yet. It must not reappear after the native segment.
+            Assert.True(session.Write(Const(16, 0.5f), 16, 44100));
+            Assert.True(session.Write(Const(Target, 0), Target, Rate));
+            Assert.True(session.Write(Const(240, 0), 240, 44100));
+            Assert.True(AllZero(Render(player, Target + 100)));
+        }
+
+        [Fact]
         public void Rate_44100_is_resampled_to_48000_with_the_same_pitch_and_length()
         {
             using (var p = new InputPlayer(OpenGate()))
@@ -240,6 +275,41 @@ namespace WireSnd.Tests
         }
 
         // ---- flush, volume ----
+
+        [Theory]
+        [InlineData(InputService.AirPlay, 44100)]
+        [InlineData(InputService.Dlna, 48000)]
+        public void A_packet_still_decoding_at_flush_cannot_enter_the_next_segment(InputService service, int rate)
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(service, Dev());
+            var stale = new InputSegment(session);
+            session.Flush();
+            var current = new InputSegment(session);
+            Assert.True(stale.Write(Const(Target, 0.5f), Target, rate));
+            Assert.True(current.Write(Const(Target, 0.25f), Target, Rate));
+            var output = Render(player, 480);
+            Assert.Equal(0.25f, output[200], 4);
+            session.Dispose();
+            Assert.False(stale.Write(Const(1, 1), 1, rate));
+        }
+
+        [Fact]
+        public void Flush_discards_the_remainder_of_a_blocked_write_without_closing_the_session()
+        {
+            using var player = new InputPlayer(OpenGate());
+            using var session = player.Open(InputService.AirPlay, Dev());
+            var old = Const(Rate * 4, 0.5f);
+            bool accepted = false;
+            var writer = new Thread(() => accepted = session.Write(old, old.Length / 2, Rate)) { IsBackground = true };
+            writer.Start();
+            Assert.True(SpinWait.SpinUntil(() => (writer.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0, 3000));
+            session.Flush();
+            Assert.True(writer.Join(3000));
+            Assert.True(accepted);
+            Assert.True(session.Write(Const(Target, 0.25f), Target, Rate));
+            Assert.Equal(0.25f, Render(player, 480)[0], 3);
+        }
 
         [Fact]
         public void Flush_drops_what_is_queued()
@@ -469,6 +539,29 @@ namespace WireSnd.Tests
                 Assert.Null(p.Open(InputService.AirPlay, Dev()));
                 Assert.False(p.HasSession);
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RevocationUsesTheIdentityAtOpenEvenIfDeviceDetailsChange(bool editNowPlaying)
+        {
+            var gate = OpenGate();
+            using var player = new InputPlayer(gate);
+            var sender = Dev();
+            string original = sender.Id;
+            using var session = player.Open(InputService.AirPlay, sender);
+            Assert.NotNull(session);
+            Assert.True(session.Write(Const(Target, 0.25f), Target, Rate));
+
+            var editable = editNowPlaying ? player.NowPlaying.Device : sender;
+            editable.Id = "mac:BB"; // another allowed sender
+            gate.SetRule(original, DeviceRule.Blocked);
+
+            Assert.True(session.Closed);
+            Assert.False(session.Write(Const(1, 0.25f), 1, Rate));
+            Assert.Null(player.NowPlaying);
+            Assert.True(AllZero(Render(player, 480)));
         }
     }
 }

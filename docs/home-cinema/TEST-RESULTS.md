@@ -1,0 +1,14 @@
+# Test results
+
+| Date | Commit | Where | Total | Passed | Failed | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-14 | 0155ef2 (main, baseline) | Linux container, .NET 10.0.116 | 502 | 500 | 2 | see KNOWN-ISSUES |
+| 2026-12-14 | 1f8f068 (save point) | Linux container, .NET 10.0.116 | 608 | 607 | 1 | SilenceFill timing test, pre-existing |
+| 2026-12-14 | 205f7b6 | Linux container, .NET 10.0.116 | 619 | 618 | 1 | SilenceFill timing test, pre-existing; 118 Home Cinema tests |
+| 2026-12-14 | b56ef36 + docs | Linux container, .NET 10.0.116 | 645 | 645 | 0 | 143 Home Cinema tests; the SilenceFill timing test passed this time |
+
+Hardware results: HARDWARE-TESTS.md. On the PC the WASAPI render, multichannel loopback, format probe, microphone
+capture and both windows ran.
+| 2026-12-14 | 01a30dc | Windows 10 22H2, owner's PC, .NET 10 SDK | 645 | 645 | 0 | first run on Windows |
+| 2026-12-14 | 964f119 | Windows 10 22H2, owner's PC | 646 | 646 | 0 | |
+| 2026-12-14 | 428b590 | Windows 10 22H2, owner's PC | 651 | 651 | 0 | three presets, stereo on all speakers |

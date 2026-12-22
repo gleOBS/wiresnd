@@ -49,14 +49,14 @@ namespace WireSnd.Core.Protocol
         public const ushort Magic = 0x5357;   // bytes "WS"
         public const byte CurrentVersion = 2;
 
-        public PacketType Type;
-        public uint StreamId;
-        public uint Seq;
-        public ulong SampleIndex;
-        public long SrcTimeNs;
-        public MediaFlags Flags;
-        public ushort FrameSamples;
-        public byte RedCount;
+        public PacketType Type { get; set; }
+        public uint StreamId { get; set; }
+        public uint Seq { get; set; }
+        public ulong SampleIndex { get; set; }
+        public long SrcTimeNs { get; set; }
+        public MediaFlags Flags { get; set; }
+        public ushort FrameSamples { get; set; }
+        public byte RedCount { get; set; }
 
         public void Write(Span<byte> d)
         {

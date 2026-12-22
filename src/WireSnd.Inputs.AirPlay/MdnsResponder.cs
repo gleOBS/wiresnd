@@ -112,7 +112,8 @@ namespace WireSnd.Inputs.AirPlay
             string tail = n > 1 ? " (" + n + ")" : "";
             string name = baseName;
             while (Encoding.UTF8.GetByteCount(instancePrefix + name + tail) > 63 && name.Length > 1)
-                name = name.Substring(0, name.Length - 1);
+                // never half of a surrogate pair: phones would get a name that no query of theirs can match
+                name = name.Substring(0, name.Length - (char.IsSurrogatePair(name, name.Length - 2) ? 2 : 1));
             return instancePrefix + name + tail;
         }
 
@@ -163,7 +164,7 @@ namespace WireSnd.Inputs.AirPlay
                         foreach (var ua in ni.GetIPProperties().UnicastAddresses)
                         {
                             if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                            if (ua.Address.ToString().StartsWith("169.254.")) continue;
+                            if (ua.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)) continue;
                             list.Add(new MdnsInterface { Address = ua.Address, Mask = ua.IPv4Mask });
                         }
                     }

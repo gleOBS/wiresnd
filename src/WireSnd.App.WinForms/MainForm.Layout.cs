@@ -13,19 +13,22 @@ namespace WireSnd.App.WinForms
     // can be switched in place (ApplyView) without losing a value and without touching the audio.
     sealed partial class MainForm
     {
-        const int NavWidth = 220;
+        readonly Label sourceSignal = new Label { AutoSize = true, Tag = "bold" };
+        readonly Label receiveHealth = new Label { AutoSize = true, Tag = "bold" };
 
-        static string[] PageTitles => new[] { L.T("nav.source"), L.T("nav.rooms"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.app"), L.T("nav.log") };
-        static readonly string[] PageNames = { "pageSource", "pageRooms", "pageSink", "pagePlayers", "pageApp", "pageLog" };
+        const int NavWidth = 248;
+
+        static string[] PageTitles => new[] { L.T("nav.rooms"), L.T("nav.source"), L.T("nav.sink"), L.T("nav.players"), L.T("nav.cinema"), L.T("nav.app"), L.T("nav.log") };
+        static readonly string[] PageNames = { "pageRooms", "pageSource", "pageSink", "pagePlayers", "pageCinema", "pageApp", "pageLog" };
         // Segoe MDL2 Assets (Windows 10): globe, home, headphones, phone, settings, document
-        static readonly string[] PageGlyphs = { "", "", "", "", "", "" };
+        static readonly string[] PageGlyphs = { "", "", "", "", "", "", "" };
 
         readonly Label lblStatusBar = new Label { AutoEllipsis = true };
         readonly Label lblVersion = new Label { AutoSize = true };
         readonly Label lblPageTitle = new Label { AutoSize = true, Tag = "title" };
 
-        CheckBox chkLegacyUi;
-        Control viewRoot, playersRoot;
+        CheckBox chkLegacyUi, chkDark;
+        Panel viewRoot, playersRoot;
         NavList nav;
         TabControl tabs;
         readonly List<Control> pageHosts = new List<Control>();
@@ -40,7 +43,7 @@ namespace WireSnd.App.WinForms
         int Dp(int v) => (int)Math.Round(v * DeviceDpi / 96f);
 
         /// <summary>A main on/off switch: a Windows 10 toggle in the modern view, a plain check box in the classic one.</summary>
-        CheckBox NewToggle(string text, string name) =>
+        ToggleSwitch NewToggle(string text, string name) =>
             new ToggleSwitch { Text = text, Name = name, AutoSize = true, Modern = !settings.LegacyUi };
 
         /// <summary>Names for tests and automation.</summary>
@@ -102,10 +105,12 @@ namespace WireSnd.App.WinForms
         /// <summary>Every control that carries state or handlers and must survive a switch of the view.</summary>
         IEnumerable<Control> SharedControls()
         {
+            yield return sourceSignal; yield return receiveHealth;
             yield return chkSource; yield return cmbCapture; yield return cmbBitrate;
             yield return chkDelayAuto; yield return numDelay; yield return lblDelayHint;
             yield return lblHint; yield return lblWarn;
             yield return roomsPage; yield return lblRoomsHint; yield return lblSinkRoomHint; yield return btnRoomsMenu;
+            yield return searchLabel; yield return searchLog; yield return errorsOnly; yield return clearLog; yield return exportSummary;
             yield return btnOpenLogs; yield return btnCopyLog;
             yield return cmbCaptureMode; yield return lblCaptureHint; yield return meterCapture;
             yield return groupPage; yield return lblSyncHint;
@@ -113,10 +118,11 @@ namespace WireSnd.App.WinForms
             yield return txtSource; yield return btnCalibrate; yield return lblSinkDelay;
             yield return lblSourceInfo; yield return lblKeyState;
             yield return txtGroupKey; yield return chkShowGroupKey; yield return lblGroupKeyHint;
-            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return lblVersion;
+            yield return chkAutostart; yield return chkCloseToTray; yield return chkLegacyUi; yield return chkDark; yield return lblVersion;
             yield return btnWizard; yield return lblGroupKeyWeak; yield return cmbLanguage;
             yield return lblStatus; yield return log; yield return lblStatusBar; yield return lblPageTitle;
             yield return playersRoot;
+            yield return homeCinema;
         }
 
         /// <summary>
@@ -127,6 +133,9 @@ namespace WireSnd.App.WinForms
         void ApplyView()
         {
             bool modern = !settings.LegacyUi;
+            Theme.Dark = modern && settings.DarkTheme;
+            chkDark.Enabled = modern;
+            chkDark.Text = L.T("app.dark");
             bool wasLoading = loading;
             loading = true;
             SuspendLayout();
@@ -142,7 +151,7 @@ namespace WireSnd.App.WinForms
                 Font = modern ? Theme.Body : Control.DefaultFont;
                 if (modern) BackColor = Theme.Content; else ResetBackColor();
 
-                viewRoot = modern ? BuildModern() : BuildLegacy();
+                viewRoot = WithModeBar(modern ? BuildModern() : BuildLegacy());
                 viewRoot.Dock = DockStyle.Fill;
                 Controls.Add(viewRoot);
                 StylePage(viewRoot, modern);
@@ -169,7 +178,7 @@ namespace WireSnd.App.WinForms
 
         // ---- modern -------------------------------------------------------------------------------------------
 
-        Control BuildModern()
+        TableLayoutPanel BuildModern()
         {
             var root = new TableLayoutPanel
             {
@@ -192,7 +201,7 @@ namespace WireSnd.App.WinForms
             var navPanel = new Panel { Name = "panelNav", Dock = DockStyle.Fill, BackColor = Theme.Nav, Tag = "keepback", Margin = Padding.Empty, Padding = new Padding(0, S(8), 0, 0) };
             navPanel.Controls.Add(nav);
             // the button of the flyout above the sections: docked after the list, so it takes its place first
-            btnRoomsMenu.Text = "≡   " + L.T("nav.rooms");
+            btnRoomsMenu.Text = "≡   " + L.T("nav.roomsPanel");
             btnRoomsMenu.AutoSize = false;
             btnRoomsMenu.Dock = DockStyle.Top;
             btnRoomsMenu.Height = S(44);
@@ -218,6 +227,11 @@ namespace WireSnd.App.WinForms
             content.Controls.Add(lblPageTitle, 0, 0);
             content.Controls.Add(pagesHost, 0, 1);
 
+            body.Resize += (s, e) =>
+            {
+                int width = body.ClientSize.Width < Dp(940) ? Dp(186) : Dp(NavWidth);
+                if (body.ColumnStyles[0].Width != width) body.ColumnStyles[0].Width = width;
+            };
             body.Controls.Add(navPanel, 0, 0);
             body.Controls.Add(content, 1, 0);
             root.Controls.Add(body, 0, 0);
@@ -233,7 +247,7 @@ namespace WireSnd.App.WinForms
 
         // ---- classic ------------------------------------------------------------------------------------------
 
-        Control BuildLegacy()
+        TableLayoutPanel BuildLegacy()
         {
             var root = new TableLayoutPanel { Name = "viewLegacy", ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -247,6 +261,7 @@ namespace WireSnd.App.WinForms
                 var tab = new TabPage(PageTitles[i]) { Name = PageNames[i], UseVisualStyleBackColor = true };
                 var host = BuildPage(i, false, PageNames[i] + "Body");
                 host.Dock = DockStyle.Fill;
+                host.Visible = true;
                 tab.Controls.Add(host);
                 pageHosts.Add(host);
                 tabs.TabPages.Add(tab);
@@ -265,7 +280,7 @@ namespace WireSnd.App.WinForms
         }
 
         /// <summary>The one-line state at the bottom of every page.</summary>
-        Control StatusBar(bool modern)
+        Panel StatusBar(bool modern)
         {
             var bar = new Panel
             {
@@ -278,7 +293,7 @@ namespace WireSnd.App.WinForms
             bar.Controls.Add(lblStatusBar);
             if (!modern)
             {
-                btnRoomsMenu.Text = L.T("nav.rooms") + " ≡";
+                btnRoomsMenu.Text = L.T("nav.roomsPanel") + " ≡";
                 btnRoomsMenu.AutoSize = true;
                 btnRoomsMenu.Dock = DockStyle.Right;
                 bar.Controls.Add(btnRoomsMenu);
@@ -286,6 +301,7 @@ namespace WireSnd.App.WinForms
             if (modern)
             {
                 bar.BackColor = Theme.Nav;
+                lblStatusBar.ForeColor = Theme.Text;
                 bar.Tag = "keepback";
                 bar.Paint += (s, e) => { using (var pen = new Pen(Theme.Divider)) e.Graphics.DrawLine(pen, 0, 0, bar.Width, 0); };
             }
@@ -297,11 +313,17 @@ namespace WireSnd.App.WinForms
         /// <summary>The page of section <paramref name="i"/>: a panel with the shared controls of that section.</summary>
         Control BuildPage(int i, bool modern, string name)
         {
+            if (i == CinemaIndex) { homeCinema.Name = name; return homeCinema; }
             var p = new PageBuilder(name, modern, S);
             switch (i)
             {
-                case 0: // Трансляция
+                case 1: // Трансляция
                     p.Toggle(chkSource);
+                    meterCapture.Width = S(236);
+                    meterCapture.Height = S(12);
+                    meterCapture.Modern = modern;
+                    p.Field(L.T("f.level"), p.Strip(meterCapture, sourceSignal));
+                    p.Heading(L.T("section.signal"));
                     cmbCapture.Width = S(340);
                     cmbCaptureMode.Width = S(340);
                     p.Field(L.T("f.captureMode"), cmbCaptureMode);
@@ -311,14 +333,10 @@ namespace WireSnd.App.WinForms
                     p.Field(L.T("f.quality"), cmbBitrate);
                     numDelay.Width = S(80);
                     p.Field(L.T("f.delay"), p.Strip(chkDelayAuto, numDelay, lblDelayHint));
-                    meterCapture.Width = S(200);
-                    meterCapture.Height = S(12);
-                    meterCapture.Modern = modern;
-                    p.Field(L.T("f.level"), meterCapture);
                     p.Note(lblHint);
                     break;
 
-                case 1: // Комнаты
+                case 0: // Комнаты
                     lblRoomsHint.Margin = Padding.Empty;
                     p.Hint(lblRoomsHint);
                     groupPage.Modern = modern;
@@ -329,6 +347,7 @@ namespace WireSnd.App.WinForms
 
                 case 2: // Приём
                     p.Toggle(chkSink);
+                    p.Hint(receiveHealth);
                     p.Heading(L.T("h.outputs"));
                     p.Wide(outputsPanel);
                     lblOutputsNote.Margin = new Padding(0, S(4), 0, 0);
@@ -337,6 +356,7 @@ namespace WireSnd.App.WinForms
                     btnAddOutput.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                     btnAddOutput.Margin = new Padding(modern ? 0 : 3, S(8), 0, 0);
                     p.Hint(lblSinkRoomHint);
+                    p.Heading(L.T("section.network"));
                     txtSource.Width = S(160);
                     p.Field(L.T("f.sourceIp"), txtSource);
                     p.Field(L.T("f.netToSource"), p.Strip(btnCalibrate, lblSinkDelay));
@@ -345,20 +365,26 @@ namespace WireSnd.App.WinForms
                     break;
 
                 case 3: // Плееры: the page of its own, made by MainForm.Players.cs
+                    var oldPlayers = playersRoot;
                     playersRoot = BuildPlayersPage(modern);
+                    oldPlayers?.Dispose();   // emptied: its shared controls have just moved into the new page
                     playersRoot.Dock = DockStyle.Fill;
-                    p.Host.AutoScroll = false;
-                    p.Host.Controls.Remove(p.Table); p.Table.Dispose();
-                    p.Host.Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8));
-                    p.Host.Controls.Add(playersRoot);
+                    p.AutoScroll = false;
+                    p.Controls.Remove(p.Table); p.Table.Dispose();
+                    p.Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8));
+                    p.Controls.Add(playersRoot);
                     break;
 
-                case 4: // Программа
+                case 5: // Программа
+                    p.Heading(L.T("section.start"));
                     p.Toggle(chkAutostart);
                     p.Toggle(chkCloseToTray);
+                    p.Heading(L.T("section.appearance"));
+                    p.Toggle(chkDark);
                     p.Toggle(chkLegacyUi);
                     cmbLanguage.Width = S(240);
                     p.Field(L.T("f.language"), cmbLanguage);
+                    p.Heading(L.T("section.group"));
                     txtGroupKey.Width = S(240);
                     p.Field(L.T("f.groupKey"), p.Strip(txtGroupKey, chkShowGroupKey));
                     p.Hint(lblGroupKeyHint);
@@ -377,8 +403,8 @@ namespace WireSnd.App.WinForms
                         lblStatus.Dock = DockStyle.None;
                         lblStatus.Margin = new Padding(0, S(8), 0, S(8));
                         // this page does not scroll as a whole: the log takes the rest of the height
-                        p.Host.AutoScroll = false;
-                        p.Host.Controls.Remove(p.Table); p.Table.Dispose();
+                        p.AutoScroll = false;
+                        p.Controls.Remove(p.Table); p.Table.Dispose();
                         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty,
                             Padding = modern ? new Padding(S(24), 0, S(24), S(16)) : new Padding(S(8)) };
                         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -387,9 +413,13 @@ namespace WireSnd.App.WinForms
                         t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                         lblStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                         t.Controls.Add(lblStatus, 0, 0);
-                        var logButtons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, S(8)), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+                        var logButtons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new Padding(0, 0, 0, S(8)), Anchor = AnchorStyles.Top | AnchorStyles.Left };
                         btnOpenLogs.Margin = new Padding(0, 0, S(8), 0);
                         btnCopyLog.Margin = Padding.Empty;
+                        searchLog.Width = S(168);
+                        logButtons.Controls.AddRange(new Control[] { searchLabel, searchLog, errorsOnly, clearLog, exportSummary });
+                        logButtons.SetFlowBreak(clearLog, true);
+                        t.Resize += (s, e) => logButtons.MaximumSize = new Size(Math.Max(Dp(180), t.ClientSize.Width - t.Padding.Horizontal), 0);
                         logButtons.Controls.Add(btnOpenLogs);
                         logButtons.Controls.Add(btnCopyLog);
                         t.Controls.Add(logButtons, 0, 1);
@@ -397,11 +427,11 @@ namespace WireSnd.App.WinForms
                         log.Margin = Padding.Empty;
                         t.Controls.Add(log, 0, 2);
                         t.Resize += (s, e) => lblStatus.MaximumSize = new Size(Math.Max(Dp(200), t.ClientSize.Width - t.Padding.Horizontal), 0);
-                        p.Host.Controls.Add(t);
+                        p.Controls.Add(t);
                         break;
                     }
             }
-            return p.Host;
+            return p;
         }
 
         /// <summary>The page of section <paramref name="index"/> becomes the visible one.</summary>
@@ -409,6 +439,8 @@ namespace WireSnd.App.WinForms
         {
             if (index < 0 || index >= PageTitles.Length) index = 0;
             pageIndex = index;
+            if (index == CinemaIndex) homeCinema.EnsureDevices();
+            if (!loading && settings.LastPage != index) { settings.LastPage = index; settings.Save(); }
             if (nav != null)
             {
                 nav.SelectSilently(index);
@@ -426,7 +458,8 @@ namespace WireSnd.App.WinForms
         /// <summary>Four times a second: the short state line at the bottom (the words come from UpdateStateSummary).</summary>
         void UpdateStatusBar()
         {
-            if (lblStatusBar.Text != statusBarText) lblStatusBar.Text = statusBarText;
+            string summary = settings.CinemaMode ? homeCinema.Summary : statusBarText;
+            if (lblStatusBar.Text != summary) lblStatusBar.Text = summary;
         }
 
         /// <summary>The flyout button looks like a row of the section list (modern) or like a plain button (classic).</summary>
@@ -467,8 +500,10 @@ namespace WireSnd.App.WinForms
             // fonts: everything else inherits the font of the window
             if (tag == "mono" || (modern && tag == "monoModern")) c.Font = Theme.Mono;
             else if (modern && tag == "title") c.Font = Theme.Title;
-            else if (tag == "bold") c.Font = modern ? Theme.Bold : new Font(Control.DefaultFont, FontStyle.Bold);
+            else if (tag == "bold") c.Font = modern ? Theme.Bold : Theme.ClassicBold;
             else if (tag == "monoModern") c.ResetFont();
+
+            if (modern) DisabledInk.Attach(c);
 
             // colours
             if (c is Label || c is CheckBox || c is RadioButton || c is GroupBox)
@@ -476,16 +511,41 @@ namespace WireSnd.App.WinForms
                 Color fc = c.ForeColor;
                 if (modern)
                 {
-                    if (fc == SystemColors.ControlText) c.ForeColor = Theme.Text;
-                    else if (fc == SystemColors.GrayText) c.ForeColor = Theme.TextSub;
-                    else if (fc == Color.Firebrick) c.ForeColor = Theme.Warn;
+                    if (c.Tag as string == "warning" || fc == Color.Firebrick || fc == Theme.Warn)
+                    {
+                        c.Tag = "warning";
+                        c.ForeColor = Theme.Warn;
+                    }
+                    else if (c.Parent?.Tag as string != "keepback") c.ForeColor = Theme.Text;
                 }
-                else
-                {
-                    if (fc == Theme.Text) c.ForeColor = SystemColors.ControlText;
-                    else if (fc == Theme.TextSub) c.ForeColor = SystemColors.GrayText;
-                    else if (fc == Theme.Warn) c.ForeColor = Color.Firebrick;
-                }
+                else c.ForeColor = tag == "warning" ? Color.Firebrick : SystemColors.ControlText;
+            }
+            if (c is UserControl || c is TextBoxBase || c is ComboBox || c is ListControl || c is ListView || c is NumericUpDown)
+            {
+                c.BackColor = modern ? (c is UserControl ? Theme.Content : Theme.ButtonBack)
+                    : c is UserControl ? SystemColors.Control : SystemColors.Window;
+                c.ForeColor = modern ? Theme.Text : SystemColors.ControlText;
+            }
+            if (c is DataGridView grid)
+            {
+                grid.EnableHeadersVisualStyles = !modern;
+                grid.BackgroundColor = modern ? Theme.Nav : SystemColors.Control;
+                grid.GridColor = modern ? Theme.Divider : SystemColors.ControlDark;
+                grid.DefaultCellStyle.BackColor = modern ? Theme.ButtonBack : SystemColors.Window;
+                grid.DefaultCellStyle.ForeColor = modern ? Theme.Text : SystemColors.WindowText;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = grid.BackgroundColor;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = grid.DefaultCellStyle.ForeColor;
+                grid.RowHeadersDefaultCellStyle = grid.ColumnHeadersDefaultCellStyle.Clone();
+            }
+            if (c is LinkLabel link && c.Parent?.Tag as string != "keepback")
+            {
+                link.LinkColor = modern ? Theme.Accent : Color.Blue;
+                link.ActiveLinkColor = modern ? Theme.AccentHover : Color.Red;
+            }
+            if (c is LevelMeter meter)
+            {
+                meter.Modern = modern;
+                meter.RefreshPalette();
             }
             if (c is Panel || c is TableLayoutPanel || c is FlowLayoutPanel || c is GroupBox)
             {
@@ -511,15 +571,24 @@ namespace WireSnd.App.WinForms
                     b.UseVisualStyleBackColor = false;
                     b.BackColor = Theme.ButtonBack;
                     b.ForeColor = Theme.Text;
-                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.BorderColor = Theme.Divider;
                     b.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
                     b.FlatAppearance.MouseDownBackColor = Theme.ButtonDown;
                     b.Padding = new Padding(S(12), S(3), S(12), S(3));
                     b.MinimumSize = new Size(0, S(32));
-                    b.Cursor = Cursors.Default;
+                    if (tag == "primary")
+                    {
+                        b.BackColor = b.FlatAppearance.BorderColor = Theme.Action;
+                        b.FlatAppearance.MouseOverBackColor = Theme.Blend(Theme.Action, Color.White, 0.1f);
+                        b.FlatAppearance.MouseDownBackColor = Theme.Blend(Theme.Action, Color.Black, 0.15f);
+                        b.ForeColor = SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White;
+                    }
+                    b.Cursor = Cursors.Hand;
                 }
                 else
                 {
+                    b.Cursor = Cursors.Default;
                     b.FlatStyle = FlatStyle.Standard;
                     b.UseVisualStyleBackColor = true;
                     b.ResetBackColor();

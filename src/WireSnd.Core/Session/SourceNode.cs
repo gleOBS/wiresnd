@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using WireSnd.Core.Localization;
 using System.Collections.Generic;
 using System.Net;
@@ -22,13 +23,13 @@ namespace WireSnd.Core.Session
 
     public sealed class SourceOptions
     {
-        public string Name = "";
-        public StreamCodec Codec = StreamCodec.Opus;
-        public int Bitrate = 160_000;
-        public bool DelayAuto = true;
-        public int DelayMs = DelayPolicy.DefaultDelayMs;
+        public string Name { get; set; } = "";
+        public StreamCodec Codec { get; set; } = StreamCodec.Opus;
+        public int Bitrate { get; set; } = 160_000;
+        public bool DelayAuto { get; set; } = true;
+        public int DelayMs { get; set; } = DelayPolicy.DefaultDelayMs;
         /// <summary>Pass phrase of the group; empty = no protection (see <see cref="SourceNode.GroupKey"/>).</summary>
-        public string GroupKey = "";
+        public string GroupKey { get; set; } = "";
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ namespace WireSnd.Core.Session
         readonly ClockSyncServer clockServer;
         readonly ProbeServer probe;
         readonly StreamCodec codec;
-        readonly IFrameEncoder encoder;
+        readonly OpusFrameEncoder encoder;
         readonly SampleTimeline timeline = new SampleTimeline();
         readonly object gate = new object();       // capture thread vs housekeeping: the sample scale
         readonly object ringGate = new object();   // frame ring: emit vs retransmission
@@ -116,8 +117,8 @@ namespace WireSnd.Core.Session
         readonly SentFrame[] ring = new SentFrame[RingSize];
         readonly uint streamId = SecureRandom.NextId();
         readonly Dictionary<string, Peer> peers = new Dictionary<string, Peer>();
-        volatile EndPoint[] targets = new EndPoint[0];
-        volatile SinkNode[] locals = new SinkNode[0];
+        volatile EndPoint[] targets = Array.Empty<EndPoint>();
+        volatile SinkNode[] locals = Array.Empty<SinkNode>();
         readonly object localGate = new object();
         volatile GroupSecurity security;
         readonly GroupAuthChannel auth;
@@ -155,8 +156,13 @@ namespace WireSnd.Core.Session
         /// <summary>Tests: what the sinks ask for, without running the housekeeping that recomputes it.</summary>
         internal void TestSetWanted(int ms, string room) { wantedRoom = room; wantedBySinks = ms; }
 
-        public readonly string Name;
-        public long FramesSent, SilentFrames, CaptureBlocks, Retransmits, BytesSent;
+        public string Name { get; }
+        long framesSent, silentFrames, captureBlocks, retransmits, bytesSent;
+        public long FramesSent => Interlocked.Read(ref framesSent);
+        public long SilentFrames => Interlocked.Read(ref silentFrames);
+        public long CaptureBlocks => Interlocked.Read(ref captureBlocks);
+        public long Retransmits => Interlocked.Read(ref retransmits);
+        public long BytesSent => Interlocked.Read(ref bytesSent);
         public int SinkCount => targets.Length;
         public uint StreamId => streamId;
         public StreamCodec Codec => codec;
@@ -177,7 +183,7 @@ namespace WireSnd.Core.Session
 
         /// <summary>Immutable snapshot of the counters for the application's log. Any thread.</summary>
         public SourceStats Snapshot() => new SourceStats(SinkCount, delayMs, wantedBySinks, redDepth,
-            Interlocked.Read(ref Retransmits), Interlocked.Read(ref FramesSent), Interlocked.Read(ref SilentFrames), Interlocked.Read(ref BytesSent),
+            Retransmits, FramesSent, SilentFrames, BytesSent,
             meter.LevelDb);
 
         /// <summary>Peak of the captured signal over the last ~200 ms, dBFS; -90 = silence.</summary>
@@ -393,12 +399,12 @@ namespace WireSnd.Core.Session
         {
             if (sink == null) throw new ArgumentNullException(nameof(sink));
             if (!sink.IsLocal) throw new ArgumentException("SinkNode.Local(...) only", nameof(sink));
-            sink.AttachOwner(this, clock);
             sink.ApplySourceDelay(delayMs, delayAuto);
             lock (localGate)
             {
                 var cur = locals;
                 if (Array.IndexOf(cur, sink) >= 0) return;
+                sink.AttachOwner(this, clock);
                 if (firstLocal == null) firstLocal = sink;
                 var next = new SinkNode[cur.Length + 1];
                 Array.Copy(cur, next, cur.Length);
@@ -420,9 +426,11 @@ namespace WireSnd.Core.Session
                 var next = new SinkNode[cur.Length - 1];
                 Array.Copy(cur, 0, next, 0, i);
                 Array.Copy(cur, i + 1, next, i, cur.Length - i - 1);
-                locals = next;
+                // Emit runs under gate. Wait out any frame that already took the old
+                // snapshot, then publish the new one with no work on the audio thread.
+                lock (gate) locals = next;
+                sink.DetachOwner();
             }
-            sink.DetachOwner();
             return true;
         }
 
@@ -430,7 +438,7 @@ namespace WireSnd.Core.Session
         public IReadOnlyList<SinkNode> LocalSinks => locals;
 
         /// <summary>"local" for the first local sink, "local:" + the room id in hex (8 digits) for the others.</summary>
-        static string LocalId(int index, SinkNode l, SinkNode first) => ReferenceEquals(l, first) ? LocalSinkId : "local:" + l.RoomId.ToString("x8");
+        static string LocalId(int index, SinkNode l, SinkNode first) => ReferenceEquals(l, first) ? LocalSinkId : "local:" + l.RoomId.ToString("x8", CultureInfo.InvariantCulture);
 
         SinkNode firstLocal;   // the first sink ever attached: "local" belongs to it for good, even after it is detached
 
@@ -441,7 +449,7 @@ namespace WireSnd.Core.Session
         {
             var ls = locals;
             if (id == LocalSinkId) { var f = firstLocal; return f != null && Array.IndexOf(ls, f) >= 0 ? f : null; }
-            foreach (var l in ls) if (id == "local:" + l.RoomId.ToString("x8")) return l;
+            foreach (var l in ls) if (id == "local:" + l.RoomId.ToString("x8", CultureInfo.InvariantCulture)) return l;
             return null;
         }
 
@@ -685,7 +693,7 @@ namespace WireSnd.Core.Session
             {
                 if (gen != captureGen) return;   // a capture that has been replaced
                 if (newCaptureBlock) { flags |= CaptureFlags.Discontinuity; newCaptureBlock = false; }
-                CaptureBlocks++;
+                Interlocked.Increment(ref captureBlocks);
                 long start = timeline.Place(frames, hostNs, (flags & CaptureFlags.Discontinuity) != 0, nextIndex);
                 int skip = 0;
                 if (start > nextIndex) Append(null, 0, (int)Math.Min(start - nextIndex, MaxSilenceFill));
@@ -756,15 +764,15 @@ namespace WireSnd.Core.Session
 
             foreach (var ep in targets)
             {
-                try { sock.SendTo(pkt, 0, len, SocketFlags.None, ep); BytesSent += len; }
+                try { sock.SendTo(pkt, 0, len, SocketFlags.None, ep); Interlocked.Add(ref bytesSent, len); }
                 catch (SocketException) { }
                 catch (ObjectDisposedException) { return; }
             }
             var ls = locals;
             for (int i = 0; i < ls.Length; i++) ls[i].LocalBuffer.WriteFloat(frameNo, srcNs, frame, silent);
 
-            FramesSent++;
-            if (silent) SilentFrames++;
+            Interlocked.Increment(ref framesSent);
+            if (silent) Interlocked.Increment(ref silentFrames);
         }
 
         /// <summary>Caller holds ringGate.</summary>
@@ -1264,29 +1272,34 @@ namespace WireSnd.Core.Session
                 s.SendTo(work, 0, l, SocketFlags.None, to);
             }
             catch (SocketException) { }
+            catch (ObjectDisposedException) { }   // Dispose closed the socket under an answer or a beacon
         }
 
-        Socket mcastSock;   // housekeeping thread only
-
+        /// <summary>
+        /// Goes out of the media socket: a sink takes the port a beacon came from as the source's media port.
+        /// Housekeeping thread only (it owns the socket's multicast interface and <paramref name="work"/>).
+        /// </summary>
         void SendMulticast(List<IPAddress> ifaces, byte[] plain, int len, byte[] work)
         {
             var group = net.MulticastGroup;
             if (group == null || ifaces.Count == 0) return;
             try
             {
-                if (mcastSock == null) mcastSock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 var to = new IPEndPoint(group, net.DiscoveryPort);
                 foreach (var a in ifaces)
                 {
                     try
                     {
-                        mcastSock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, a.GetAddressBytes());
-                        SendSealed(mcastSock, plain, len, work, to);
+                        sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, a.GetAddressBytes());
+                        SendSealed(sock, plain, len, work, to);
                     }
                     catch (SocketException) { }
                 }
+                // back to the system's choice, so the interface picked last does not stay on the media socket
+                sock.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, IPAddress.Any.GetAddressBytes());
             }
             catch (SocketException) { }
+            catch (ObjectDisposedException) { }   // Dispose closed the socket between two interfaces
         }
 
         // ---- "who is the source?": a sink asks, the source answers with an addressed beacon ----
@@ -1302,7 +1315,7 @@ namespace WireSnd.Core.Session
         readonly RateLimiter strangerLimiter = new RateLimiter(20, 10), knownLimiter = new RateLimiter(50, 20);
         readonly Dictionary<IPAddress, long> recentSubscribers = new Dictionary<IPAddress, long>();   // receive thread only
 
-        void AnswerFind(EndPoint ep)
+        internal void AnswerFind(EndPoint ep)
         {
             var addr = ((IPEndPoint)ep).Address;
             long now = clock.NowNs;
@@ -1353,7 +1366,7 @@ namespace WireSnd.Core.Session
                 try { sock.SendTo(rtxPkt, 0, len, SocketFlags.None, to); }
                 catch (SocketException) { }
                 catch (ObjectDisposedException) { return; }
-                Interlocked.Increment(ref Retransmits);
+                Interlocked.Increment(ref retransmits);
             }
         }
 
@@ -1369,16 +1382,22 @@ namespace WireSnd.Core.Session
         {
             if (disposed) return;
             disposed = true;
+            Exception closeError = null;
             lock (captureSwap)
             {
                 var c = capture;
-                if (c != null) { c.Data -= captureHandler; capture = null; c.Dispose(); }
+                capture = null;
+                if (c != null)
+                {
+                    try { c.Data -= captureHandler; } catch (Exception ex) { closeError = ex; }
+                    try { c.Dispose(); } catch (Exception ex) { closeError = ex; }
+                }
             }
             probe.Dispose();
-            try { mcastSock?.Close(); } catch (Exception) { }
             sock.Close();
             clockServer.Dispose();
             lock (peers) controlTimer?.Dispose();
+            if (closeError != null) Log?.Invoke(L.T("src.capStopErr", closeError.Message));
         }
     }
 }

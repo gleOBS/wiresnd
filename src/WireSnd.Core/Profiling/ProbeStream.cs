@@ -12,21 +12,33 @@ namespace WireSnd.Core.Profiling
 {
     public sealed class ProbeParams
     {
-        public int DurationMs = 30_000;
-        public int Rate = 50;            // packets per second (20 ms frames)
-        public int PacketSize = 1200;    // ~160 kbit/s Opus frame + two RED copies
+        public int DurationMs { get; set; } = 30_000;
+        public int Rate { get; set; } = 50;            // packets per second (20 ms frames)
+        public int PacketSize { get; set; } = 1200;    // ~160 kbit/s Opus frame + two RED copies
+
+        internal static bool Valid(long durationMs, int rate, int size) =>
+            durationMs > 0 && durationMs <= 3_600_000 && rate >= 1 && rate <= 1000 && size >= 64 && size <= 1472;
+
+        public static bool TryFromSeconds(int seconds, int rate, int size, out ProbeParams parameters)
+        {
+            long duration = seconds * 1000L;
+            parameters = null;
+            if (!Valid(duration, rate, size)) return false;
+            parameters = new ProbeParams { DurationMs = (int)duration, Rate = rate, PacketSize = size };
+            return true;
+        }
     }
 
     /// <summary>Raw arrivals in arrival order.</summary>
     public sealed class ProbeRecording
     {
-        public uint[] Seq;
-        public long[] SrcTimeNs;     // sender clock
-        public long[] ArrivalNs;     // receiver clock
-        public int Count;
-        public long TotalSent = -1;  // from ProbeStop; -1 if it never arrived
-        public int Rate;
-        public int PacketSize;
+        public uint[] Seq { get; set; }
+        public long[] SrcTimeNs { get; set; }     // sender clock
+        public long[] ArrivalNs { get; set; }     // receiver clock
+        public int Count { get; set; }
+        public long TotalSent { get; set; } = -1;  // from ProbeStop; -1 if it never arrived
+        public int Rate { get; set; }
+        public int PacketSize { get; set; }
     }
 
     /// <summary>Source side of the profiler: streams media-sized packets to whoever asks.</summary>
@@ -111,7 +123,7 @@ namespace WireSnd.Core.Profiling
             if (h.Type == PacketType.ProbeStart)
             {
                 if (!ProbeStartPacket.TryRead(span, out var req)) return true;
-                if (req.Rate < 1 || req.Rate > 1000 || req.PacketSize < 64 || req.PacketSize > 1472 || req.DurationMs > 3_600_000) return true;
+                if (!ProbeParams.Valid(req.DurationMs, req.Rate, req.PacketSize)) return true;
                 if (limited && (req.Rate * req.PacketSize > 250_000 || req.DurationMs > 60_000)) return true;   // modest probes only
                 Session s;
                 lock (sessions)
@@ -231,11 +243,20 @@ namespace WireSnd.Core.Profiling
         volatile bool disposed;
         long totalSent = -1;
 
-        public volatile bool Finished;
+        volatile bool finished;
+        public bool Finished => finished;
 
         public ProbeReceiver(IPEndPoint server, ProbeParams prm, IMonotonicClock clock = null)
         {
-            this.server = server;
+            if (prm == null) throw new ArgumentNullException(nameof(prm));
+            // One validated snapshot determines both the storage size and the request on the wire.
+            prm = new ProbeParams { DurationMs = prm.DurationMs, Rate = prm.Rate, PacketSize = prm.PacketSize };
+            if (!ProbeParams.Valid(prm.DurationMs, prm.Rate, prm.PacketSize))
+                throw new ArgumentOutOfRangeException(nameof(prm));
+            if (server == null) throw new ArgumentNullException(nameof(server));
+            if (server.AddressFamily != AddressFamily.InterNetwork || server.Port == 0)
+                throw new ArgumentException("An IPv4 endpoint with a nonzero port is required.", nameof(server));
+            this.server = new IPEndPoint(server.Address, server.Port);
             this.prm = prm;
             this.clock = clock ?? StopwatchClock.Instance;
             int cap = (int)((long)prm.Rate * prm.DurationMs / 1000 * 12 / 10) + 1000;
@@ -269,8 +290,9 @@ namespace WireSnd.Core.Profiling
             while (!disposed && !Finished)
             {
                 var au = Auth;
-                int n = count == 0 ? ProbeStartPacket.Size : PacketHeader.Size;
-                var pk = count == 0 ? start : keep;
+                bool starting = count == 0;
+                int n = starting ? ProbeStartPacket.Size : PacketHeader.Size;
+                var pk = starting ? start : keep;
                 if (au != null)
                 {
                     // a fresh stamp for every copy: the receiving source takes each packet once
@@ -301,14 +323,14 @@ namespace WireSnd.Core.Profiling
                 if (h.Type == PacketType.Media)
                 {
                     int i = count;
-                    if (i >= seqs.Length) continue;
+                    if (i >= seqs.Length || h.Seq >= seqs.Length) continue;   // the analysis allocates by the number
                     seqs[i] = h.Seq; src[i] = h.SrcTimeNs; arr[i] = t;
                     count = i + 1;
                 }
                 else if (h.Type == PacketType.ProbeStop)
                 {
-                    Interlocked.Exchange(ref totalSent, h.Seq);
-                    Finished = true;
+                    if (h.Seq <= seqs.Length) Interlocked.Exchange(ref totalSent, h.Seq);
+                    finished = true;
                 }
             }
         }

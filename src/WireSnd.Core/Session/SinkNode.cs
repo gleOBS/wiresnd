@@ -81,11 +81,11 @@ namespace WireSnd.Core.Session
         const long CommandTimeoutNs = 5_000_000_000L;   // …until the list shows its result, for 5 s at most
 
         /// <summary>Jitter buffer of the network mode; null for the sink on the source PC.</summary>
-        public readonly FrameJitterBuffer Buffer;
+        public FrameJitterBuffer Buffer { get; }
         /// <summary>Direct PCM feed from the source on this PC; null in network mode.</summary>
-        public readonly PcmFrameBuffer LocalBuffer;
-        public readonly PlayoutEngine Playout;
-        public readonly bool IsLocal;
+        public PcmFrameBuffer LocalBuffer { get; }
+        public PlayoutEngine Playout { get; }
+        public bool IsLocal { get; }
 
         readonly object outputGate = new object();   // output and started: SetOutput vs Start vs Dispose
         IAudioOutput output;
@@ -104,6 +104,8 @@ namespace WireSnd.Core.Session
         Thread rx, tx, disc;
         volatile IPEndPoint source;
         volatile bool disposed;
+        readonly object leaveGate = new object();   // a Subscribe never follows the Unsubscribe of Dispose
+        bool left;                                  // under leaveGate
         volatile int sourceDelayMs, calibratedDelayMs, liveDelayMs, lossPermille, lossBurst;
         volatile bool sourceDelayAuto, calibrating;
         long lastPacketNs;
@@ -122,7 +124,7 @@ namespace WireSnd.Core.Session
         long keyedHigh = -1;
         const int SeenSlots = 2048;
         static long[] NewSeen() { var a = new long[SeenSlots]; for (int i = 0; i < a.Length; i++) a[i] = -1; return a; }
-        volatile IPAddress[] hints = new IPAddress[0];
+        volatile IPAddress[] hints = Array.Empty<IPAddress>();
         volatile bool hintsChanged;
         Thread find;
         readonly HashSet<IPAddress> queried = new HashSet<IPAddress>();
@@ -162,8 +164,13 @@ namespace WireSnd.Core.Session
         /// <summary>Tests simulate a lossy link by dropping received media packets here.</summary>
         internal Func<PacketHeader, bool> TestDrop;
 
-        public volatile string SourceName;
-        public long Packets, RedRecovered, RtxRecovered, NacksSent;
+        volatile string sourceName;
+        public string SourceName => sourceName;
+        long packets, redRecovered, rtxRecovered, nacksSent;
+        public long Packets => Interlocked.Read(ref packets);
+        public long RedRecovered => Interlocked.Read(ref redRecovered);
+        public long RtxRecovered => Interlocked.Read(ref rtxRecovered);
+        public long NacksSent => Interlocked.Read(ref nacksSent);
         public event Action<string> Log;
 
         // The room: name, volume, mute and trim. Both the user of this sink and other devices of the group may change
@@ -286,7 +293,7 @@ namespace WireSnd.Core.Session
             trimMs = trim;
             Playout.VolumePermille = permille;
             Playout.Muted = mute;
-            ApplyTrim(trim, false);
+            ApplyTrim(trim, Playout.DelayMs);
             return true;
         }
 
@@ -298,32 +305,19 @@ namespace WireSnd.Core.Session
         /// it has arrived, which takes about the shared delay. So it is limited to what the delay leaves, minus a
         /// 30 ms headroom, and goes up again when the delay does. The room keeps (and reports) the value that was asked for.
         /// </summary>
-        void ApplyTrim(int requested, bool logNow, int? delayMs = null)
+        // Caller holds roomGate. FlushNotes runs after releasing it.
+        void ApplyTrim(int requested, int delayMs)
         {
-            int d = delayMs ?? Playout.DelayMs;
-            int min = -(d - MinHeadroomMs);
-            int eff = Math.Max(requested, min);
-            Playout.TrimMs = eff;
-            string note = null;
-            lock (clampGate)
+            int eff = Math.Max(requested, MinHeadroomMs - delayMs);
+            Playout.SetTiming(delayMs, eff);
+            if (eff == requested) clampLogged = int.MinValue;
+            else if (clampLogged != eff)
             {
-                if (eff != requested)
-                {
-                    if (clampLogged != eff)
-                    {
-                        clampLogged = eff;
-                        note = L.T("sink.trimLimited", requested, eff, d);
-                    }
-                }
-                else clampLogged = int.MinValue;
+                clampLogged = eff;
+                lock (pendingNotes) pendingNotes.Add(L.T("sink.trimLimited", requested, eff, delayMs));
             }
-            if (note == null) return;
-            // the caller may hold roomGate: the line goes out after it is released
-            if (logNow) Log?.Invoke(note);
-            else lock (pendingNotes) pendingNotes.Add(note);
         }
 
-        readonly object clampGate = new object();
         readonly List<string> pendingNotes = new List<string>();
 
         void FlushNotes()
@@ -444,9 +438,18 @@ namespace WireSnd.Core.Session
             }
             Buffer = new FrameJitterBuffer(new OpusFrameDecoder());
             clockClient = new ClockSyncClient(this.clock);
-            clockClient.Auth = auth;
-            Playout = new PlayoutEngine(Buffer, new SyncedClock(clockClient));
-            sock = UdpSockets.Create(0);
+            try
+            {
+                clockClient.Auth = auth;
+                Playout = new PlayoutEngine(Buffer, new SyncedClock(clockClient));
+                sock = UdpSockets.Create(0);
+            }
+            catch
+            {
+                // The clock client already owns a socket and two background threads.
+                clockClient.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Sink on the source PC; connect it with <see cref="SourceNode.AttachLocal"/>.</summary>
@@ -607,14 +610,11 @@ namespace WireSnd.Core.Session
         bool ApplyDelayNow(int delayMs)
         {
             if (sourceDelayMs == delayMs) return false;
-            int t;
-            lock (roomGate) t = trimMs;
-            // a shorter delay: the trim is limited first and the delay changed after, so that the playout never has the new
-            // delay with a trim that only the old one allowed (a longer delay: the other way round is just as safe)
-            if (delayMs < Playout.DelayMs) ApplyTrim(t, false, delayMs);
-            sourceDelayMs = delayMs;
-            Playout.DelayMs = delayMs;
-            ApplyTrim(t, false);
+            lock (roomGate)
+            {
+                ApplyTrim(trimMs, delayMs);
+                sourceDelayMs = delayMs;
+            }
             return true;
         }
 
@@ -691,7 +691,7 @@ namespace WireSnd.Core.Session
         void SetSource(IPEndPoint ep, string name, SourceOrigin origin)
         {
             source = ep;
-            SourceName = name;
+            sourceName = name;
             sourceOrigin = origin;
             lock (delayGate) { lastApplyAtNs = 0; beaconStream = 0; }
             ClearRooms();
@@ -915,7 +915,7 @@ namespace WireSnd.Core.Session
 
         void ApplyBeacon(BeaconPacket b)
         {
-            if (!string.IsNullOrEmpty(b.Name)) SourceName = b.Name;
+            if (!string.IsNullOrEmpty(b.Name)) sourceName = b.Name;
             if (b.StreamId != 0) knownStream = b.StreamId;
             announcedDelay = b.DelayMs;
             announcedAuto = (b.Flags & BeaconPacket.FlagDelayAuto) != 0;
@@ -993,7 +993,11 @@ namespace WireSnd.Core.Session
             var b = new byte[SubscribePacket.MaxSize + ControlAuth.TrailerSize];
             int len = p.Write(b);
             len = auth.SealControl(b, len);
-            try { sock.SendTo(b, 0, len, SocketFlags.None, s); } catch (SocketException) { } catch (ObjectDisposedException) { }
+            lock (leaveGate)
+            {
+                if (left) return;
+                try { sock.SendTo(b, 0, len, SocketFlags.None, s); } catch (SocketException) { } catch (ObjectDisposedException) { }
+            }
         }
 
         void SendUnsubscribe()
@@ -1121,7 +1125,7 @@ namespace WireSnd.Core.Session
                 bool stored = Buffer.Write(frameNo, h.SrcTimeNs, KindOf(h.Flags), primary);
                 if (h.Type == PacketType.Rtx)
                 {
-                    if (stored) RtxRecovered++;
+                    if (stored) Interlocked.Increment(ref rtxRecovered);
                 }
                 else
                 {
@@ -1139,11 +1143,11 @@ namespace WireSnd.Core.Session
                         long f = frameNo - back;
                         if (f < first) continue;   // from before we joined
                         var k = copy.Length == 0 ? FrameKind.Silence : restart ? FrameKind.Opus | FrameKind.Restart : FrameKind.Opus;
-                        if (Buffer.Write(f, h.SrcTimeNs - back * FrameNs, k, copy)) RedRecovered++;
+                        if (Buffer.Write(f, h.SrcTimeNs - back * FrameNs, k, copy)) Interlocked.Increment(ref redRecovered);
                     }
                     redSpan = span;
                 }
-                Packets++;
+                Interlocked.Increment(ref packets);
                 Interlocked.Exchange(ref lastPacketNs, now);
                 RequestMissing(now);
             }
@@ -1216,7 +1220,7 @@ namespace WireSnd.Core.Session
                 NackPacket.Write(nackPkt, streamId, (uint)f, mask);
                 int nlen = auth.SealControl(nackPkt, NackPacket.Size);
                 try { sock.SendTo(nackPkt, 0, nlen, SocketFlags.None, source); } catch (SocketException) { } catch (ObjectDisposedException) { return; }
-                NacksSent++;
+                Interlocked.Increment(ref nacksSent);
                 sent++;
                 f += 32;
             }
@@ -1249,7 +1253,7 @@ namespace WireSnd.Core.Session
 
         readonly object roomsGate = new object();
         readonly Dictionary<uint, PendingCommand> pendingCommands = new Dictionary<uint, PendingCommand>();
-        RoomEntry[] currentEntries = new RoomEntry[0];
+        RoomEntry[] currentEntries = Array.Empty<RoomEntry>();
         uint listStream, listVersion;
         RoomEntry[][] listParts;
         int listPartsHave;
@@ -1528,7 +1532,7 @@ namespace WireSnd.Core.Session
             lock (roomsGate)
             {
                 had = currentEntries.Length > 0;
-                currentEntries = new RoomEntry[0];
+                currentEntries = Array.Empty<RoomEntry>();
                 listParts = null;
                 listStream = 0;
                 listVersion = 0;
@@ -1553,11 +1557,10 @@ namespace WireSnd.Core.Session
             bool hasOut;
             lock (outputGate) hasOut = output != null;
             return new SinkStats(
-                Volatile.Read(ref p.ErrorMs), Volatile.Read(ref p.RatePpm), Volatile.Read(ref p.BufferedMs),
-                Interlocked.Read(ref p.Resyncs), lossPermille,
-                Interlocked.Read(ref RedRecovered), Interlocked.Read(ref RtxRecovered), Late, ConcealedFrames,
+                p.ErrorMs, p.RatePpm, p.BufferedMs, p.Resyncs, lossPermille,
+                RedRecovered, RtxRecovered, Late, ConcealedFrames,
                 sourceDelayMs, c.Valid, c.Converged, c.RttP50Ns / 1e6, c.SkewPpm,
-                Interlocked.Read(ref Packets), p.Playing, hasOut, LevelDb);
+                Packets, p.Playing, hasOut, LevelDb);
         }
 
         /// <summary>Peak of what this sink plays (after volume), last ~200 ms, dBFS; -90 = silence.</summary>
@@ -1617,18 +1620,26 @@ namespace WireSnd.Core.Session
         public void Dispose()
         {
             if (disposed) return;
-            if (!IsLocal) SendUnsubscribe();
+            if (!IsLocal)
+                lock (leaveGate)
+                {
+                    // the source would list this room again: the keep-alive thread runs while the output is being closed
+                    left = true;
+                    SendUnsubscribe();
+                }
             disposed = true;
+            Exception closeError = null;
             lock (outputGate)
             {
                 var o = output;
                 output = null;
-                o?.Dispose();
+                try { o?.Dispose(); } catch (Exception ex) { closeError = ex; }
             }
             lock (roomsGate) commandTimer?.Dispose();
             sock?.Close();
             discovery?.Close();
             clockClient?.Dispose();
+            if (closeError != null) Log?.Invoke(L.T("sink.outStopErr", closeError.Message));
         }
     }
 

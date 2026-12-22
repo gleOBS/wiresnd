@@ -13,14 +13,14 @@ namespace WireSnd.Core.Protocol
         public const byte FlagControllable = 4; // accepts volume and mute (false: a sink of a version without room control)
         public const byte FlagCanTrim = 8;      // accepts the room trim (false: an older sink; the trim is then 0)
 
-        public uint RoomId;
-        public ushort VolumePermille;   // 0..1000
-        public int TrimMs;              // -300..300
-        public ushort LossPermille;
-        public byte Flags;
-        public string Name;             // up to 32 characters
+        public uint RoomId { get; set; }
+        public ushort VolumePermille { get; set; }   // 0..1000
+        public int TrimMs { get; set; }              // -300..300
+        public ushort LossPermille { get; set; }
+        public byte Flags { get; set; }
+        public string Name { get; set; }             // up to 32 characters
         /// <summary>Peak output level, dB + 90 (0 = silence or unknown); sent as a tail after the entries.</summary>
-        public byte LevelRaw;
+        public byte LevelRaw { get; set; }
 
         public bool Muted => (Flags & FlagMuted) != 0;
         public bool IsLocal => (Flags & FlagLocal) != 0;
@@ -41,11 +41,11 @@ namespace WireSnd.Core.Protocol
         public const int BodyHeader = 4;
         public const int EntryFixed = 12;
 
-        public uint StreamId;
-        public uint Version;
-        public int Part;
-        public int Parts;
-        public RoomEntry[] Entries;
+        public uint StreamId { get; set; }
+        public uint Version { get; set; }
+        public int Part { get; set; }
+        public int Parts { get; set; }
+        public RoomEntry[] Entries { get; set; }
 
         static byte[] NameBytes(string name)
         {
@@ -162,13 +162,13 @@ namespace WireSnd.Core.Protocol
         public const byte FlagMuted = 1;
         public const byte FlagHasTrim = 2;
 
-        public uint StreamId;
-        public uint Number;
-        public uint RoomId;
-        public ushort VolumePermille;
-        public bool Muted;
-        public bool HasTrim;
-        public int TrimMs;
+        public uint StreamId { get; set; }
+        public uint Number { get; set; }
+        public uint RoomId { get; set; }
+        public ushort VolumePermille { get; set; }
+        public bool Muted { get; set; }
+        public bool HasTrim { get; set; }
+        public int TrimMs { get; set; }
 
         public int Write(Span<byte> d)
         {

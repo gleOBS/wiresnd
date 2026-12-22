@@ -24,6 +24,7 @@ namespace WireSnd.App.WinForms
         bool RunWizard()
         {
             WizardResult res;
+            RefreshDevices();
             using (var w = new WizardForm(new WizardOptions
             {
                 Devices = deviceList,
@@ -31,7 +32,8 @@ namespace WireSnd.App.WinForms
                 ProcessModeSupported = WasapiProcessLoopbackCapture.IsSupported,
                 ProcessModeHint = ProcessModeHint,
                 MachineName = Environment.MachineName,
-                Autostart = true,
+                Autostart = !settings.WizardDone || chkAutostart.Checked,
+                Key = appliedGroupKey,
                 Modern = modernView,
                 Styler = c => StylePage(c, modernView),
             }))
@@ -50,6 +52,7 @@ namespace WireSnd.App.WinForms
         void ApplyWizard(WizardResult r)
         {
             bool was = loading;
+            bool keyChanged = r.Key != appliedGroupKey;   // an emptied field removes the key, as the summary says
             loading = true;
             try
             {
@@ -61,11 +64,15 @@ namespace WireSnd.App.WinForms
                     if (!r.ProcessMode) Select(cmbCapture, r.CaptureId.Length > 0 ? r.CaptureId : null, true);
                 }
                 if (r.Sink) ApplyWizardOutputs(r);
-                if (r.Key.Length > 0) txtGroupKey.Text = r.Key;
+                if (keyChanged) txtGroupKey.Text = r.Key;
             }
             finally { loading = was; }
 
-            if (r.Key.Length > 0) ApplyGroupKey();
+            if (keyChanged && !ApplyGroupKey())
+            {
+                SetRoles(false, false);
+                return;
+            }
             if (chkAutostart.Checked != r.Autostart) chkAutostart.Checked = r.Autostart;   // the handler writes the registry
             settings.WizardDone = true;
             rolesStarted = true;   // the Shown handler must not start the nodes a second time

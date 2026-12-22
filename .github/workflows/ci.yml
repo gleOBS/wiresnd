@@ -5,33 +5,63 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
       # The net48 targeting pack is restored from NuGet (Microsoft.NETFramework.ReferenceAssemblies),
       # no Visual Studio / Developer Pack is needed.
       - name: Build
-        run: dotnet build -c Release
+        run: dotnet build WireSnd.slnx -c Release -warnaserror
 
       - name: Test
         run: dotnet test tests/WireSnd.Tests -c Release --no-build --logger "trx;LogFileName=results.trx"
 
+      - name: Verify test execution
+        shell: pwsh
+        run: |
+          $report = [xml](Get-Content -LiteralPath 'tests/WireSnd.Tests/TestResults/results.trx' -Raw -Encoding UTF8)
+          $counts = $report.TestRun.ResultSummary.Counters
+          if ([int]$counts.executed -lt 1) { throw 'No tests ran' }
+          if ([int]$counts.passed -ne [int]$counts.executed) { throw 'Some executed tests did not pass' }
+          Write-Host "Passed $($counts.passed) of $($counts.total) tests"
+
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: tests/WireSnd.Tests/TestResults/*.trx
+          if-no-files-found: error
 
       - name: Upload WireSnd.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WireSnd-exe
-          path: src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe
+          path: |
+            src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe
+            src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe.config
+          if-no-files-found: error
+
+      # The window itself, without audio devices: every page opens, responds and closes.
+      - name: Open every page
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./tests/ui-smoke/run.ps1 -Exe src/WireSnd.App.WinForms/bin/Release/net48/WireSnd.exe -Out ui
+
+      - name: Upload pictures of the window
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window
+          path: ui/*.png
+          if-no-files-found: warn

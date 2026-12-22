@@ -65,7 +65,9 @@ namespace WireSnd.Inputs.AirPlay
         int disposed;
 
         // timeline (under gate)
-        bool haveBase, playedAny, anchorValid;
+        bool haveBase, explicitStart, playedAny, anchorValid;
+        bool waitingForFirst = true;
+        uint? startTime;
         ushort nextSeq, highSeq;
         uint nextTs;
         uint refTs;                  // an RTP timestamp …
@@ -76,7 +78,11 @@ namespace WireSnd.Inputs.AirPlay
         uint firstPacketTs;
         bool fallbackTried;
         int farAheadCount;
-        long flushes;
+        InputSegment segment;
+        long lastAudio;
+
+        /// <summary>Stopwatch timestamp of the last audio packet taken into the buffer; 0 before the first.</summary>
+        public long LastAudio => Interlocked.Read(ref lastAudio);
 
         /// <summary>UDP port for audio packets (sent to the sender in the SETUP reply).</summary>
         public int AudioPort { get; private set; }
@@ -92,6 +98,7 @@ namespace WireSnd.Inputs.AirPlay
         public RaopStream(RaopStreamParams parameters)
         {
             p = parameters;
+            segment = new InputSegment(p.Session);
             // defence in depth: the sender's numbers are validated at ANNOUNCE, but the buffers are sized here
             if (p.FramesPerPacket < 1 || p.FramesPerPacket > MaxFramesPerPacket)
                 throw new ArgumentOutOfRangeException(nameof(parameters), "frames per packet");
@@ -174,7 +181,11 @@ namespace WireSnd.Inputs.AirPlay
                         for (int k = 0; k < 64 && s.Available > 0; k++)
                         {
                             EndPoint from = new IPEndPoint(IPAddress.Any, 0);
-                            int n = s.ReceiveFrom(buf, ref from);
+                            int n;
+                            // Windows reports a datagram larger than the buffer as an error, and it comes before the sender
+                            // check: anyone on the LAN can send one, so it is dropped like any other junk.
+                            try { n = s.ReceiveFrom(buf, ref from); }
+                            catch (SocketException e) when (e.SocketErrorCode == SocketError.MessageSize) { continue; }
                             var ep = (IPEndPoint)from;
                             var addr = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
                             if (!addr.Equals(p.ClientAddress)) continue;           // only the sender of this session
@@ -219,17 +230,18 @@ namespace WireSnd.Inputs.AirPlay
             ushort rqFirst = 0; int rqCount = 0;
             lock (gate)
             {
+                // RTP-Info can specify just a timestamp. Compare modulo 2^32 until playout starts.
+                if (!explicitStart && !playedAny && startTime.HasValue && unchecked((int)(ts - startTime.Value)) < 0) return;
                 if (!haveBase)
                 {
                     haveBase = true; nextSeq = highSeq = seq; nextTs = ts;
-                    firstPacketLocal = Now; firstPacketTs = ts;
                 }
                 ushort d = (ushort)(seq - nextSeq);
-                if (d >= 0xFC00 && !playedAny)
+                if (d >= 0xFC00 && !playedAny && !explicitStart)
                 {
-                    // slightly before the first packet we saw: start from here
-                    for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
-                    nextSeq = highSeq = seq; nextTs = ts; d = 0;
+                    // Extend the inferred start without erasing packets already received.
+                    if ((ushort)(highSeq - seq) >= Slots) return;
+                    nextSeq = seq; nextTs = ts; d = 0;
                 }
                 if (d >= Slots)
                 {
@@ -239,14 +251,27 @@ namespace WireSnd.Inputs.AirPlay
                         for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
                         nextSeq = highSeq = seq; nextTs = ts; farAheadCount = 0; d = 0;
                         anchorValid = false; haveRef = false; refWindow.Clear();
+                        explicitStart = playedAny = fallbackTried = false;
+                        waitingForFirst = true;
+                        startTime = null;
                     }
                     else return;     // too old, or too far ahead
+                }
+                if (waitingForFirst)
+                {
+                    // A sequence-only boundary gets its time from the first accepted packet,
+                    // including any gap. A pause before that packet is not playout time.
+                    if (explicitStart) nextTs = startTime ?? unchecked(ts - (uint)(d * p.FramesPerPacket));
+                    firstPacketLocal = Now;
+                    firstPacketTs = nextTs;
+                    waitingForFirst = false;
                 }
                 farAheadCount = 0;
                 ref var slot = ref ring[seq % Slots];
                 bool wasGap = slot.Seq == seq && slot.Payload == null;
                 if (slot.Seq == seq && slot.Payload != null) return;      // duplicate
                 slot.Seq = seq; slot.Ts = ts; slot.Payload = payload;
+                Interlocked.Exchange(ref lastAudio, Stopwatch.GetTimestamp());
                 if (wasGap) { if (resent) Recovered++; }
                 else { slot.Requests = 0; slot.LastRequestTick = 0; }
 
@@ -273,6 +298,20 @@ namespace WireSnd.Inputs.AirPlay
             kick.Set();
         }
 
+        internal const int MaxLatencyFrames = 3 * Slots * 352 / 4 - (int)ExtraLatencyFrames;
+
+        internal static uint? SyncLatency(uint delta, int flags, RaopStreamParams settings)
+        {
+            // Timestamp subtraction wraps by design. The extra offset must not.
+            ulong latency = delta;
+            int version = settings.AirPlayVersion;
+            if (flags == 7 || (version > 0 && version <= 353) || version >= 371)
+                latency += ExtraLatencyFrames;
+            if (settings.MaxLatency > 0 && (uint)settings.MaxLatency < latency) latency = (uint)settings.MaxLatency;
+            if (settings.MinLatency > 0 && (uint)settings.MinLatency > latency) latency = (uint)settings.MinLatency;
+            return latency <= MaxLatencyFrames ? (uint?)latency : null;
+        }
+
         void OnControl(byte[] b, int n)
         {
             int type = b[1] & 0x7F;
@@ -281,13 +320,8 @@ namespace WireSnd.Inputs.AirPlay
                 uint ahead = U32(b, 4);              // timestamp less latency
                 uint now = U32(b, 16);               // timestamp being sent now
                 int flags = (b[2] << 8) | b[3];
-                uint latency = unchecked(now - ahead);
-                if (flags == 7 || (p.AirPlayVersion > 0 && p.AirPlayVersion <= 353) || p.AirPlayVersion >= 371)
-                    latency += ExtraLatencyFrames;
-                if (p.MaxLatency > 0 && p.MaxLatency < latency) latency = (uint)p.MaxLatency;
-                if (p.MinLatency > 0 && p.MinLatency > latency) latency = (uint)p.MinLatency;
-                if (latency > 3 * Slots * 352 / 4 - ExtraLatencyFrames) return;     // out of range: ignored
-                OnSync(now, latency);
+                uint? latency = SyncLatency(unchecked(now - ahead), flags, p);
+                if (latency.HasValue) OnSync(now, latency.Value);
             }
             else if (type == 0x56) OnAudio(b, n, true);   // retransmitted packet
         }
@@ -364,17 +398,31 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>Pause or seek: forget everything buffered; the next packets start a new timeline.</summary>
         /// <param name="seq">First sequence number to play after the flush, or -1 when unknown.</param>
         /// <param name="rtpTime">Its RTP timestamp.</param>
-        public void Flush(int seq, uint rtpTime)
+        public void Flush(int seq, uint? rtpTime)
         {
+            // Invalidate packets already decoding as well as PCM queued at the sink.
+            // Until the timeline changes under gate, Step still holds the previous segment.
+            try { p.Session.Flush(); } catch (Exception) { }
+            var nextSegment = new InputSegment(p.Session);
             lock (gate)
             {
                 for (int i = 0; i < Slots; i++) { ring[i].Seq = -1; ring[i].Payload = null; }
+                // Only a start inferred from the first arriving packet may move backwards.
+                // A late pre-FLUSH packet must not erase the new timeline, even at sequence wrap.
+                explicitStart = seq >= 0;
+                farAheadCount = 0;
                 playedAny = false;
                 anchorValid = false; haveRef = false; refWindow.Clear();
                 fallbackTried = false;
-                flushes++;
-                if (seq >= 0) { haveBase = true; nextSeq = (ushort)(seq & 0xFFFF); highSeq = (ushort)(nextSeq - 1); nextTs = rtpTime; firstPacketLocal = Now; firstPacketTs = rtpTime; }
-                else haveBase = false;
+                segment = nextSegment;
+                waitingForFirst = true;
+                startTime = rtpTime;
+                haveBase = explicitStart;
+                if (explicitStart)
+                {
+                    nextSeq = (ushort)seq;
+                    highSeq = unchecked((ushort)(nextSeq - 1));
+                }
             }
             kick.Set();
         }
@@ -401,6 +449,7 @@ namespace WireSnd.Inputs.AirPlay
         /// <summary>Plays at most one packet. Returns seconds to wait, or -1 when it did something and should run again.</summary>
         double Step()
         {
+            InputSegment destination;
             byte[] payload = null;
             bool has = false, play = false;
             double due = 0;
@@ -409,7 +458,8 @@ namespace WireSnd.Inputs.AirPlay
             var resend = new List<KeyValuePair<ushort, int>>();
             lock (gate)
             {
-                if (!haveBase) return 0.02;
+                if (waitingForFirst) return 0.02;
+                destination = segment;
                 if (!anchorValid)
                 {
                     // no sync packet yet: a sender that never syncs gets the default two seconds
@@ -470,7 +520,7 @@ namespace WireSnd.Inputs.AirPlay
             {
                 for (int i = 0; i < frames * 2; i++) fbuf[i] = pcm[i] / 32768f;
             }
-            if (!p.Session.Write(fbuf, frames, 44100)) { Finish(L.T("raop.sinkClosed")); return 1; }
+            if (!destination.Write(fbuf, frames, 44100)) { Finish(L.T("raop.sinkClosed")); return 1; }
             return -1;
         }
 

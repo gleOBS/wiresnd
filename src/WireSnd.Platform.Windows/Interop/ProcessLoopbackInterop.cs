@@ -1,7 +1,5 @@
 using System;
-using WireSnd.Core.Localization;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace WireSnd.Platform.Windows.Interop
 {
@@ -21,75 +19,26 @@ namespace WireSnd.Platform.Windows.Interop
     [ComImport, Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAgileObject { }
 
-    /// <summary>
-    /// Completion handler of ActivateAudioInterfaceAsync. It owns the parameter buffers (the API may read them until it
-    /// calls back) and the wait event. If the waiter gave up (timeout), the late callback releases the activated
-    /// client and the buffers itself, so a late client cannot occupy the process's single process-loopback slot.
-    /// </summary>
+    /// <summary>The COM callback retains the result even if the initiating thread stops waiting.</summary>
     [ClassInterface(ClassInterfaceType.None)]
     sealed class ActivationHandler : IActivateAudioInterfaceCompletionHandler, IAgileObject
     {
-        readonly object gate = new object();
-        readonly ManualResetEvent done = new ManualResetEvent(false);
-        IntPtr prm, pv;
-        bool completed, abandoned;
-        int result = unchecked((int)0x80004005);
-        object client;
+        readonly ActivationResult completion;
 
-        public ActivationHandler(IntPtr prm, IntPtr pv) { this.prm = prm; this.pv = pv; }
+        public ActivationHandler(ActivationResult completion) { this.completion = completion; }
 
         public int ActivateCompleted(IActivateAudioInterfaceAsyncOperation operation)
         {
-            int res;
-            object iface = null;
+            int result;
+            object client = null;
             try
             {
-                int hr = operation.GetActivateResult(out int r, out iface);
-                res = hr < 0 ? hr : r;
-                if (res < 0) { ProcessLoopbackInterop.Free(iface); iface = null; }
+                int hr = operation.GetActivateResult(out int activation, out client);
+                result = hr < 0 ? hr : activation;
             }
-            catch (Exception ex) { res = ex.HResult != 0 ? ex.HResult : unchecked((int)0x80004005); iface = null; }
-            lock (gate)
-            {
-                completed = true;
-                if (abandoned)
-                {
-                    ProcessLoopbackInterop.Free(iface);   // nobody waits for it any more
-                    ReleaseBuffers();
-                    done.Close();
-                }
-                else { result = res; client = iface; done.Set(); }
-            }
+            catch (Exception ex) { result = ex.HResult < 0 ? ex.HResult : unchecked((int)0x80004005); }
+            completion.Complete(result, client);
             return 0;
-        }
-
-        /// <summary>Waits for the callback. On timeout the handler takes over the buffers and the event.</summary>
-        public IAudioClient Wait(int timeoutMs)
-        {
-            bool ok = done.WaitOne(timeoutMs);
-            lock (gate)
-            {
-                if (!completed)
-                {
-                    abandoned = true;
-                    throw new TimeoutException(L.T("wasapi.actTimeout", timeoutMs));
-                }
-                var c = client; client = null;
-                ReleaseBuffers();
-                done.Close();
-                if (result < 0) Marshal.ThrowExceptionForHR(result);
-                return (IAudioClient)c;
-            }
-        }
-
-        /// <summary>The call itself failed: no callback will come.</summary>
-        public void Cancel() { lock (gate) { ReleaseBuffers(); done.Close(); } }
-
-        void ReleaseBuffers()
-        {
-            if (pv != IntPtr.Zero) Marshal.FreeHGlobal(pv);
-            if (prm != IntPtr.Zero) Marshal.FreeHGlobal(prm);
-            pv = prm = IntPtr.Zero;
         }
     }
 
@@ -114,8 +63,11 @@ namespace WireSnd.Platform.Windows.Interop
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr LoadLibraryW(string name);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, BestFitMapping = false, ThrowOnUnmappableChar = true, SetLastError = true)]
         static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool FreeLibrary(IntPtr module);
 
         [DllImport("ntdll.dll")]
         static extern int RtlGetVersion(ref OsVersionInfo info);
@@ -132,7 +84,7 @@ namespace WireSnd.Platform.Windows.Interop
         {
             try
             {
-                var info = new OsVersionInfo { Size = Marshal.SizeOf(typeof(OsVersionInfo)) };
+                var info = new OsVersionInfo { Size = Marshal.SizeOf<OsVersionInfo>() };
                 return RtlGetVersion(ref info) == 0 && info.Major >= 10 ? info.Build : 0;
             }
             catch (Exception) { return 0; }
@@ -153,7 +105,12 @@ namespace WireSnd.Platform.Windows.Interop
             try
             {
                 IntPtr m = LoadLibraryW("mmdevapi.dll");
-                return m != IntPtr.Zero && GetProcAddress(m, "ActivateAudioInterfaceAsync") != IntPtr.Zero;
+                if (m == IntPtr.Zero) return false;
+                try { return GetProcAddress(m, "ActivateAudioInterfaceAsync") != IntPtr.Zero; }
+                finally
+                {
+                    if (!FreeLibrary(m)) System.Diagnostics.Trace.TraceWarning("FreeLibrary failed for mmdevapi");
+                }
             }
             catch (Exception) { return false; }
         }
@@ -161,26 +118,33 @@ namespace WireSnd.Platform.Windows.Interop
         /// <summary>Activates an IAudioClient that captures everything except (or only) the process tree of <paramref name="pid"/>.</summary>
         public static IAudioClient Activate(uint pid, int mode, int timeoutMs)
         {
-            IntPtr prm = Marshal.AllocHGlobal(12);
-            IntPtr pv = Marshal.AllocHGlobal(24);
-            Marshal.WriteInt32(prm, 0, ActivationTypeProcessLoopback);
-            Marshal.WriteInt32(prm, 4, unchecked((int)pid));
-            Marshal.WriteInt32(prm, 8, mode);
-            for (int i = 0; i < 24; i += 4) Marshal.WriteInt32(pv, i, 0);
-            Marshal.WriteInt16(pv, 0, unchecked((short)VtBlob));
-            Marshal.WriteInt32(pv, 8, 12);                          // cbSize
-            Marshal.WriteIntPtr(pv, 8 + IntPtr.Size, prm);          // pBlob (pointer-aligned)
+            IntPtr prm = IntPtr.Zero, pv = IntPtr.Zero;
+            using (var completion = new ActivationResult(Free, () =>
+            {
+                if (pv != IntPtr.Zero) Marshal.FreeHGlobal(pv);
+                if (prm != IntPtr.Zero) Marshal.FreeHGlobal(prm);
+            }))
+            {
+                prm = Marshal.AllocHGlobal(12);
+                pv = Marshal.AllocHGlobal(24);
+                Marshal.WriteInt32(prm, 0, ActivationTypeProcessLoopback);
+                Marshal.WriteInt32(prm, 4, unchecked((int)pid));
+                Marshal.WriteInt32(prm, 8, mode);
+                for (int i = 0; i < 24; i += 4) Marshal.WriteInt32(pv, i, 0);
+                Marshal.WriteInt16(pv, 0, unchecked((short)VtBlob));
+                Marshal.WriteInt32(pv, 8, 12);
+                Marshal.WriteIntPtr(pv, 8 + IntPtr.Size, prm);
 
-            // from here the handler owns both buffers
-            var handler = new ActivationHandler(prm, pv);
-            Guid iid = CoreAudio.IID_IAudioClient;
-            int hr;
-            IActivateAudioInterfaceAsyncOperation op;
-            try { hr = ActivateAudioInterfaceAsync(VirtualDevicePath, ref iid, pv, handler, out op); }
-            catch (Exception) { handler.Cancel(); throw; }
-            if (hr < 0) { handler.Cancel(); Marshal.ThrowExceptionForHR(hr); }
-            try { return handler.Wait(timeoutMs); }
-            finally { Free(op); }
+                var handler = new ActivationHandler(completion);
+                Guid iid = CoreAudio.IID_IAudioClient;
+                int hr = ActivateAudioInterfaceAsync(VirtualDevicePath, ref iid, pv, handler, out var op);
+                try
+                {
+                    if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+                    return completion.Wait<IAudioClient>(timeoutMs);
+                }
+                finally { Free(op); }
+            }
         }
     }
 }
