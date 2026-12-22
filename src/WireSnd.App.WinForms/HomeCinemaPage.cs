@@ -600,6 +600,8 @@ namespace WireSnd.App.WinForms
                 Save();
                 lines.Insert(0, L.T("hc.measureApplied"));
             }
+            else if (cal.SpreadTooLarge(results))
+                lines.Insert(0, L.T("hc.measureSpread", LatencyCalibration.MaxChannelSpreadMs));
             EndMeasurement(string.Join(Environment.NewLine, lines));
             if (step == 0 && applied && Running)
             {

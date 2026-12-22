@@ -14,6 +14,9 @@
   (32-tap windowed sinc, > 60 dB SNR in tests). The converter is prepared before the render client starts.
 - The reported WASAPI latency of each device is not added to the alignment automatically; "Measure delays" (microphone)
   or the "Device delay, ms" field sets it.
+- Found on the PC 2026-12-22: the per-speaker measurement gave 9.8 ms for one Z-540 speaker, then 21.2 ms for another,
+  because the loudest arrival was taken, which can be a reflection. Now the first arrival within 40 ms before it counts,
+  and a spread over 20 ms inside one device is reported but not applied. Checked in simulation only, not on the PC yet.
 - Calibration defaults to one assigned channel per device. Per-speaker measurement is optional and replaces the
   measured channels' delay trims only on complete detection. The 35–125 Hz LFE sweep may not be picked up by a
   microphone with a high-pass filter. The default search window is −0.2…+1.3 s per sweep. Hardware validation is pending.

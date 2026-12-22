@@ -183,6 +183,7 @@ hc.loopback=Die Quelle ist auch eine Ausgabe: Der Ton liefe im Kreis. Wählen Si
 hc.measure=Verzögerungen messen
 hc.measureApplied=Verzögerungen gemessen und übernommen.
 hc.measureNeedsRun=Starten Sie zuerst das Heimkino, dann messen Sie die Verzögerungen.
+hc.measureSpread=Die Verzögerungen wurden nicht übernommen: Lautsprecher eines Geräts unterscheiden sich um mehr als {0} ms, vermutlich hat das Mikrofon eine Reflexion erfasst. Stellen Sie es weiter von Wänden weg und messen Sie erneut.
 hc.measured={0}: {1} ms (Sicherheit {2})
 hc.measuring=Messung läuft: bitte Ruhe, auf jedem Gerät spielt nacheinander ein kurzer Sweep…
 hc.menu=Heimkino…

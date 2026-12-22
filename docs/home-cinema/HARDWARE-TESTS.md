@@ -15,7 +15,7 @@ Run on the owner's PC (Windows 10 22H2) on 2026-12-14…16 with Claude Code. Ite
 | 3 | Channel order | Channel test: each burst must come from the named speaker | **passed** 2026-12-14: FL FR RL RR on the Z-540, L R on the TV, each from its own speaker |
 | 4 | Dropouts | 30 min of music; watch the log and listen | not run |
 | 5 | TV drift | 1 h film; centre must stay in sync (DeviceClockBridge ratio within ±0.5 %) | not run |
-| 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | **partly**: measured with a C170 webcam microphone, TV 75.1 ms (12-14) and 69.6 ms (12-16), Realtek 0; clap test not done |
+| 6 | TV latency | "Measure delays" with a microphone at the listening place; check by ear (clap test) | **partly**: measured with a C170 webcam microphone, TV 75.1 ms (12-14) and 69.6 ms (12-16), Realtek 0; 73.7 ms in 0.3.0 (12-22). Per-speaker delays of the Z-540 jumped by up to 20 ms between runs (12-22), fixed after that and not measured again; clap test not done |
 | 7 | Night / limiter | loud film scene with Night preset; no clipping | not run |
 | 8 | Multiroom untouched | Multiroom source/speakers still work when Home Cinema is stopped | not run |
 | 9 | Router live | Frequency Router: add `FC → Send → rl:0 −9 dB`, Apply while playing; no click, centre also from the left front; Undo removes it | not run |
