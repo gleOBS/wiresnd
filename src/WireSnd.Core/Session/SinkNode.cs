@@ -1557,8 +1557,7 @@ namespace WireSnd.Core.Session
             bool hasOut;
             lock (outputGate) hasOut = output != null;
             return new SinkStats(
-                Volatile.Read(ref p.ErrorMs), Volatile.Read(ref p.RatePpm), Volatile.Read(ref p.BufferedMs),
-                Interlocked.Read(ref p.Resyncs), lossPermille,
+                p.ErrorMs, p.RatePpm, p.BufferedMs, p.Resyncs, lossPermille,
                 RedRecovered, RtxRecovered, Late, ConcealedFrames,
                 sourceDelayMs, c.Valid, c.Converged, c.RttP50Ns / 1e6, c.SkewPpm,
                 Packets, p.Playing, hasOut, LevelDb);

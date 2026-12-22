@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using WireSnd.Core.Audio;
+using WireSnd.Core.Codec;
 using WireSnd.Core.Session;
 using Xunit;
 using Xunit.Abstractions;
@@ -21,6 +22,80 @@ namespace WireSnd.Tests
 
         readonly ITestOutputHelper log;
         public PlayoutRestartTests(ITestOutputHelper log) { this.log = log; }
+
+        [Fact]
+        public void StreamResetDiscardsPrefetchedSamplesEvenWhenFrameNumbersMatch()
+        {
+            var b = new FrameJitterBuffer(null);
+            var p = new PlayoutEngine(b, IdentityClock.Instance) { DelayMs = 0 };
+            var pcm = new byte[F * 4];
+            for (int i = 1; i < pcm.Length; i += 2) pcm[i] = 64;
+            Assert.True(b.Write(0, T0, FrameKind.Pcm, pcm));
+            var dst = new float[96];
+            p.Render(dst, 48, T0);
+            Assert.Equal(0.5f, dst[0]);
+
+            b.Reset();
+            Assert.True(b.Write(0, T0 + 1_000_000, FrameKind.Silence, default));
+            p.Render(dst, 48, T0 + 1_000_000);
+            Assert.All(dst, sample => Assert.Equal(0f, sample));
+            Assert.Equal(0, p.Resyncs);
+            Assert.Equal(0, p.ErrorMs);
+            Assert.Equal(2, p.Callbacks);
+        }
+
+        [Fact]
+        public void StreamResetBetweenAnchorAndCopyDoesNotConsumeNewAudio()
+        {
+            var b = new FrameJitterBuffer(null);
+            Assert.True(b.Write(0, T0, FrameKind.Silence, default));
+            Assert.True(b.TryGetAnchor(out _, out _));
+            b.Reset();
+            var pcm = new byte[F * 4];
+            pcm[1] = 64;
+            Assert.True(b.Write(0, T0 + 1, FrameKind.Pcm, pcm));
+            var dst = new float[2];
+            Assert.Equal(1, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0f, dst[0]);
+            Assert.Equal(-1, b.ReadFrame);
+            Assert.True(b.TryGetAnchor(out _, out _));
+            Assert.Equal(0, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+            Assert.Equal(0, b.ReadFrame);
+        }
+
+        sealed class ResettingDecoder : IFrameDecoder
+        {
+            public Action DuringDecode { get; set; }
+            public void Decode(ReadOnlySpan<byte> src, float[] dst, int offset)
+            {
+                dst[offset] = 0.5f;
+                DuringDecode();
+            }
+            public void Conceal(float[] dst, int offset) => Array.Clear(dst, offset, F * 2);
+            public void Reset() { }
+        }
+
+        [Fact]
+        public void StreamResetDuringDecodeSilencesTheInterruptedBlock()
+        {
+            var decoder = new ResettingDecoder();
+            var b = new FrameJitterBuffer(decoder);
+            decoder.DuringDecode = b.Reset;
+            var p = new PlayoutEngine(b, IdentityClock.Instance) { DelayMs = 0 };
+            Assert.True(b.Write(0, T0, FrameKind.Opus, new byte[] { 1 }));
+            var dst = new float[96];
+            p.Render(dst, 48, T0);
+            Assert.Equal(0f, dst[0]);
+            Assert.False(p.Playing);
+            Assert.Equal(-1, b.ReadFrame);
+            var pcm = new byte[F * 4];
+            pcm[1] = 192;
+            Assert.True(b.Write(0, T0 + 1_000_000, FrameKind.Pcm, pcm));
+            p.Render(dst, 48, T0 + 1_000_000);
+            Assert.Equal(-0.5f, dst[0]);
+            Assert.True(p.Playing);
+        }
 
         static double Sine(long i) => 0.5 * Math.Sin(2 * Math.PI * 1000 * i / 48000.0);
 

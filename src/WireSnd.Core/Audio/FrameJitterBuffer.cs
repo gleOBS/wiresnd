@@ -45,7 +45,7 @@ namespace WireSnd.Core.Audio
         readonly float[] cur = new float[Frame * 2];
         long curFrame = long.MinValue;
         volatile int delaySamples;
-        long readerEpoch, decodedEpoch;
+        long readerEpoch = -1, decodedEpoch;
         bool curMissing, opusRun;
         int concealRun;
 
@@ -60,7 +60,6 @@ namespace WireSnd.Core.Audio
             this.decoder = decoder;
             for (int i = 0; i < Slots; i++) data[i] = new byte[MaxPayload];
             Reset();
-            readerEpoch = epoch;
         }
 
         /// <summary>Network thread: the source restarted its stream.</summary>
@@ -73,6 +72,7 @@ namespace WireSnd.Core.Audio
             Volatile.Write(ref epoch, (Volatile.Read(ref epoch) + 1) & EpochMask);
         }
 
+        internal long Epoch => Volatile.Read(ref epoch);
         public long LatestFrame => Volatile.Read(ref latest);
 
         /// <summary>Look-ahead of the stream's codec; the receiver sets it from the packet flags.</summary>
@@ -125,7 +125,7 @@ namespace WireSnd.Core.Audio
 
         public bool TryGetAnchor(out long frame, out long srcTimeNs)
         {
-            readerEpoch = Volatile.Read(ref epoch);   // before `latest`: see Reset
+            readerEpoch = Epoch;   // before `latest`: see Reset
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 frame = Volatile.Read(ref latest);
@@ -143,7 +143,12 @@ namespace WireSnd.Core.Audio
         {
             // A restarted stream can reuse the same frame numbers. Only the audio thread
             // touches decoder history. Keep the read position tied to the original anchor.
-            long currentEpoch = Volatile.Read(ref epoch);
+            long currentEpoch = Epoch;
+            if (readerEpoch >= 0 && readerEpoch != currentEpoch)
+            {
+                Array.Clear(dst, dstFrame * 2, frames * 2);
+                return frames;
+            }
             if (decodedEpoch != currentEpoch)
             {
                 curFrame = long.MinValue;
@@ -232,7 +237,7 @@ namespace WireSnd.Core.Audio
             }
 
             curFrame = f;
-            Volatile.Write(ref readState, (readerEpoch << EpochShift) | ((f + 1) & FrameBits));
+            Volatile.Write(ref readState, (decodedEpoch << EpochShift) | ((f + 1) & FrameBits));
         }
 
         bool TryTake(long f, out int len, out FrameKind k)
