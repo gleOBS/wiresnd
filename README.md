@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 1067](https://img.shields.io/badge/tests-1067-brightgreen)
+![Tests: 1102](https://img.shields.io/badge/tests-1102-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -130,19 +130,31 @@ Firewall rules are limited to the local subnet.
 
 ## Home Cinema (preview)
 
-Select **Home Cinema** at the top of the main window. WireSnd asks before stopping an active Multiroom session.
-Open **Set up speakers** to route one PC's sound to multiple local Windows outputs.
+![Home Cinema: speaker map and the Auto preset](docs/ui/readme-cinema.png)
 
-- Choose a separate, silent playback endpoint for loopback capture. WireSnd does not install a virtual device.
-- Check the suggested channel layout or assign individual speakers. For example, use four Realtek channels and an
-  HDMI TV as the centre. Test the channels in turn and optionally measure device delays with a microphone.
-- Use one layout across multiple outputs, from 2.0 to 7.1. The room map shows digital peaks and lets you select,
-  test and adjust each physical speaker. Measure delays per device or per speaker and save named profiles.
-- Choose Surround, Stereo on all speakers or Night. Advanced settings include the other presets, Frequency Router,
-  bass management and the response plot. The input and output meters help locate quiet or missing sound.
+*Taken with a demo profile and no audio devices, so every speaker is marked "!".*
 
-The screenshots above and the [hardware results](docs/home-cinema/HARDWARE-TESTS.md) predate the unified window.
-See the [setup guide](docs/home-cinema/SETUP-RU.md) and [Windows checklist](docs/ui/UI-CHECKLIST-RU.md) in Russian.
+Release 0.2.0 does not have this mode yet. The 0.3.0-beta build is the **WireSnd-exe** artifact of the latest successful
+run on the [Actions](../../actions/workflows/ci.yml) page (GitHub sign-in required).
+
+1. In Windows, make a separate silent output that is not one of your speakers the default device and set it to 5.1,
+   48 kHz. WireSnd captures the sound from it and does not install a virtual device.
+2. Select **Home Cinema** at the top of the window and open **Set up speakers**. Tick the outputs, check the layout and
+   the channels, measure the delays with a microphone.
+3. Choose a preset and press **Start**. A check box starts it together with WireSnd and waits for a TV that is off.
+
+| Preset | What it does |
+|---|---|
+| Auto | Recognises speech, music or film in stereo and smoothly adjusts the centre and the surround |
+| Surround | Spreads stereo over the speakers the same way for any content |
+| Stereo on all speakers | The same stereo at the front and at the back |
+| Night | Quieter peaks, clearer speech |
+
+The surround presets pass real multichannel sound to its own channels. Advanced settings hold dialogue, bass and surround
+levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
+
+The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. The
+[hardware results](docs/home-cinema/HARDWARE-TESTS.md) were measured on an earlier version.
 
 ## Build and test
 
