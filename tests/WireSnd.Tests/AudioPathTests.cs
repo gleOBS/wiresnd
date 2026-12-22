@@ -77,6 +77,72 @@ namespace WireSnd.Tests
             Assert.Equal(1, b.Received);
         }
 
+        [Fact]
+        public void StaleFrameCannotReplaceNewerPcmInSameSlot()
+        {
+            const int newest = PcmFrameBuffer.Slots + 7;
+            var b = new PcmFrameBuffer();
+            var samples = new float[F * 2];
+            samples[0] = 0.5f;
+            b.WriteFloat(newest, 123, samples, false);
+            b.WriteSilence(8, 2); // still inside the ring
+            b.WriteSilence(7, 1);
+
+            Assert.True(b.TryGetAnchor(out long frame, out long time));
+            Assert.Equal(newest, frame);
+            Assert.Equal(123, time);
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(newest * F, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+            Assert.Equal(2, b.Received);
+            Assert.Equal(1, b.Late);
+        }
+
+        [Fact]
+        public void StaleFrameCannotReplaceNewerPacketInSameSlot()
+        {
+            const int newest = FrameJitterBuffer.Slots + 7;
+            var b = new FrameJitterBuffer(null);
+            var pcm = new byte[FrameJitterBuffer.MaxPayload];
+            pcm[1] = 64;
+            Assert.True(b.Write(newest, 123, FrameKind.Pcm, pcm));
+            Assert.True(b.Write(8, 2, FrameKind.Silence, default));
+            Assert.False(b.Write(7, 1, FrameKind.Silence, default));
+            Assert.False(b.Write(newest, 123, FrameKind.Pcm, pcm));
+
+            Assert.True(b.TryGetAnchor(out long frame, out long time));
+            Assert.Equal(newest, frame);
+            Assert.Equal(123, time);
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(newest * F, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+            Assert.True(b.Has(8));
+            Assert.Equal(2, b.Received);
+            Assert.Equal(1, b.Late);
+            Assert.Equal(1, b.Duplicates);
+        }
+
+        [Fact]
+        public void StaleFrameIsNotPlayedAfterStreamReset()
+        {
+            var b = new FrameJitterBuffer(null);
+            var pcm = new byte[FrameJitterBuffer.MaxPayload];
+            pcm[1] = 64;
+            Assert.True(b.Write(0, 1, FrameKind.Pcm, pcm));
+            Assert.True(b.TryGetAnchor(out _, out _));
+            var dst = new float[2];
+            Assert.Equal(0, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0.5f, dst[0]);
+
+            b.Reset();
+            Assert.True(b.Write(0, 2, FrameKind.Silence, default));
+            Assert.True(b.TryGetAnchor(out _, out _));
+            Assert.Equal(0, b.CopyOut(0, dst, 0, 1));
+            Assert.Equal(0f, dst[0]);
+            Assert.Equal(0, b.ReadFrame);
+            Assert.Equal(2, b.Received);
+        }
+
         static PcmFrameBuffer FilledBuffer(long t0, int frames)
         {
             var b = new PcmFrameBuffer();
