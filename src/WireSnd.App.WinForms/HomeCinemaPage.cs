@@ -620,11 +620,7 @@ namespace WireSnd.App.WinForms
             if (outs.Select(o => o.Id).Distinct().Count() != outs.Count) { Refuse("hc.sameOutput"); return; }
 
             // Freeze the draft and keep the renderer silent until the UI accepts this exact attempt.
-            var snapshot = new HomeCinemaProfile
-            {
-                Hardware = profile.Hardware.Clone(), Sound = profile.Sound.Clone(), Routing = profile.Routing.Clone(),
-                Bass = profile.Bass?.Clone(), LimiterThresholdDbfs = profile.LimiterThresholdDbfs
-            };
+            var snapshot = endpoints.Preview(profile);
             var made = new List<IMultichannelOutput>();
             var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             HomeCinemaRuntime rt = null;
@@ -648,11 +644,13 @@ namespace WireSnd.App.WinForms
                         {
                             token.ThrowIfCancellationRequested();
                             int count = WasapiMultichannelLoopbackCapture.OutputFormat(outs[d].Id, out uint mask);
-                            if (RoomLayout.FormatChanged(snapshot.Hardware.Devices[d], count, mask))
+                            var device = snapshot.Hardware.Devices[d];
+                            if (RoomLayout.FormatChanged(device, count, mask))
                             {
                                 changed = true;
                                 return;
                             }
+                            if (mask != 0) device.ReportedMask = (int)mask;
                         }
                         foreach (var output in outs) made.Add(new WasapiMultichannelRender(output.Id));
                         cap = MakeCapture(capture.Id, () => ready.TrySetResult(true));
@@ -688,7 +686,7 @@ namespace WireSnd.App.WinForms
                     rt.Engine.SetVolumeDb(Volume);
                     rt.Engine.SetMute(chkMute.Checked);
                     rt.AuditionOnly = step != 0;
-                    CaptureStarted(capture, outs, made);
+                    CaptureStarted(capture, outs, made, snapshot.Hardware);
                     afterStart?.Invoke();
                 }
                 catch (Exception e)
@@ -730,7 +728,7 @@ namespace WireSnd.App.WinForms
             Alert?.Invoke(reason);
         }
 
-        void CaptureStarted(AudioDeviceInfo capture, List<AudioDeviceInfo> outs, List<IMultichannelOutput> made)
+        void CaptureStarted(AudioDeviceInfo capture, List<AudioDeviceInfo> outs, List<IMultichannelOutput> made, HardwareProfile checkedHardware)
         {
             profile.Hardware.CaptureEndpointId = capture.Id;
             for (int i = 0; i < outs.Count; i++)
@@ -748,7 +746,7 @@ namespace WireSnd.App.WinForms
                         speaker.Items[j] = positions[j];
                     }
                 }
-                if (made[i].ChannelMask != 0) device.ReportedMask = (int)made[i].ChannelMask;
+                device.ReportedMask = made[i].ChannelMask != 0 ? (int)made[i].ChannelMask : checkedHardware.Devices[i].ReportedMask;
             }
             if (!waitingForDevice) Save();
             opened = true;

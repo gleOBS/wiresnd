@@ -7,6 +7,27 @@ namespace WireSnd.Tests.HomeCinema
     public class DeviceSelectionTests
     {
         [Fact]
+        public void ANewlyReportedMaskProtectsAnAcceptedLegacyOutputUntilOpen()
+        {
+            var profile = DefaultProfiles.OwnerSetup();
+            var device = profile.Hardware.Devices[1];
+            device.ReportedMask = 0;
+            var choices = new DeviceSelection(profile.Hardware);
+            Assert.True(choices.TrySelect(device, "B", _ => (2, 3u)));
+            Assert.False(choices.TrySelect(device, "C", _ => (4, 15u)));
+            Assert.True(choices.TrySelect(device, "B", _ => (2, 0u)));
+            Assert.False(choices.TrySelect(device, "B", _ => (2, 12u)));
+            var accepted = choices.Preview(profile).Hardware.Devices[1];
+            Assert.Equal("B", accepted.EndpointId);
+            Assert.True(RoomLayout.FormatChanged(accepted, 2, 12u));
+            Assert.False(RoomLayout.FormatChanged(accepted, 2, 0u));
+            Assert.False(RoomLayout.FormatChanged(accepted, 2, 3u));
+            Assert.Equal(0, device.ReportedMask);
+            Assert.True(choices.TrySelect(device, "D", _ => (2, 0u)));
+            Assert.Equal(0, choices.Preview(profile).Hardware.Devices[1].ReportedMask);
+        }
+
+        [Fact]
         public void WizardUsesAcceptedEndpointsWithoutChangingLegacyRoutesOrSavedValues()
         {
             var saved = DefaultProfiles.OwnerSetup();

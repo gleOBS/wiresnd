@@ -7,14 +7,14 @@ namespace WireSnd.Core.HomeCinema
     /// <summary>Accepted endpoint choices, separate from the profile until playback starts.</summary>
     public sealed class DeviceSelection
     {
-        readonly Dictionary<string, string> outputs = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly Dictionary<string, (string Id, int Mask)> outputs = new Dictionary<string, (string Id, int Mask)>(StringComparer.Ordinal);
         public string Source { get; set; }
         public string Microphone { get; set; }
 
         public DeviceSelection(HardwareProfile hardware)
         {
             Source = hardware.CaptureEndpointId;
-            foreach (var device in hardware.Devices) outputs[device.Key] = device.EndpointId;
+            foreach (var device in hardware.Devices) outputs[device.Key] = (device.EndpointId, device.ReportedMask);
         }
 
         // Wizard comparisons must use the accepted endpoints too. Otherwise changing
@@ -28,6 +28,7 @@ namespace WireSnd.Core.HomeCinema
                 string id = Output(device);
                 if (device.EndpointId != id) device.Verified = false;
                 device.EndpointId = id;
+                if (device.ReportedMask == 0) device.ReportedMask = outputs[device.Key].Mask;
             }
             return new HomeCinemaProfile
             {
@@ -37,13 +38,22 @@ namespace WireSnd.Core.HomeCinema
             };
         }
 
-        public string Output(OutputDevice device) => outputs[device.Key];
+        public string Output(OutputDevice device) => outputs[device.Key].Id;
 
         public bool TrySelect(OutputDevice device, string id, Func<string, (int Channels, uint Mask)> inspect)
         {
             var format = inspect(id);
             if (RoomLayout.FormatChanged(device, format.Channels, format.Mask)) return false;
-            outputs[device.Key] = id;
+            var previous = outputs[device.Key];
+            // Missing format information is not evidence that a known layout changed.
+            // Do not carry the old endpoint's inferred mask to a different device.
+            int mask = (int)format.Mask;
+            if (previous.Id == id && previous.Mask != 0)
+            {
+                if (mask != 0 && mask != previous.Mask) return false;
+                mask = previous.Mask;
+            }
+            outputs[device.Key] = (id, mask);
             return true;
         }
 
