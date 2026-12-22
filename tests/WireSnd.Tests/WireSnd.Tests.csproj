@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\src\WireSnd.Platform.Windows\ComStream.cs" Link="ComStream.cs" />
     <Compile Include="..\..\src\WireSnd.Platform.Windows\Interop\ActivationResult.cs" Link="ActivationResult.cs" />
     <Compile Include="..\..\src\WireSnd.Platform.Windows\WasapiError.cs" Link="WasapiError.cs" />
     <Compile Include="..\..\src\WireSnd.App.WinForms\CinemaRefresh.cs" Link="CinemaRefresh.cs" />

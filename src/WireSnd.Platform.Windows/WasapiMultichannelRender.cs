@@ -100,7 +100,11 @@ namespace WireSnd.Platform.Windows
         /// to the caller. Later failures are reported through <see cref="Failed"/>.</summary>
         public void Start(IMultichannelRenderSource source)
         {
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(source);
+#else
             if (source == null) throw new ArgumentNullException(nameof(source));
+#endif
             if (disposed) throw new ObjectDisposedException(nameof(WasapiMultichannelRender));
             if (thread != null) throw new InvalidOperationException();
             this.source = source;
