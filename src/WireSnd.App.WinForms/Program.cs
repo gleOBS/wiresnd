@@ -90,6 +90,7 @@ namespace WireSnd.App.WinForms
                     using (var form = new MainForm(manageFirewall, startHidden))
                     {
                         Form = form;
+                        Application.AddMessageFilter(new Ui.PageWheel(form));
                         var wait = ThreadPool.RegisterWaitForSingleObject(showEvent, (s, timedOut) => form.RequestShow(), null, Timeout.Infinite, false);
                         try { Application.Run(form); }
                         finally
