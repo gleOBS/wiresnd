@@ -153,8 +153,8 @@ compensate for it in video, in games it can be noticeable.
 
 **Night** turns the loud parts down in either mode.
 
-Advanced settings hold dialogue, bass and surround
-levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
+Voice, bass and surround have live sliders. Advanced settings hold the Frequency Router, the response plot and named
+profiles.
 
 The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. See also the
 [hardware results](docs/home-cinema/HARDWARE-TESTS.md).

@@ -153,7 +153,7 @@ namespace WireSnd.App.WinForms.Ui
                     g.FillRectangle(level, side == 0 ? area.Right - gap - length : area.X + gap, area.Bottom - gap - bar, length, bar);
                 g.DrawRectangle(line, area);
                 if (chosen) g.DrawRectangle(edge, Rectangle.Inflate(area, -(int)unit, -(int)unit));
-                if (Focused && selected == index) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(area, -gap, -gap), Theme.Text, Theme.Nav);
+                if (Focused && chosen) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(area, -gap, -gap), Theme.Text, Theme.Nav);
             }
             TextRenderer.DrawText(g, Speakers.Roles[i], Font, ScreenCaption(i), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);

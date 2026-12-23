@@ -1,4 +1,5 @@
 using System;
+using WireSnd.Core.HomeCinema;
 using WireSnd.Core.Localization;
 using System.Drawing;
 using System.Windows.Forms;
@@ -22,6 +23,7 @@ namespace WireSnd.App.WinForms
         readonly TrayIcons trayIcons = new TrayIcons();
         Icon trayShownIcon;
         ToolStripMenuItem miSync, miOpen, miRooms, miExit, miHomeCinema;
+        ToolStripMenuItem miCinemaPlay, miMusic, miSurround, miNight;
         HomeCinemaPage homeCinema;
         TrayPanel trayPanel;
         RoomsList roomsTrayList;
@@ -45,10 +47,34 @@ namespace WireSnd.App.WinForms
             });
             miExit = new ToolStripMenuItem("", null, (s, e) => ExitApp());
             miHomeCinema = new ToolStripMenuItem("", null, (s, e) => ShowHomeCinema());
+            miCinemaPlay = new ToolStripMenuItem("", null, (s, e) => ToggleCinemaFromTray());
+            miMusic = new ToolStripMenuItem("", null, (s, e) => homeCinema.SetMode(FactoryPresets.StereoAll));
+            miSurround = new ToolStripMenuItem("", null, (s, e) => homeCinema.SetMode(FactoryPresets.Surround));
+            miNight = new ToolStripMenuItem("", null, (s, e) => homeCinema.ToggleNight());
+            ToolStripSeparator cinemaTop = new ToolStripSeparator(), cinemaBottom = new ToolStripSeparator(),
+                multiTop = new ToolStripSeparator(), multiBottom = new ToolStripSeparator();
             var menu = new ContextMenuStrip();
-            menu.Items.AddRange(new ToolStripItem[] { miOpen, miRooms, miHomeCinema, new ToolStripSeparator(), miSource, miSink, miSync, new ToolStripSeparator(), miExit });
+            menu.Items.AddRange(new ToolStripItem[] { miOpen, miCinemaPlay, cinemaTop, miMusic, miSurround, miNight, cinemaBottom,
+                miRooms, miHomeCinema, multiTop, miSource, miSink, miSync, multiBottom, miExit });
             menu.Opening += (s, e) =>
             {
+                bool cinema = settings.CinemaMode;
+                foreach (var item in new ToolStripItem[] { miCinemaPlay, cinemaTop, miMusic, miSurround, miNight, cinemaBottom })
+                    item.Visible = cinema;
+                foreach (var item in new ToolStripItem[] { miRooms, multiTop, miSource, miSink, miSync, multiBottom })
+                    item.Visible = !cinema;
+                miOpen.Text = L.T(cinema ? "tray.openApp" : "tray.open");
+                if (cinema)
+                {
+                    miCinemaPlay.Text = L.T(homeCinema.NeedsSetup ? "hc.setup" : homeCinema.Active ? "hc.stop" : "hc.start");
+                    miMusic.Text = L.T("tray.music");
+                    miSurround.Text = L.T("tray.surround");
+                    miNight.Text = L.T("tray.night");
+                    miMusic.Checked = homeCinema.ModeId == FactoryPresets.StereoAll;
+                    miSurround.Checked = homeCinema.ModeId == FactoryPresets.Surround;
+                    miNight.Checked = homeCinema.Night;
+                    miMusic.Enabled = miSurround.Enabled = miNight.Enabled = homeCinema.CanChangeSound;
+                }
                 bool avail = groupAdapter.Available;
                 miSync.Enabled = avail;
                 miSync.Checked = avail && groupAdapter.SyncTest;
@@ -64,22 +90,21 @@ namespace WireSnd.App.WinForms
             };
             trayPanel.Play.Click += (s, e) =>
             {
-                if (settings.CinemaMode)
-                {
-                    if (homeCinema.NeedsSetup) { trayPanel.Hide(); ShowHomeCinema(); return; }
-                    bool starting = !homeCinema.Active;
-                    homeCinema.Toggle();
-                    if (starting && !homeCinema.Active) ShowHomeCinema();
-                }
+                if (settings.CinemaMode) ToggleCinemaFromTray();
                 else if (chkSource.Checked || chkSink.Checked) StopMultiroom();
                 else if (settings.ResumeSource || settings.ResumeSink) SetRoles(settings.ResumeSource, settings.ResumeSink);
                 else { trayPanel.Hide(); ShowFromTray(); ShowPage(1); }
-                UpdateTrayPanelTexts();
+                RefreshTrayPanel();
             };
+            trayPanel.Music.Click += (s, e) => { homeCinema.SetMode(FactoryPresets.StereoAll); RefreshTrayPanel(); };
+            trayPanel.Surround.Click += (s, e) => { homeCinema.SetMode(FactoryPresets.Surround); RefreshTrayPanel(); };
+            trayPanel.Night.Click += (s, e) => { homeCinema.ToggleNight(); RefreshTrayPanel(); };
+            trayPanel.Mute.Click += (s, e) => { homeCinema.Muted = !homeCinema.Muted; RefreshTrayPanel(); };
             trayPanel.Volume.Scroll += (s, e) =>
             {
                 if (settings.CinemaMode) homeCinema.Volume = trayPanel.Volume.Value;
                 else trkVolume.Value = trayPanel.Volume.Value;
+                RefreshTrayPanel();
             };
             trayPanel.OpenRooms += () => { ShowFromTray(); ShowPage(0); };
             trayClickTimer.Tick += (s, e) => { trayClickTimer.Stop(); ShowTrayPanel(); };
@@ -136,18 +161,42 @@ namespace WireSnd.App.WinForms
             if (trayPanel != null && trayPanel.Visible)
             {
                 roomsTrayList.UpdateRooms();
-                UpdateTrayPanelTexts();
-                trayPanel.Fit(false);
+                RefreshTrayPanel();
             }
+        }
+
+        void RefreshTrayPanel()
+        {
+            if (trayPanel == null || !trayPanel.Visible) return;
+            UpdateTrayPanelTexts();
+            trayPanel.Fit(false);
+        }
+
+        /// <summary>Start or stop from the tray; without speakers, the wizard.</summary>
+        void ToggleCinemaFromTray()
+        {
+            if (homeCinema.NeedsSetup)
+            {
+                trayPanel.Hide();
+                ShowHomeCinema();
+                if (homeCinema.OutputCount == 0 && !homeCinema.SettingUp) homeCinema.Toggle();   // opens the wizard
+                return;
+            }
+            bool starting = !homeCinema.Active;
+            homeCinema.Toggle();
+            if (starting && !homeCinema.Active) { trayPanel.Hide(); ShowHomeCinema(); }   // the window tells why
         }
 
         void UpdateTrayPanelTexts()
         {
             bool cinema = settings.CinemaMode;
+            trayPanel.SetContent(cinema, cinema && homeCinema.NeedsSetup);
             trayPanel.SetTexts(inputs != null && inputs.Gate.Enabled ? inputs.NowPlaying : "",
-                cinema ? homeCinema.Summary : L.T("mode.multi") + " · " + panelStateText);
+                cinema ? homeCinema.State : L.T("mode.multi") + " · " + panelStateText);
             bool playing = cinema ? homeCinema.Active : chkSource.Checked || chkSink.Checked;
-            trayPanel.SwitchMode.Text = "→ " + L.T(cinema ? "mode.multi" : "nav.cinema");
+            trayPanel.SwitchMode.Text = "→ " + L.T("nav.cinema");
+            if (cinema) trayPanel.SetCinema(homeCinema.ModeId, FactoryPresets.StereoAll, FactoryPresets.Surround,
+                homeCinema.Night, homeCinema.Muted, homeCinema.CanChangeSound);
             trayPanel.Play.Text = cinema && homeCinema.NeedsSetup ? L.T("hc.setup") :
                 !cinema && !playing && !settings.ResumeSource && !settings.ResumeSink ? L.T("tray.openApp") :
                 L.T(playing ? "hc.stop" : "hc.start");

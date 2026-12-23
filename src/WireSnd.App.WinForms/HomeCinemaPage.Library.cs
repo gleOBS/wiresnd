@@ -48,6 +48,7 @@ namespace WireSnd.App.WinForms
                     bool replace = library.Exists(name);
                     if (replace && MessageBox.Show(this, L.T("hc.overwrite", name), L.T("hc.profiles"),
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                    FlushSave();
                     library.Write(name, profile, replace);
                     Status(L.T("hc.remembered", name));
                 }

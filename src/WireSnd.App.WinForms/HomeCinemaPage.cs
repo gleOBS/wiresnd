@@ -36,12 +36,12 @@ namespace WireSnd.App.WinForms
         RouterPage router;
         // The profile decides what is checked, so a click only asks for a change.
         readonly RadioButton modeMusic = new RadioButton { AutoSize = true, AutoCheck = false }, modeSurround = new RadioButton { AutoSize = true, AutoCheck = false };
-        readonly CheckBox chkNight = new CheckBox { AutoSize = true, AutoCheck = false };
+        readonly CheckBox chkNight = new Ui.ToggleSwitch { AutoSize = true, AutoCheck = false };
         readonly Button btnStart = new Button { AutoSize = true, Tag = "primary" };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
-        readonly CheckBox chkMute = new CheckBox { AutoSize = true };
-        readonly CheckBox chkAutoPlay = new CheckBox { AutoSize = true };
-        readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Enabled = false };
+        readonly CheckBox chkMute = new Ui.ToggleSwitch { AutoSize = true };
+        readonly CheckBox chkAutoPlay = new Ui.ToggleSwitch { AutoSize = true };
+        readonly Button btnTest = new Button { AutoSize = true }, btnNext = new Button { AutoSize = true, Visible = false };
         readonly Label lblTest = new Label { AutoEllipsis = true, UseMnemonic = false };
         readonly Label lblMic = new Label { AutoSize = true };
         readonly ComboBox cmbMic = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
@@ -80,8 +80,16 @@ namespace WireSnd.App.WinForms
         readonly Action<string> journal;
         bool initialized, selected, protectOriginal;
         DateTime measurementDeadline;
-        public string Summary => L.T("nav.cinema") + " · " + L.T(waitingForDevice ? "hc.waitDevice" : Starting ? "in.starting" : !Running ? "hc.stopped" : opened ? "in.running" : "in.starting");
+        public string State => L.T(waitingForDevice ? "hc.waitDevice" : Starting ? "in.starting" : !Running ? "hc.stopped" : opened ? "in.running" : "in.starting");
+        public string Summary => L.T("nav.cinema") + " · " + State;
         public int Volume { get => trkVolume.Value; set => trkVolume.Value = value; }
+        public bool Muted { get => chkMute.Checked; set => chkMute.Checked = value; }
+        public string ModeId => profile.Sound?.Id;
+        public bool Night => profile.Sound?.NightMode == true;
+        /// <summary>Mode and night cannot change while starting, measuring or setting up.</summary>
+        public bool CanChangeSound => step == 0 && !CinemaRefresh.Busy(Starting, waitingForDevice) && calibration == null;
+        public void SetMode(string id) { if (CanChangeSound) ChangeMode(id); }
+        public void ToggleNight() { if (CanChangeSound) ChangeNight(); }
 
         static FlowLayoutPanel Column() => new FlowLayoutPanel
         {
@@ -130,6 +138,7 @@ namespace WireSnd.App.WinForms
             BuildDeviceControls();
             ApplyTexts();
             style(this);
+            FitCinema();   // the fonts decide the width of the slider captions
         }
 
         public HomeCinemaPage(Control ui, Func<bool> multiroomBusy, Settings settings, Action<Control> style, Action<string> journal)
@@ -158,14 +167,12 @@ namespace WireSnd.App.WinForms
             InitSetup();
             InitMixer();
             InitLibrary();
-            advanced.Controls.Add(tuning);
-            advanced.Controls.SetChildIndex(tuning, 0);
-            devicesBox.Controls.AddRange(new Control[] { lblCapture, cmbCapture, input, outputsPanel });
+            devicesBox.Controls.AddRange(new Control[] { lblCapture, cmbCapture, input, outputsPanel, refresh });
             tests.Controls.AddRange(new Control[] { Row(map, strip), Row(btnTest, btnNext), lblTest });
             InitDelays(settings);
             txtStatus.Height = 62;
-            root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), chkAutoPlay, pathText, lblNote,
-                Row(modeMusic, modeSurround), chkNight, lblVolume, Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
+            root.Controls.AddRange(new Control[] { Row(btnStart, setup), chkAutoPlay, pathText, lblNote,
+                Row(modeMusic, modeSurround), chkNight, lblVolume, Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, tuning, txtStatus,
                 devicesOpen, devicesBox, delaysOpen, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
@@ -208,6 +215,7 @@ namespace WireSnd.App.WinForms
             protectOriginal = profile == null && loadNote != null;
             if (profile == null) profile = new HomeCinemaProfile { Sound = FactoryPresets.Get(FactoryPresets.Surround) };
             SelectPreset();
+            if (BassManagement.ShareBassWithRears(profile)) Save();
             ApplyTexts();
             if (loadNote != null) Status(loadNote);
             else if (profile.Hardware.Devices.Count == 0) Status(L.T("hc.startSetup"));
@@ -283,6 +291,7 @@ namespace WireSnd.App.WinForms
             lblMic.Text = L.T("hc.mic");
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
             if (translated && router != null && !router.IsDisposed) router.ApplyTexts();
+            if (translated) FitCinema();
             cmbMic.AccessibleName = lblMic.Text;
             foreach (var l in lblLatency) l.Text = L.T("hc.latency");
             for (int i = 0; i < lblOutputs.Count; i++)
@@ -503,15 +512,12 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); return L.T("hc.router.invalid"); }
             profile.Routing = g;
             profile.Bass = bass;
-            rearBass.Value = BassManagement.RearShare(profile);
-            UpdateRearBassControl();
+            ApplyMix();
+            EnableSound();
             DropStaleAttempt();
             if (profile.Hardware.Devices.Any(d => d.Assignments.Count == 0))
             {
-                // Legacy channel roles come from links. Rebind without applying pending edits.
-                var restore = SnapshotMix();
-                LoadMix();
-                restore();
+                LoadMix();   // legacy channel roles come from links
                 if (runtime?.Test is ChannelTest) ShowTest();
             }
             Save();
@@ -529,6 +535,7 @@ namespace WireSnd.App.WinForms
             if (step == 4 && !Active) { StartRuntime(afterStart: StartMeasurement); return; }
             if (!Running) { if (step == 0) Status(L.T("hc.measureNeedsRun")); return; }
             if (runtime.Test != null || chkMute.Checked) return;
+            if (delayTimer.Enabled) { RestartForDelays(StartMeasurement); return; }
             if (!(cmbMic.SelectedItem is AudioDeviceInfo mic) || mic.Id != endpoints.Microphone) { Status(L.T("hc.noDevice")); return; }
             try
             {
@@ -696,6 +703,7 @@ namespace WireSnd.App.WinForms
                     runtime = rt;
                     rt.Engine.SetVolumeDb(Volume);
                     rt.Engine.SetMute(chkMute.Checked);
+                    ApplyMix();   // levels edited while it was starting
                     rt.AuditionOnly = step != 0;
                     CaptureStarted(capture, outs, made, snapshot.Hardware);
                     afterStart?.Invoke();
@@ -829,7 +837,7 @@ namespace WireSnd.App.WinForms
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
             EndTrialWhenDone();
             testTimer.Enabled = t != null || trial != null;
-            btnNext.Enabled = t != null;
+            btnNext.Visible = t != null;
             if (t == null) { map.AccessibleDescription = lblTest.AccessibleName = lblTest.Text = ""; map.Highlight(-1); return; }
             var (d, c) = t.Current;
             if (d < 0) return; // the last burst may have ended since the timer checked Done
@@ -886,6 +894,9 @@ namespace WireSnd.App.WinForms
         /// <summary>Called by the main window when it closes for real.</summary>
         public void Shutdown()
         {
+            FlushSave();
+            saveTimer.Dispose();
+            delayTimer.Dispose();
             StopRuntime(null);
             retryTimer.Dispose();
             testTimer.Dispose();
@@ -937,6 +948,7 @@ namespace WireSnd.App.WinForms
 
         void Save()
         {
+            saveTimer.Stop();
             if (step != 0 || protectOriginal || profile.Hardware.Devices.Count == 0) return;
             try
             {
@@ -975,8 +987,11 @@ namespace WireSnd.App.WinForms
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             bool play = Active;
             if (play) StopRuntime(null);
+            FlushSave();
+            delayTimer.Stop();
             protectOriginal = false;
             profile = r.Profile;
+            BassManagement.ShareBassWithRears(profile);
             if (router != null && !router.IsDisposed) router.Dispose();
             BuildDeviceControls();
             SelectPreset();
@@ -993,6 +1008,7 @@ namespace WireSnd.App.WinForms
             using (var dlg = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "homecinema.json" })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                FlushSave();
                 try { File.WriteAllText(dlg.FileName, ProfileJson.Write(profile)); }
                 catch (Exception e) { Status(DeviceError(e)); }
             }

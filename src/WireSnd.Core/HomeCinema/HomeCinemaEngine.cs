@@ -10,8 +10,8 @@ namespace WireSnd.Core.HomeCinema
     /// The whole Home Cinema chain for one source: source mapping (native channels or stereo upmix), the routing graph,
     /// per-device latency alignment, the optional Night compressor, a peak limiter per device and the master gain ramp.
     /// Everything is allocated in the constructor; <see cref="Process"/> allocates nothing. One audio thread calls
-    /// <see cref="Process"/>; <see cref="UpdateRouting(RouteGraph)"/>, <see cref="SetVolumeDb"/> and <see cref="SetMute"/>
-    /// may be called from any other thread.
+    /// <see cref="Process"/>; <see cref="UpdateRouting(RouteGraph)"/>, <see cref="UpdateMix"/>, <see cref="SetVolumeDb"/> and
+    /// <see cref="SetMute"/> may be called from any other thread.
     /// </summary>
     public sealed class HomeCinemaEngine
     {
@@ -19,6 +19,11 @@ namespace WireSnd.Core.HomeCinema
         public const double FadeTimeMs = 12;
         public const double RoutingCrossfadeMs = 10;
         public const double MinVolumeDb = -100;
+        /// <summary>Length of the ramp of a speaker level changed by <see cref="UpdateMix"/>.</summary>
+        public const double MixRampMs = 20;
+        /// <summary>A new bass filter first runs unheard for this long, so that it has settled when it is faded in.</summary>
+        public const double ShelfWarmupMs = 30;
+        public const double ShelfCrossfadeMs = 20;
         /// <summary>A multichannel source whose sound is in FL/FR only for this long is taken as stereo and upmixed.</summary>
         public const double StereoDetectSeconds = 1;
         const double StereoBlendSeconds = 0.05;
@@ -90,8 +95,30 @@ namespace WireSnd.Core.HomeCinema
         readonly BassManagementSettings bass;
         readonly bool fillBackLeft, fillBackRight;
         readonly float mainScale, fillScale;
-        readonly float[][] trimGains;
-        readonly BiquadCascade[][] bassShelves;
+        // One immutable set of levels, built off the audio thread and swapped in as a whole.
+        sealed class Mix
+        {
+            public readonly float[][] Gains;            // [device][channel]
+            public readonly double ShelfDb;             // bass of a shared subwoofer, 0 = no filter
+            public readonly BiquadCascade[][] Shelves;  // run by the audio thread only
+            public Mix(float[][] gains, double shelfDb, BiquadCascade[][] shelves) { Gains = gains; ShelfDb = shelfDb; Shelves = shelves; }
+        }
+
+        Mix mix;                             // latest published
+        readonly object mixLock = new object();   // writers only
+        readonly bool subwooferHasInput;     // an LFE channel takes BassDb as its level, so no shelf
+        readonly bool[][] shelfFed;
+
+        // Audio thread only.
+        Mix heardMix;
+        readonly float[][] gainTarget;
+        readonly double[][] gainNow, gainStep;
+        readonly int[][] gainLeft;
+        readonly int gainRampSamples, shelfWarmupSamples, shelfFadeSamples;
+        BiquadCascade[][] bassShelves, nextShelves;   // nextShelves != null while the filter is being replaced
+        double shelfDb, nextShelfDb;
+        int shelfPos;
+        readonly float[] shelfScratch;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
         readonly bool centerPair;            // stereo reaches the centre speakers as it is, see RouteEditing.StereoCenter
@@ -291,33 +318,37 @@ namespace WireSnd.Core.HomeCinema
             alignMs = new double[nd];
             alignSamples = new int[nd];
             align = new DelayLine[nd][];
-            trimGains = new float[nd][];
-            bassShelves = new BiquadCascade[nd][];
-            bool sharedBass = profile.Hardware.BassDb != 0 && !Devices.Any(d => Speakers.Describe(profile, d).Contains("LFE"));
+            subwooferHasInput = deviceRoles.Any(r => r.Contains("LFE"));
+            shelfFed = new bool[nd][];
             for (int d = 0; d < nd; d++)
             {
                 alignMs[d] = maxLat - EffectiveLatency(d);
                 alignSamples[d] = (int)Math.Round(alignMs[d] * sampleRate / 1000);
                 align[d] = new DelayLine[devChannels[d]];
-                var positions = Speakers.Describe(profile, Devices[d]);
-                trimGains[d] = new float[devChannels[d]];
-                bassShelves[d] = new BiquadCascade[devChannels[d]];
+                shelfFed[d] = new bool[devChannels[d]];
                 for (int c = 0; c < devChannels[d]; c++)
                 {
-                    var trim = c < Devices[d].Trims.Count ? Devices[d].Trims[c] : new ChannelTrim();
+                    var trim = Trim(Devices[d], c);
                     int delay = alignSamples[d] + (int)Math.Round(trim.DelayMs * sampleRate / 1000);
                     if (delay > 0) align[d][c] = new DelayLine(delay);
-                    var hw = profile.Hardware;
-                    string role = positions[c];
                     // A shared sub has no addressable output. Shape the low band of its feeds only.
-                    if (sharedBass && (bass?.Destinations.Any(x => x.OutputId == Devices[d].OutputId(c)) ??
-                        (role == "FL" || role == "FR")))
-                        bassShelves[d][c] = new BiquadCascade(new[] { FilterDesign.LowShelf(sampleRate, 100, 0.707, hw.BassDb) });
-                    double group = role == "FC" ? hw.DialogDb : role == "LFE" ? hw.BassDb :
-                        role == "SL" || role == "SR" || role == "BL" || role == "BR" ? hw.SurroundDb : 0;
-                    trimGains[d][c] = trim.Muted ? 0 : (float)Math.Pow(10, Math.Min(6, trim.GainDb + group) / 20);
+                    string role = deviceRoles[d][c];
+                    shelfFed[d][c] = bass?.Destinations.Any(x => x.OutputId == Devices[d].OutputId(c)) ?? (role == "FL" || role == "FR");
                 }
             }
+
+            // ---- levels
+            mix = heardMix = BuildMix(profile.Hardware, profile.Hardware.Devices, null);
+            gainTarget = mix.Gains.Select(g => (float[])g.Clone()).ToArray();
+            gainNow = mix.Gains.Select(g => g.Select(x => (double)x).ToArray()).ToArray();
+            gainStep = devChannels.Select(n => new double[n]).ToArray();
+            gainLeft = devChannels.Select(n => new int[n]).ToArray();
+            gainRampSamples = Math.Max(1, (int)Math.Round(MixRampMs * sampleRate / 1000));
+            shelfWarmupSamples = (int)Math.Round(ShelfWarmupMs * sampleRate / 1000);
+            shelfFadeSamples = Math.Max(1, (int)Math.Round(ShelfCrossfadeMs * sampleRate / 1000));
+            bassShelves = mix.Shelves;
+            shelfDb = mix.ShelfDb;
+            shelfScratch = new float[maxBlock];
 
             // ---- output stage
             compressor = new Compressor(sampleRate) { ThresholdDb = sound.NightThresholdDb, Ratio = sound.NightRatio };
@@ -349,6 +380,124 @@ namespace WireSnd.Core.HomeCinema
             for (int d = 0; d < Devices.Count; d++)
                 if (Devices[d].Key == key) { device = d; break; }
             return device >= 0 && int.TryParse(id.Substring(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out channel);
+        }
+
+        static ChannelTrim Trim(OutputDevice device, int channel) =>
+            channel < device.Trims.Count ? device.Trims[channel] : new ChannelTrim();
+
+        // The one place that turns the profile's levels into gains and filters, for the constructor and UpdateMix alike.
+        Mix BuildMix(HardwareProfile hw, IReadOnlyList<OutputDevice> levels, Mix previous)
+        {
+            var gains = new float[devChannels.Length][];
+            for (int d = 0; d < gains.Length; d++)
+            {
+                gains[d] = new float[devChannels[d]];
+                for (int c = 0; c < devChannels[d]; c++)
+                {
+                    var trim = Trim(levels[d], c);
+                    string role = deviceRoles[d][c];
+                    double group = role == "FC" ? hw.DialogDb : role == "LFE" ? hw.BassDb :
+                        role == "SL" || role == "SR" || role == "BL" || role == "BR" ? hw.SurroundDb : 0;
+                    gains[d][c] = trim.Muted ? 0 : (float)Math.Pow(10, Math.Min(6, trim.GainDb + group) / 20);
+                }
+            }
+            double db = subwooferHasInput ? 0 : hw.BassDb;
+            if (previous != null && previous.ShelfDb == db) return new Mix(gains, db, previous.Shelves);
+            var shelves = new BiquadCascade[devChannels.Length][];
+            for (int d = 0; d < shelves.Length; d++)
+            {
+                shelves[d] = new BiquadCascade[devChannels[d]];
+                for (int c = 0; c < devChannels[d]; c++)
+                    if (db != 0 && shelfFed[d][c])
+                        shelves[d][c] = new BiquadCascade(new[] { FilterDesign.LowShelf(SampleRate, 100, 0.707, db) });
+            }
+            return new Mix(gains, db, shelves);
+        }
+
+        /// <summary>
+        /// Takes new levels without stopping the sound: per channel <see cref="ChannelTrim.GainDb"/> and
+        /// <see cref="ChannelTrim.Muted"/>, and <see cref="HardwareProfile.DialogDb"/>, <see cref="HardwareProfile.BassDb"/>,
+        /// <see cref="HardwareProfile.SurroundDb"/>. Gains ramp over <see cref="MixRampMs"/>; a changed bass filter warms up
+        /// and is then crossfaded in. The latest call wins. Everything else is ignored, among it
+        /// <see cref="ChannelTrim.DelayMs"/>, <see cref="OutputDevice.LatencyMs"/>, <see cref="HardwareProfile.CenterStereo"/>,
+        /// <see cref="HardwareProfile.SurroundFill"/> and <see cref="HardwareProfile.StereoRearBass"/>: those need a new engine,
+        /// as do other devices or speaker assignments (the roles found by the constructor stay).
+        /// </summary>
+        /// <exception cref="ArgumentException">when the devices differ from the engine's or a level is invalid; nothing changes then</exception>
+        public void UpdateMix(HardwareProfile hardware)
+        {
+            if (hardware == null) throw new ArgumentNullException(nameof(hardware));
+            var devices = hardware.Devices;
+            if (devices == null || devices.Count != Devices.Count) throw new ArgumentException("another number of devices", nameof(hardware));
+            for (int d = 0; d < devices.Count; d++)
+            {
+                var dev = devices[d];
+                if (dev == null || dev.Key != Devices[d].Key || dev.Channels != devChannels[d])
+                    throw new ArgumentException("device " + d + " is not the engine's", nameof(hardware));
+                if (dev.Trims == null || dev.Trims.Count > dev.Channels || dev.Trims.Any(t => t == null || !t.Valid))
+                    throw new ArgumentException("invalid speaker trim", nameof(hardware));
+            }
+            if (!hardware.ValidMix) throw new ArgumentException("invalid speaker mix", nameof(hardware));
+            lock (mixLock) Volatile.Write(ref mix, BuildMix(hardware, devices, mix));
+        }
+
+        // Audio thread, at the start of a block: aim the gains at the latest mix and start replacing the bass filter.
+        void TakeMix()
+        {
+            var latest = Volatile.Read(ref mix);
+            if (latest != heardMix)
+            {
+                heardMix = latest;
+                for (int d = 0; d < gainTarget.Length; d++)
+                    for (int c = 0; c < gainTarget[d].Length; c++)
+                    {
+                        float to = latest.Gains[d][c];
+                        if (to == gainTarget[d][c]) continue;
+                        gainTarget[d][c] = to;
+                        gainStep[d][c] = (to - gainNow[d][c]) / gainRampSamples;
+                        gainLeft[d][c] = gainRampSamples;
+                    }
+            }
+            // A change that arrives during a crossfade is taken up after it.
+            if (nextShelves == null && latest.ShelfDb != shelfDb)
+            {
+                nextShelves = latest.Shelves;
+                nextShelfDb = latest.ShelfDb;
+                shelfPos = 0;
+            }
+        }
+
+        void ShapeBass(float[] buf, int d, int c, int n)
+        {
+            if (nextShelves == null) { bassShelves[d][c]?.Process(buf, 0, n); return; }
+            BiquadCascade old = bassShelves[d][c], next = nextShelves[d][c];
+            if (old == null && next == null) return;
+            var fresh = shelfScratch;
+            Array.Copy(buf, fresh, n);
+            old?.Process(buf, 0, n);
+            next?.Process(fresh, 0, n);
+            for (int k = 0; k < n; k++)
+            {
+                int i = shelfPos + k - shelfWarmupSamples + 1;
+                if (i <= 0) continue;
+                buf[k] = i >= shelfFadeSamples ? fresh[k] : buf[k] + (fresh[k] - buf[k]) * ((float)i / shelfFadeSamples);
+            }
+        }
+
+        void Level(float[] buf, int d, int c, int n)
+        {
+            int k = 0;
+            if (gainLeft[d][c] > 0)
+            {
+                double g = gainNow[d][c], step = gainStep[d][c];
+                int left = gainLeft[d][c];
+                for (; k < n && left > 0; k++, left--) { g += step; buf[k] *= (float)g; }
+                gainNow[d][c] = left > 0 ? g : gainTarget[d][c];
+                gainLeft[d][c] = left;
+            }
+            float gain = gainTarget[d][c];
+            if (gain != 1)
+                for (; k < n; k++) buf[k] *= gain;
         }
 
         /// <summary>Delay added to a device so that it sounds together with the slowest device (max LatencyMs − its LatencyMs).</summary>
@@ -408,6 +557,9 @@ namespace WireSnd.Core.HomeCinema
             for (int done = 0; done < frames;)
             {
                 int n = Math.Min(MaxBlock, frames - done);
+                TakeMix();
+                // End a block with the bass crossfade, so that a waiting change starts at the same sample for any block size.
+                if (nextShelves != null) n = Math.Min(n, shelfWarmupSamples + shelfFadeSamples - shelfPos);
                 Block(interleavedSource, done, n, deviceInterleaved);
                 done += n;
             }
@@ -444,11 +596,15 @@ namespace WireSnd.Core.HomeCinema
                 {
                     if (!devMapped[d][c]) Array.Clear(bufs[c], 0, n);
                     align[d][c]?.Process(bufs[c], n);
-                    bassShelves[d][c]?.Process(bufs[c], 0, n);
-                    float gain = trimGains[d][c];
-                    if (gain != 1)
-                        for (int k = 0; k < n; k++) bufs[c][k] *= gain;
+                    ShapeBass(bufs[c], d, c, n);
+                    Level(bufs[c], d, c, n);
                 }
+            }
+            if (nextShelves != null && (shelfPos += n) >= shelfWarmupSamples + shelfFadeSamples)
+            {
+                bassShelves = nextShelves;
+                shelfDb = nextShelfDb;
+                nextShelves = null;
             }
 
             if (NightMode) compressor.Process(allChannels, n);

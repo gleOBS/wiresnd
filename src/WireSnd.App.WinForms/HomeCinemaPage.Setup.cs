@@ -20,7 +20,6 @@ namespace WireSnd.App.WinForms
         ComboBox sourceChoice;
         HardwareProfile draft;
         HomeCinemaProfile original, setupBase;
-        Action restoreMix;
         DeviceSelection originalEndpoints;
         int step;
 
@@ -37,6 +36,8 @@ namespace WireSnd.App.WinForms
         void BeginSetup()
         {
             if (Active || !selected || step != 0) return;
+            FlushSave();
+            delayTimer.Stop();
             original = profile;
             originalEndpoints = endpoints;
             setupBase = endpoints.Preview(original);
@@ -44,7 +45,6 @@ namespace WireSnd.App.WinForms
                 if (cmbOutputs[i].SelectedItem is AudioDeviceInfo output && output.Id == setupBase.Hardware.Devices[i].EndpointId)
                     setupBase.Hardware.Devices[i].Name = output.Name;
             draft = setupBase.Hardware.Clone();
-            restoreMix = SnapshotMix();
             ShowStep(1);
         }
 
@@ -61,13 +61,17 @@ namespace WireSnd.App.WinForms
             draft = null;
             step = 0;
             if (earlier != null) KeepEarlier(earlier);
-            if (commit) { protectOriginal = false; Status(L.T("hc.saved", L.T("hc.start"))); Save(); }
+            if (commit)
+            {
+                BassManagement.ShareBassWithRears(profile);
+                protectOriginal = false;
+                Status(L.T("hc.saved", L.T("hc.start")));
+                Save();
+            }
             else Status(L.T("hc.stopped"));
             ClearControls(contents);
             BuildDeviceControls(commit ? null : originalEndpoints);
             originalEndpoints = null;
-            if (!commit) restoreMix();
-            restoreMix = null;
             ApplyTexts();
             style(this);
             AutoScrollPosition = Point.Empty;
@@ -293,6 +297,7 @@ namespace WireSnd.App.WinForms
             setup.Text = L.T("hc.setup");
             refresh.Text = L.T("hc.refresh");
             bool normal = step == 0;
+            lblNote.Visible = !selected || !normal;
             setup.Enabled = selected && !Active && normal;
             setup.Visible = refresh.Visible = normal;
             refresh.Enabled = !Active;
@@ -304,7 +309,7 @@ namespace WireSnd.App.WinForms
             btnStart.Parent.Visible = normal;
             bool configured = profile.Hardware.Devices.Count > 0;
             btnSave.Enabled = btnRouter.Enabled = configured;
-            modeMusic.Enabled = modeSurround.Enabled = chkNight.Enabled = normal && !busy && calibration == null;
+            modeMusic.Enabled = modeSurround.Enabled = chkNight.Enabled = CanChangeSound;
             advanced.Enabled = !busy && calibration == null;
             foreach (var num in numLatency) num.Enabled = !busy && calibration == null;
             wizard.Visible = !normal;

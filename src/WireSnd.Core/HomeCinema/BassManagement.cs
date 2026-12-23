@@ -122,6 +122,20 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>
+        /// The shared subwoofer setup: the rears always get the same bass as the front, both LFE and the bass of plain
+        /// stereo. A manual rear bass route, a separate subwoofer or a system without rears is left as it is.
+        /// </summary>
+        /// <returns>true when the profile was changed</returns>
+        public static bool ShareBassWithRears(HomeCinemaProfile p)
+        {
+            if (!CanFeedRears(p)) return false;
+            bool changed = false;
+            if (RearShare(p) != 100) { SetRearShare(p, 100); changed = true; }
+            if (p.Hardware.StereoRearBass != 100) { p.Hardware.StereoRearBass = 100; changed = true; }
+            return changed;
+        }
+
+        /// <summary>
         /// Replace the bass-management links of the graph (ids starting with "BM.") according to the settings.
         /// Returns notes for the user. A channel whose low band is already redirected by the user's own Frequency Router
         /// links is skipped, so bass is never redirected twice.
