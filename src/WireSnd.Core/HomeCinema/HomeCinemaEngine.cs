@@ -25,7 +25,7 @@ namespace WireSnd.Core.HomeCinema
         const float StereoSilence = 1e-4f;   // −80 dBFS
 
         // Logical source slots: the speaker inputs in Upmixer.ChannelIds order, then MID and SIDE.
-        static readonly string[] LogicalIds = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "MID", "SIDE" };
+        static readonly string[] LogicalIds = { "FL", "FR", "FC", "LFE", "SL", "SR", "BL", "BR", "MID", "SIDE", RouteEditing.StereoLeft, RouteEditing.StereoRight };
         const int MidSlot = 8, SideSlot = 9;
 
         enum SourceMode { Native, Stereo, Mono, Downmix }
@@ -57,7 +57,7 @@ namespace WireSnd.Core.HomeCinema
         readonly int srcFl, srcFr;           // Native: source front pair for MID/SIDE (−1 = absent)
         readonly float[,] downmix;           // Downmix: 2 × source channels
         readonly Upmixer upmixer;
-        readonly float[][] logical;          // 10 planar buffers
+        readonly float[][] logical;          // 12 planar buffers
         readonly float[][] upOuts;           // the first 8 logical buffers, for the upmixer
         readonly float[] left, right;
 
@@ -94,6 +94,7 @@ namespace WireSnd.Core.HomeCinema
         readonly BiquadCascade[][] bassShelves;
         readonly bool stereoEverywhere;      // "stereo on all speakers": the routing copies FL/FR to every pair
         readonly double rearGainDb;
+        readonly bool centerPair;            // stereo reaches the centre speakers as it is, see RouteEditing.StereoCenter
         readonly int centerStereo;           // width of a centre made of two speakers, 0 = off
         readonly List<string>[] deviceRoles;
         readonly RouteProcessor processor;
@@ -167,6 +168,7 @@ namespace WireSnd.Core.HomeCinema
                 stereoEverywhere = sound.Upmix.Mode == UpmixMode.AllSpeakerStereo;
                 rearGainDb = sound.Upmix.SurroundLevelDb;
                 Devices = devices.Select(device => device.Clone()).ToArray();
+                centerPair = sound.Upmix.CenterPair && !stereoEverywhere;
                 centerStereo = sound.Upmix.Mode == UpmixMode.Direct ? 0 : profile.Hardware.CenterStereo;
                 deviceRoles = Devices.Select(device => Speakers.Describe(profile, device)).ToArray();
                 var roles = new HashSet<string>(devices.SelectMany(x => x.Assignments));
@@ -332,6 +334,8 @@ namespace WireSnd.Core.HomeCinema
             var copy = stereoEverywhere ? RouteEditing.StereoEverywhere(g, Devices, rearGainDb) : g.Clone();
             if (!stereoEverywhere)
                 for (int d = 0; d < Devices.Count; d++) RouteEditing.WidenCenter(copy, Devices[d], deviceRoles[d], centerStereo);
+            if (centerPair)
+                for (int d = 0; d < Devices.Count; d++) RouteEditing.StereoCenter(copy, Devices[d], deviceRoles[d], centerStereo);
             if (bass != null) notes.AddRange(BassManagement.Apply(copy, bass));
             return RouteEngine.Compile(copy, fs, maxBlock);
         }
@@ -511,7 +515,13 @@ namespace WireSnd.Core.HomeCinema
             Expand(logical, n, true);
             Expand(stereoOuts, n, false);
             double target = stereoContent ? 1 : 0, start = stereoBlend;
-            if (start == 0 && target == 0) return;
+            float[] centreLeft = logical[SideSlot + 1], centreRight = logical[SideSlot + 2];
+            if (start == 0 && target == 0)
+            {
+                Array.Clear(centreLeft, 0, n);
+                Array.Clear(centreRight, 0, n);
+                return;
+            }
             double step = (target > start ? 1 : -1) / (StereoBlendSeconds * SampleRate), w = start;
             for (int s = 0; s < Upmixer.Channels; s++)
             {
@@ -522,6 +532,13 @@ namespace WireSnd.Core.HomeCinema
                     if (w != target) { w += step; if (step > 0 ? w > target : w < target) w = target; }
                     b[k] = (float)(b[k] + (u[k] - b[k]) * w);
                 }
+            }
+            w = start;
+            for (int k = 0; k < n; k++)
+            {
+                if (w != target) { w += step; if (step > 0 ? w > target : w < target) w = target; }
+                centreLeft[k] = (float)(left[k] * w);
+                centreRight[k] = (float)(right[k] * w);
             }
             stereoBlend = w;
         }
@@ -573,6 +590,8 @@ namespace WireSnd.Core.HomeCinema
                     }
                     break;
             }
+            Array.Copy(left, logical[SideSlot + 1], n);
+            Array.Copy(right, logical[SideSlot + 2], n);
             upmixer.Process(left, right, upOuts, n);
             AddRearBass(upOuts, n);
             for (int k = 0; k < n; k++) { mid[k] = 0.5f * (left[k] + right[k]); side[k] = 0.5f * (left[k] - right[k]); }

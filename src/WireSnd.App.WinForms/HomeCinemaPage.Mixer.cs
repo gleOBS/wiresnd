@@ -261,7 +261,7 @@ namespace WireSnd.App.WinForms
             if (roomName == null || step != 0) return;
             var rt = runtime;
             string source = rt == null ? L.T(waitingForDevice ? "hc.waiting" : Starting ? "in.starting" : "hc.stopped") : SourceText(rt.SourceLayout);
-            string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + cmbPreset.Text : cmbPreset.Text;
+            string process = rt?.Engine.StereoInNativeSource == true ? L.T("hc.detectedStereo") + " · " + ModeName : ModeName;
             var content = rt?.Engine.AutoContent;
             if (content != null) process += " · " + L.T(content == StereoContent.Speech ? "hc.auto.speech" : content == StereoContent.Music ? "hc.auto.music" : "hc.auto.mixed");
             string room = roomName.Length == 0 ? L.T("hc.setup.custom") : roomName;

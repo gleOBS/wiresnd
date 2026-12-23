@@ -34,8 +34,9 @@ namespace WireSnd.App.WinForms
         readonly List<Label> lblLatency = new List<Label>();
         readonly Button btnProbe = new Button { AutoSize = true }, btnRouter = new Button { AutoSize = true };
         RouterPage router;
-        readonly ComboBox cmbPreset = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
-        readonly CheckBox chkAllPresets = new CheckBox { AutoSize = true };
+        // The profile decides what is checked, so a click only asks for a change.
+        readonly RadioButton modeMusic = new RadioButton { AutoSize = true, AutoCheck = false }, modeSurround = new RadioButton { AutoSize = true, AutoCheck = false };
+        readonly CheckBox chkNight = new CheckBox { AutoSize = true, AutoCheck = false };
         readonly Button btnStart = new Button { AutoSize = true, Tag = "primary" };
         readonly TrackBar trkVolume = new TrackBar { Minimum = -60, Maximum = 0, TickFrequency = 6, Width = 320, Value = -20 };
         readonly CheckBox chkMute = new CheckBox { AutoSize = true };
@@ -53,7 +54,7 @@ namespace WireSnd.App.WinForms
         bool settingLatency;
         readonly Timer testTimer = new Timer { Interval = 200 };
         readonly Button btnLoad = new Button { AutoSize = true }, btnSave = new Button { AutoSize = true };
-        readonly Label lblCapture = new Label { AutoSize = true }, lblPreset = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
+        readonly Label lblCapture = new Label { AutoSize = true }, lblVolume = new Label { AutoSize = true };
         readonly Label lblNote = new Label { AutoSize = true, Tag = "warning", ForeColor = Ui.Theme.Warn, MaximumSize = new Size(560, 0) };
         // Playback and measurement statuses change independently of profile persistence.
         readonly Label saveWarning = new Label { AutoSize = true, Visible = false, Tag = "warning", MaximumSize = new Size(560, 0) };
@@ -141,7 +142,7 @@ namespace WireSnd.App.WinForms
             AutoScroll = true;
             AutoScaleMode = AutoScaleMode.Inherit;
             root.Padding = new Padding(16, 0, 16, 20);
-            advanced.Controls.AddRange(new Control[] { chkAllPresets, Row(btnRouter, btnLoad, btnSave, btnProbe) });
+            advanced.Controls.AddRange(new Control[] { Row(btnRouter, btnLoad, btnSave, btnProbe) });
             advanced.Visible = false;
             more.CheckedChanged += (s, e) => advanced.Visible = more.Checked;
             cmbCapture.SelectionChangeCommitted += (s, e) =>
@@ -164,7 +165,7 @@ namespace WireSnd.App.WinForms
             InitDelays(settings);
             txtStatus.Height = 62;
             root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), chkAutoPlay, pathText, lblNote,
-                Row(cmbPreset, lblVolume), Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
+                Row(modeMusic, modeSurround), chkNight, lblVolume, Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
                 devicesOpen, devicesBox, delaysOpen, delays, more, advanced });
             Controls.Add(root);
             Volume = settings.CinemaDb;
@@ -190,7 +191,9 @@ namespace WireSnd.App.WinForms
                 CancelSignals();
                 ApplyTexts();
             };
-            cmbPreset.SelectionChangeCommitted += (s, e) => ChangePreset();
+            modeMusic.Click += (s, e) => ChangeMode(FactoryPresets.StereoAll);
+            modeSurround.Click += (s, e) => ChangeMode(FactoryPresets.Surround);
+            chkNight.Click += (s, e) => ChangeNight();
             btnLoad.Click += (s, e) => LoadFromFile();
             btnTest.Click += (s, e) => ToggleTest();
             btnProbe.Click += (s, e) => Probe();
@@ -203,37 +206,24 @@ namespace WireSnd.App.WinForms
 
             profile = LoadSaved(out string loadNote);
             protectOriginal = profile == null && loadNote != null;
-            if (profile == null) profile = new HomeCinemaProfile { Sound = FactoryPresets.Get(FactoryPresets.Universal) };
+            if (profile == null) profile = new HomeCinemaProfile { Sound = FactoryPresets.Get(FactoryPresets.Surround) };
             SelectPreset();
-            chkAllPresets.CheckedChanged += (s, e) => FillPresets();
             ApplyTexts();
             if (loadNote != null) Status(loadNote);
             else if (profile.Hardware.Devices.Count == 0) Status(L.T("hc.startSetup"));
         }
 
-        string presetLanguage;
+        string shownLanguage;
 
-        sealed class PresetItem
+        /// <summary>The mode in the profile; a preset of somebody's own keeps its name.</summary>
+        string ModeName
         {
-            public readonly SoundPreset Preset;
-            public PresetItem(SoundPreset p) { Preset = p; }
-            public override string ToString()
+            get
             {
-                switch (Preset.Id)
-                {
-                    case FactoryPresets.Universal: return L.T("hc.preset.universal");
-                    case FactoryPresets.Auto: return L.T("hc.preset.auto");
-                    case "night": return L.T("hc.preset.night");
-                    case FactoryPresets.StereoAll: return L.T("hc.preset.stereo-all");
-                    case "pure-direct": return L.T("hc.preset.direct");
-                    case "gaming": return L.T("hc.preset.gaming");
-                    case "cinema": return L.T("hc.preset.cinema");
-                    case "youtube": return L.T("hc.preset.video");
-                    case "music": return L.T("hc.preset.music");
-                    case "concert": return L.T("hc.preset.concert");
-                    case "voice": return L.T("hc.preset.voice");
-                    default: return string.IsNullOrEmpty(Preset.Name) ? Preset.Id ?? "?" : Preset.Name;   // ComboBox fails on null text
-                }
+                string id = profile.Sound?.Id;
+                string name = id == FactoryPresets.StereoAll ? L.T("hc.mode.music") : id == FactoryPresets.Surround ? L.T("hc.mode.surround")
+                    : string.IsNullOrEmpty(profile.Sound?.Name) ? id ?? "?" : profile.Sound.Name;
+                return profile.Sound?.NightMode == true ? name + " + " + L.T("hc.mode.night") : name;
             }
         }
 
@@ -264,12 +254,13 @@ namespace WireSnd.App.WinForms
             ModeChanged(selected);
             more.Text = L.T("pl.advanced");
             lblCapture.Text = cmbCapture.AccessibleName = input.AccessibleName = L.T("hc.capture");
-            lblPreset.Text = L.T("hc.preset");
-            chkAllPresets.Text = L.T("hc.presetAll");
-            bool translated = presetLanguage != L.Language;
+            modeMusic.Text = L.T("hc.mode.music");
+            modeSurround.Text = L.T("hc.mode.surround");
+            chkNight.Text = L.T("hc.mode.night");
+            bool translated = shownLanguage != L.Language;
+            shownLanguage = L.Language;
             if (translated)
             {
-                FillPresets();
                 for (int i = 0; i < positions.Count; i++) speaker.Items[i] = positions[i];
                 foreach (var combo in cmbOutputs.Concat(new[] { cmbCapture, cmbMic }))
                     if (combo.SelectedItem is MissingEndpoint missing) combo.Items[combo.SelectedIndex] = missing;
@@ -278,7 +269,6 @@ namespace WireSnd.App.WinForms
             MixerTexts();
             LibraryTexts();
             DelayTexts();
-            cmbPreset.AccessibleName = lblPreset.Text;
             trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
             chkAutoPlay.Text = L.T("hc.autoPlay");
@@ -420,40 +410,50 @@ namespace WireSnd.App.WinForms
             if (placeholder) cmb.Items.RemoveAt(last);
         }
 
-        /// <summary>Three presets by default; the special ones only on request, or when the profile uses one.</summary>
-        void FillPresets()
-        {
-            presetLanguage = L.Language;
-            cmbPreset.BeginUpdate();
-            cmbPreset.Items.Clear();
-            foreach (var p in FactoryPresets.All())
-                if (chkAllPresets.Checked || FactoryPresets.Basic.Contains(p.Id) || p.Id == profile.Sound?.Id)
-                    cmbPreset.Items.Add(new PresetItem(p));
-            if (profile.Sound != null && FactoryPresets.Get(profile.Sound.Id) == null)
-                cmbPreset.Items.Add(new PresetItem(profile.Sound));
-            cmbPreset.EndUpdate();
-            foreach (PresetItem p in cmbPreset.Items)
-                if (p.Preset.Id == profile.Sound?.Id) { cmbPreset.SelectedItem = p; return; }
-        }
-
-        /// <summary>Shows the preset of the profile (the window just opened or a profile was loaded).</summary>
+        /// <summary>Shows the mode of the profile (the window just opened or a profile was loaded).</summary>
         void SelectPreset()
         {
-            if (profile.Sound == null || string.IsNullOrEmpty(profile.Sound.Id))
-                profile.Sound = FactoryPresets.Get(FactoryPresets.Universal);   // a profile without a sound section has an empty preset
-            // Keep imported preset parameters, including older factory variants.
-            if (!FactoryPresets.Basic.Contains(profile.Sound.Id) && FactoryPresets.Get(profile.Sound.Id) != null) chkAllPresets.Checked = true;
-            FillPresets();
+            // A profile without a sound section has an empty preset. Presets of earlier versions became one of the two modes.
+            string mode = FactoryPresets.ModeFor(string.IsNullOrEmpty(profile.Sound?.Id) ? FactoryPresets.Surround : profile.Sound.Id);
+            if (mode != null && mode != profile.Sound?.Id) UseMode(mode);
+            ShowMode();
         }
 
-        void ChangePreset()
+        /// <summary>Night is a setting of its own and survives a change of the mode.</summary>
+        void UseMode(string id)
         {
-            if (!(cmbPreset.SelectedItem is PresetItem item)) return;
-            profile.Sound = item.Preset.Clone();
-            if (!chkAllPresets.Checked) FillPresets();
+            var next = FactoryPresets.Get(id);
+            next.NightMode = profile.Sound?.NightMode == true;
+            profile.Sound = next;
+        }
+
+        void ShowMode()
+        {
+            modeMusic.Checked = profile.Sound?.Id == FactoryPresets.StereoAll;
+            modeSurround.Checked = profile.Sound?.Id == FactoryPresets.Surround;
+            chkNight.Checked = profile.Sound?.NightMode == true;
+        }
+
+        void ChangeMode(string id)
+        {
+            if (profile.Sound?.Id == id) return;
+            UseMode(id);
+            SoundChanged();
+        }
+
+        void ChangeNight()
+        {
+            profile.Sound.NightMode = !profile.Sound.NightMode;
+            SoundChanged();
+        }
+
+        void SoundChanged()
+        {
+            ShowMode();
             Save();
             DropStaleAttempt();
-            if (Running) { StopRuntime(null); StartRuntime(); }   // the engine takes the preset when it is made
+            if (Running) { StopRuntime(null); StartRuntime(); }   // the engine takes the sound settings when it is made
+            else UpdatePath();
         }
 
         /// <summary>The engine aligns devices when it is made, so a running runtime is restarted (as for a preset).</summary>
@@ -973,7 +973,8 @@ namespace WireSnd.App.WinForms
             }
             if (profile.Hardware.Devices.Count > 0 && MessageBox.Show(this, L.T("hc.loadConfirm"), L.T("hc.profiles"),
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            if (Active) StopRuntime(null);
+            bool play = Active;
+            if (play) StopRuntime(null);
             protectOriginal = false;
             profile = r.Profile;
             if (router != null && !router.IsDisposed) router.Dispose();
@@ -984,6 +985,7 @@ namespace WireSnd.App.WinForms
             if (r.Warnings.Count > 0) journal(string.Join(Environment.NewLine, r.Warnings));
             style(this);
             Status(L.T("hc.router.applied"));
+            if (play) StartRuntime();   // what was playing goes on with the new profile
         }
 
         void SaveToFile()

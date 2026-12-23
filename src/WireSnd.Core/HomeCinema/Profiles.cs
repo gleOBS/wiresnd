@@ -130,11 +130,22 @@ namespace WireSnd.Core.HomeCinema
         /// speech and films keep the voice in the fronts and add a quiet ambience behind.</summary>
         public const string Auto = "auto";
 
+        /// <summary>Real 5.1/7.1 as it is; stereo untouched on the fronts and the centre speakers, only the ambience behind.</summary>
+        public const string Surround = "surround";
+
         /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
         public const string StereoAll = "stereo-all";
 
-        /// <summary>The presets the window shows; the others only with "show all".</summary>
-        public static readonly IReadOnlyList<string> Basic = new[] { Universal, Auto, StereoAll, "night" };
+        /// <summary>The modes the window shows. The other presets are kept for saved profiles; see <see cref="ModeFor"/>.</summary>
+        public static readonly IReadOnlyList<string> Basic = new[] { StereoAll, Surround };
+
+        /// <summary>The mode that stands for a preset of an earlier version, or null for an id that is not ours.</summary>
+        public static string ModeFor(string id)
+        {
+            string known = ReplacementFor(id) ?? id;
+            if (known == StereoAll || known == "music" || known == "concert") return StereoAll;
+            return Get(known) != null ? Surround : null;
+        }
 
         /// <summary>Removed presets that old profiles can still name: "competitive" was the same as "pure-direct", and
         /// "custom" had nothing to customise, "party" became <see cref="StereoAll"/>. Null for any other id.</summary>
@@ -150,6 +161,10 @@ namespace WireSnd.Core.HomeCinema
                 AllSpeakerFill = true, AllSpeakerFillDb = -12,
             }),
             P(Auto, "Auto", new UpmixSettings { Mode = UpmixMode.Auto, Decorrelation = 0.6, AllSpeakerMusic = 1, VoiceInFront = true }),
+            P(Surround, "Surround", new UpmixSettings
+            {
+                Mode = UpmixMode.MusicAmbience, PreserveFront = true, DialogFocus = 0, CenterPair = true, Decorrelation = 0.6,
+            }),
             P(StereoAll, "Stereo on all speakers", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = 0, RearDelayMs = 0 }),
             P("pure-direct", "Pure PCM / Direct", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("gaming", "Gaming", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency, Intensity = 0.6, RearDelayMs = 0, Decorrelation = 0.3, DialogFocus = 0.5 }),
@@ -357,6 +372,7 @@ namespace WireSnd.Core.HomeCinema
                 if (o is HardwareProfile hardware && p.Name == nameof(HardwareProfile.CenterStereo) && hardware.CenterStereo == 0) continue;
                 if (o is HardwareProfile hw && p.Name == nameof(HardwareProfile.StereoRearBass) && hw.StereoRearBass == 0) continue;
                 if (o is UpmixSettings upmix && p.Name == nameof(UpmixSettings.AllSpeakerMusic) && upmix.AllSpeakerMusic == 0) continue;
+                if (o is UpmixSettings pair && p.Name == nameof(UpmixSettings.CenterPair) && !pair.CenterPair) continue;
                 if (o is UpmixSettings up && p.Name == nameof(UpmixSettings.VoiceInFront) && !up.VoiceInFront) continue;
                 obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
             }

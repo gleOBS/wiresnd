@@ -82,6 +82,39 @@ namespace WireSnd.Core.HomeCinema
             return copy;
         }
 
+        /// <summary>Inputs that only <see cref="StereoCenter"/> adds: left and right while the source is stereo, else silent.</summary>
+        public const string StereoLeft = "STL", StereoRight = "STR";
+
+        /// <summary>
+        /// Gives the centre speakers the same left and right as the fronts while stereo plays: a pair gets one channel each,
+        /// a single speaker both at −6 dB, exactly as in <see cref="StereoEverywhere"/>.
+        /// </summary>
+        /// <param name="widthPercent">what <see cref="WidenCenter"/> adds already, so that the sum is as loud as the fronts</param>
+        public static void StereoCenter(RouteGraph g, OutputDevice d, IReadOnlyList<string> roles, int widthPercent)
+        {
+            bool pair = Speakers.CenterPair(roles, out int left, out int right);
+            for (int c = 0; c < roles.Count; c++)
+            {
+                if (roles[c] != "FC" || g.Node(d.OutputId(c))?.Kind != NodeKind.Output) continue;
+                if (pair && (c == left || c == right))
+                {
+                    double rest = 1 - Math.Pow(10, -3.0103 / 20) * Math.Min(100, Math.Max(0, widthPercent)) * 0.01;
+                    Add(c == left ? StereoLeft : StereoRight, d.OutputId(c), 20 * Math.Log10(rest));
+                }
+                else
+                {
+                    Add(StereoLeft, d.OutputId(c), -6.0206);
+                    Add(StereoRight, d.OutputId(c), -6.0206);
+                }
+            }
+
+            void Add(string from, string to, double gainDb)
+            {
+                if (g.Node(from) == null) g.AddNode(from, NodeKind.Input, "Stereo");
+                if (g.Node(from).Kind == NodeKind.Input) g.Send(from, to, gainDb);
+            }
+        }
+
         /// <summary>
         /// Adds the stereo width of a centre made of two speakers: FL to its left speaker and FR to its right one. The voice
         /// stays in the middle, because the centre itself is untouched. Without bass, which small TV speakers cannot play.
