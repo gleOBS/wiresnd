@@ -73,7 +73,7 @@ namespace WireSnd.App.WinForms
         public bool CinemaHintShown;                   // the "press Play" balloon after a start in the tray is shown once
         public bool CinemaAutoPlay;                    // Home Cinema plays as soon as the program starts
         public bool DarkTheme, CinemaMode, ResumeSource, ResumeSink;
-        public int LastPage, CinemaDb = -20;
+        public int LastPage, CinemaDb = -20, CinemaTestDb = -36;
         public bool LegacyUi;                          // the classic window without styling; false = the modern one
         public bool WizardDone;                        // the first-run wizard was finished or skipped
         public bool PlayersAdvanced;                   // the section "Дополнительно" of the page "Плееры" is expanded
@@ -150,6 +150,7 @@ namespace WireSnd.App.WinForms
                 if (d.TryGetValue("ResumeSink", out v)) s.ResumeSink = v == "1";
                 if (d.TryGetValue("LastPage", out v)) s.LastPage = Int(v, 0, 0, 6);
                 if (d.TryGetValue("CinemaDb", out v)) s.CinemaDb = Int(v, -20, -60, 0);
+                if (d.TryGetValue("CinemaTestDb", out v)) s.CinemaTestDb = Int(v, -36, -60, -12);
                 if (d.TryGetValue("LegacyUi", out v)) s.LegacyUi = v == "1";
                 if (d.TryGetValue("WizardDone", out v)) s.WizardDone = v == "1";
                 if (d.TryGetValue("PlayersAdvanced", out v)) s.PlayersAdvanced = v == "1";
@@ -267,6 +268,7 @@ namespace WireSnd.App.WinForms
                     "ResumeSink=" + (ResumeSink ? "1" : "0"),
                     "LastPage=" + LastPage.ToString(CultureInfo.InvariantCulture),
                     "CinemaDb=" + CinemaDb.ToString(CultureInfo.InvariantCulture),
+                    "CinemaTestDb=" + CinemaTestDb.ToString(CultureInfo.InvariantCulture),
                     "LegacyUi=" + (LegacyUi ? "1" : "0"),
                     "WizardDone=" + (WizardDone ? "1" : "0"),
                     "PlayersAdvanced=" + (PlayersAdvanced ? "1" : "0"),

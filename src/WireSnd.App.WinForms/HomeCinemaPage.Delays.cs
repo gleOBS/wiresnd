@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using WireSnd.Core.HomeCinema;
+using WireSnd.Core.Localization;
+
+namespace WireSnd.App.WinForms
+{
+    /// <summary>Around the delay measurement: how loud it is, a question before a doubtful result is used, and the way back.</summary>
+    sealed partial class HomeCinemaPage
+    {
+        const int MeasureRounds = 3;
+        /// <summary>The profile as it was before the last measured (or restored) delays; only its delays are read back.</summary>
+        static string EarlierDelaysPath => Path.Combine(Path.GetDirectoryName(ProfilePath), "homecinema-delays.json");
+
+        readonly Label lblTestLevel = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+        readonly NumericUpDown testLevel = new NumericUpDown { Minimum = -60, Maximum = -12, Value = -36 };
+        readonly Button btnTrial = new Button { AutoSize = true };
+        readonly Button useDelays = new Button { AutoSize = true, Tag = "primary" }, keepDelays = new Button { AutoSize = true };
+        readonly Button undoDelays = new Button { AutoSize = true };
+        readonly FlowLayoutPanel question = Column();
+        readonly Label changes = new Label { AutoSize = true, UseMnemonic = false };
+        LatencyCalibration trial;
+        LatencyCalibration askedCalibration;
+        List<DeviceLatencyResult> askedResults;
+
+        /// <summary>The sweeps never play louder than the volume slider.</summary>
+        double TestLevelDb => Math.Min((double)testLevel.Value, Volume);
+
+        void InitDelays(Settings settings)
+        {
+            testLevel.Width = ScaleWidth(70);
+            testLevel.Value = settings.CinemaTestDb;
+            testLevel.ValueChanged += (s, e) =>
+            {
+                settings.CinemaTestDb = (int)testLevel.Value;
+                settings.SaveSoon();
+            };
+            btnTrial.Click += (s, e) => PlayTrial();
+            useDelays.Click += (s, e) => AnswerDelays(true);
+            keepDelays.Click += (s, e) => AnswerDelays(false);
+            undoDelays.Click += (s, e) => RestoreDelays();
+            changes.MaximumSize = new Size(ScaleWidth(560), 0);
+            question.Controls.AddRange(new Control[] { changes, Row(useDelays, keepDelays) });
+            question.Visible = false;
+            lblMic.MaximumSize = new Size(ScaleWidth(560), 0);
+            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), Row(lblTestLevel, testLevel, btnTrial), perChannel, question, undoDelays });
+        }
+
+        void DelayTexts()
+        {
+            lblTestLevel.Text = testLevel.AccessibleName = L.T("hc.testLevel");
+            btnTrial.Text = L.T("hc.trial");
+            useDelays.Text = L.T("hc.delaysUse");
+            keepDelays.Text = L.T("hc.delaysKeep");
+            undoDelays.Text = L.T("hc.delaysUndo");
+            bool free = calibration == null && trial == null && !CinemaRefresh.Busy(Starting, waitingForDevice);
+            testLevel.Enabled = calibration == null;
+            btnTrial.Enabled = free && Running && runtime.Test == null && !chkMute.Checked;
+            undoDelays.Visible = step == 0 && File.Exists(EarlierDelaysPath);
+            undoDelays.Enabled = free;
+            question.Visible = askedResults != null;
+        }
+
+        /// <summary>One short sweep on every device at the chosen level, so that the loudness is no surprise.</summary>
+        void PlayTrial()
+        {
+            if (!Running || runtime.Test != null || calibration != null || chkMute.Checked) return;
+            try
+            {
+                trial = new LatencyCalibration(profile.Hardware, 48000, 0, TestLevelDb, spacingSeconds: 0.6, leadSeconds: 0.1);
+                trial.Record(new float[1], 1, 1);   // the runtime waits for the first microphone sample; there is none here
+                runtime.Test = trial;
+            }
+            catch (Exception e) { trial = null; Status(DeviceError(e)); }
+            ApplyTexts();
+            ShowTest();
+        }
+
+        void EndTrialWhenDone()
+        {
+            if (trial == null || runtime?.Test == trial && !trial.Done) return;
+            if (runtime?.Test == trial) runtime.Test = null;
+            trial = null;
+            ApplyTexts();
+        }
+
+        void ForgetQuestion()
+        {
+            askedCalibration = null;
+            askedResults = null;
+            question.Visible = false;
+        }
+
+        string SpeakerName(int d, int c)
+        {
+            var device = profile.Hardware.Devices[d];
+            return device.Name + " · " + (c + 1) + " · " + Speakers.Describe(profile, device)[c];
+        }
+
+        /// <summary>Uses the result, or shows what would change and waits for an answer. Returns true when it was applied.</summary>
+        bool ReviewDelays(LatencyCalibration cal, List<DeviceLatencyResult> results, List<string> lines)
+        {
+            var next = profile.Hardware.Clone();
+            if (!cal.Apply(next, results))
+            {
+                if (cal.SpreadTooLarge(results)) lines.Insert(0, L.T("hc.measureSpread", LatencyCalibration.MaxChannelSpreadMs));
+                else if (results.Exists(r => !r.Steady)) lines.Insert(0, L.T("hc.delaysUnsteady"));
+                return false;
+            }
+            if (DelayChange.NeedsQuestion(profile.Hardware, next))
+            {
+                askedCalibration = cal;
+                askedResults = results;
+                lines.Clear();
+                foreach (var x in DelayChange.Compare(profile.Hardware, next))
+                    lines.Add((x.Moved ? "! " : "") + L.T("hc.delaysChange", SpeakerName(x.Device, x.Channel), x.BeforeMs, x.AfterMs));
+                // The buttons sit right under this list; the status box is too low for it.
+                changes.Text = L.T("hc.delaysAsk") + Environment.NewLine + string.Join(Environment.NewLine, lines);
+                lines.Clear();
+                lines.Add(L.T("hc.delaysAsk"));
+                return false;
+            }
+            return UseDelays(cal, results, lines);
+        }
+
+        bool UseDelays(LatencyCalibration cal, List<DeviceLatencyResult> results, List<string> lines)
+        {
+            string before = ProfileJson.Write(profile);
+            bool had = DelayChange.HasDelays(profile.Hardware);
+            // Checks the devices again: they may have changed while the question was open.
+            if (!cal.Apply(profile.Hardware, results)) { lines.Insert(0, L.T("hc.setup.changed")); return false; }
+            if (had) KeepEarlier(before);
+            ShowDelays();
+            Save();
+            lines.Insert(0, L.T("hc.measureApplied"));
+            return true;
+        }
+
+        void AnswerDelays(bool use)
+        {
+            var cal = askedCalibration;
+            var results = askedResults;
+            ForgetQuestion();
+            if (results == null) return;
+            var lines = new List<string>();
+            bool applied = use && UseDelays(cal, results, lines);
+            if (!use) lines.Add(L.T("hc.delaysKept"));
+            ApplyTexts();
+            Status(string.Join(Environment.NewLine, lines));
+            if (applied) RestartWithDelays();
+        }
+
+        /// <summary>Swaps the current delays with the earlier ones, so a second press brings the first ones back.</summary>
+        void RestoreDelays()
+        {
+            if (step != 0 || calibration != null) return;
+            ForgetQuestion();
+            HomeCinemaProfile earlier = null;
+            try { earlier = ProfileJson.Read(File.ReadAllText(EarlierDelaysPath)).Profile; }
+            catch (Exception e) { journal(e.Message); }
+            string now = ProfileJson.Write(profile);
+            if (earlier == null || !DelayChange.Copy(earlier.Hardware, profile.Hardware)) { Status(L.T("hc.delaysOther")); ApplyTexts(); return; }
+            KeepEarlier(now);
+            ShowDelays();
+            Save();
+            ApplyTexts();
+            Status(L.T("hc.delaysRestored"));
+            RestartWithDelays();
+        }
+
+        void KeepEarlier(string json)
+        {
+            if (step != 0 || protectOriginal) return;   // the wizard's draft is not the saved profile
+            try { File.WriteAllText(EarlierDelaysPath, json); }
+            catch (Exception e) { journal(e.Message); }
+        }
+
+        /// <summary>Puts the profile's delays into the fields. Uncommitted levels and mute edits stay.</summary>
+        void ShowDelays()
+        {
+            settingLatency = true;
+            try
+            {
+                for (int d = 0; d < numLatency.Count; d++)
+                    numLatency[d].Value = (decimal)Math.Max(0, Math.Min(2000, profile.Hardware.Devices[d].LatencyMs));
+                foreach (var p in positions)
+                    p.Edit.DelayMs = profile.Hardware.Devices[p.Device].Trim(p.Channel).DelayMs;
+                ChooseSpeaker();
+            }
+            finally { settingLatency = false; }
+        }
+
+        void RestartWithDelays()
+        {
+            if (step != 0 || !Running) return;
+            StopRuntime(null);
+            StartRuntime(keepMeasurement: true);
+        }
+    }
+}

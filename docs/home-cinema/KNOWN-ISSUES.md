@@ -21,6 +21,10 @@
 - Found on the PC 2026-12-22: the per-speaker measurement gave 9.8 ms for one Z-540 speaker, then 21.2 ms for another,
   because the loudest arrival was taken, which can be a reflection. Now the first arrival within 40 ms before it counts,
   and a spread over 20 ms inside one device is reported but not applied. On the PC the same day: Z-540 within 1.7 ms, TV 73.6 ms.
+- Found on the PC 2026-12-23: the back of a chair hid the rears from the microphone and an 8 ms reflection was saved as their
+  delay. A repeated sweep hears the same reflection, so 0.3.6 also compares with the saved delays: a speaker that moved by
+  more than 3 ms against the others, or a first result spread over 5 ms inside one device, is shown before it is used. The
+  earlier delays are kept in `homecinema-delays.json` and can be swapped back. Each speaker is swept three times.
 - Calibration defaults to one assigned channel per device. Per-speaker measurement is optional and replaces the
   measured channels' delay trims only on complete detection. The 35–125 Hz LFE sweep may not be picked up by a
   microphone with a high-pass filter. The default search window is −0.2…+1.3 s per sweep.
