@@ -304,7 +304,7 @@ namespace WireSnd.App.WinForms
             btnStart.Parent.Visible = normal;
             bool configured = profile.Hardware.Devices.Count > 0;
             btnSave.Enabled = btnRouter.Enabled = configured;
-            cmbPreset.Enabled = normal && !busy && calibration == null;
+            modeMusic.Enabled = modeSurround.Enabled = chkNight.Enabled = normal && !busy && calibration == null;
             advanced.Enabled = !busy && calibration == null;
             foreach (var num in numLatency) num.Enabled = !busy && calibration == null;
             wizard.Visible = !normal;

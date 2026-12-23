@@ -74,6 +74,11 @@ namespace WireSnd.Core.HomeCinema
         /// arrival time cancel some of its frequencies.</summary>
         public bool VoiceInFront { get; set; }
 
+        /// <summary>For stereo the centre speakers play the same left and right as the fronts (a one-speaker centre plays both),
+        /// instead of a middle that is taken out of the sound and changes with it. The same signal at the same time adds up
+        /// cleanly. Real multichannel sound keeps its own centre. HomeCinemaEngine does it in the routing.</summary>
+        public bool CenterPair { get; set; }
+
         public UpmixSettings Clone() => (UpmixSettings)MemberwiseClone();
 
         public List<string> Validate()

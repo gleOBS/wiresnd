@@ -265,7 +265,7 @@ namespace WireSnd.Tests.HomeCinema
         public void FactoryPresetsAreValidAndUnique()
         {
             var all = FactoryPresets.All();
-            Assert.Equal(11, all.Count);
+            Assert.Equal(12, all.Count);
             Assert.All(FactoryPresets.Basic, id => Assert.NotNull(FactoryPresets.Get(id)));
             foreach (var old in new[] { "competitive", "custom", "party" }) Assert.NotNull(FactoryPresets.Get(FactoryPresets.ReplacementFor(old)));
             Assert.Null(FactoryPresets.Get("competitive"));   // was the same as pure-direct
@@ -276,6 +276,10 @@ namespace WireSnd.Tests.HomeCinema
                 Assert.False(string.IsNullOrEmpty(p.Name));
                 Assert.Empty(p.Upmix.Validate());
             }
+            Assert.All(all, p => Assert.Contains(FactoryPresets.ModeFor(p.Id), FactoryPresets.Basic));
+            Assert.Equal(FactoryPresets.StereoAll, FactoryPresets.ModeFor("party"));
+            Assert.Equal(FactoryPresets.Surround, FactoryPresets.ModeFor("night"));
+            Assert.Null(FactoryPresets.ModeFor("somebody's own"));
             Assert.True(FactoryPresets.Get("night").NightMode);
             Assert.Equal(UpmixMode.Direct, FactoryPresets.Get("pure-direct").Upmix.Mode);
             Assert.Null(FactoryPresets.Get("nope"));

@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 1141](https://img.shields.io/badge/tests-1141-brightgreen)
+![Tests: 1144](https://img.shields.io/badge/tests-1144-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -38,7 +38,7 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
 
 **Home Cinema (preview)**
 - One PC plays 2.0 to 7.1 through several Windows outputs at once, for example a sound card and an HDMI TV.
-- Real 5.1/7.1 keeps its channels, surround for stereo is computed. The Auto preset plays music in stereo on every speaker and keeps voices in the fronts.
+- Real 5.1/7.1 keeps its channels, stereo stays untouched on the fronts and the centre. Two modes: Music and Surround, with a Night switch.
 - Setup wizard, channel test, delay measurement with a microphone, saved profiles, start together with the program.
 
 **Security**
@@ -132,7 +132,7 @@ Firewall rules are limited to the local subnet.
 
 ## Home Cinema (preview)
 
-![Home Cinema: speaker map and the Auto preset](docs/ui/readme-cinema.png)
+![Home Cinema: speaker map](docs/ui/readme-cinema.png)
 
 *Taken with a demo profile and no audio devices, so every speaker is marked "!".*
 
@@ -144,16 +144,16 @@ compensate for it in video, in games it can be noticeable.
    48 kHz. WireSnd captures the sound from it and does not install a virtual device.
 2. Select **Home Cinema** at the top of the window and open **Set up speakers**. Tick the outputs, check the layout and
    the channels, measure the delays with a microphone.
-3. Choose a preset and press **Start**. A check box starts it together with WireSnd and waits for a TV that is off.
+3. Choose a mode and press **Start**. A check box starts it together with WireSnd and waits for a TV that is off.
 
-| Preset | What it does |
+| Mode | What it does |
 |---|---|
-| Auto | Recognises speech, music or film in stereo and smoothly adjusts the centre and the surround |
-| Surround | Spreads stereo over the speakers the same way for any content |
-| Stereo on all speakers | The same stereo at the front and at the back |
-| Night | Surround with the loud parts turned down |
+| Music | The same stereo on every speaker, the TV included |
+| Surround | Real 5.1/7.1 on its own channels. Stereo, such as a web video, on the fronts and the centre as it is, with a quiet ambience behind |
 
-The surround presets pass real multichannel sound to its own channels. Advanced settings hold dialogue, bass and surround
+**Night** turns the loud parts down in either mode.
+
+Advanced settings hold dialogue, bass and surround
 levels, stereo width of the centre, bass for the rear speakers, the Frequency Router and the response plot.
 
 The [setup](docs/home-cinema/SETUP-RU.md) and [usage](docs/home-cinema/USAGE-RU.md) guides are in Russian. See also the

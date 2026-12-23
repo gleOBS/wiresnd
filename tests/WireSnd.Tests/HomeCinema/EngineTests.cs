@@ -153,6 +153,49 @@ namespace WireSnd.Tests.HomeCinema
             Assert.InRange(Hc.Db(Amp(native[Rl][2], 900) / 0.2), -0.5, 0.5);
         }
 
+        /// <summary>Surround plays stereo on the fronts and the TV exactly as "stereo on all speakers" does, which the owner
+        /// heard as clean (2026-12-23), and only what differs between the channels behind.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SurroundKeepsStereoCleanOnTheFrontsAndTheTv(bool source51)
+        {
+            int n = 3 * (int)Fs;
+            float[] l = Hc.Sine(1000, Fs, n, 0.3), r = Hc.Sine(1500, Fs, n, 0.2), z = new float[n];
+            float[][][] Play(string preset, float[] a, float[] b)
+            {
+                var p = DefaultProfiles.OwnerSetup();
+                p.Sound = FactoryPresets.Get(preset);
+                var e = new HomeCinemaEngine(p, Fs, source51 ? ChannelLayout.Surround51Side : ChannelLayout.Stereo);
+                return Run(e, source51 ? Interleave(a, b, z, z, z, z) : Interleave(a, b), n);
+            }
+            var all = Play(FactoryPresets.StereoAll, l, r);
+            var surround = Play(FactoryPresets.Surround, l, r);
+            foreach (var (d, c) in new[] { (Rl, 0), (Rl, 1), (Tv, 0), (Tv, 1) })
+                for (int i = 2 * (int)Fs; i < n; i++) Assert.Equal(all[d][c][i], surround[d][c][i], 1e-4f);
+            Assert.InRange(Hc.Db(Amp(surround[Rl][2], 1000) / 0.3), -20, -5);
+
+            var voice = Play(FactoryPresets.Surround, l, l);
+            Assert.True(Hc.Db(Amp(voice[Rl][2], 1000) / 0.3) < -60, "a voice behind the listener");
+            for (int i = 2 * (int)Fs; i < n; i++) Assert.Equal(voice[Rl][0][i], voice[Tv][0][i], 1e-4f);
+        }
+
+        [Fact]
+        public void SurroundLeavesRealMultichannelSoundAlone()
+        {
+            int n = 2 * (int)Fs;
+            float[] f = Hc.Sine(1000, Fs, n, 0.3), c = Hc.Sine(1500, Fs, n, 0.2), s = Hc.Sine(700, Fs, n, 0.2), z = new float[n];
+            var src = Interleave(f, f, c, z, s, s);
+            var outs = new[] { FactoryPresets.Universal, FactoryPresets.Surround }.Select(id =>
+            {
+                var p = DefaultProfiles.OwnerSetup();
+                p.Sound = FactoryPresets.Get(id);
+                return Run(new HomeCinemaEngine(p, Fs, ChannelLayout.Surround51Side), src, n);
+            }).ToArray();
+            for (int d = 0; d < 2; d++)
+                for (int k = 0; k < outs[0][d].Length; k++) Assert.Equal(outs[0][d][k], outs[1][d][k]);
+        }
+
         /// <summary>The default preset must use every speaker for any stereo content: centred speech and wide music alike.</summary>
         [Theory]
         [InlineData(1, 1)]      // mono speech
