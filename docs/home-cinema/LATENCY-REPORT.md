@@ -3,7 +3,7 @@
 **Measured on the owner's PC (2026-12-14…16 and 2026-12-22):**
 | What | Value | How |
 |---|---|---|
-| Samsung TV over NVIDIA HDMI, relative to the Realtek | 75.1 ms, 69.6 ms, then 73.4–73.7 ms in 0.3.x | "Measure delays", Logitech C170 webcam microphone |
+| Samsung TV over NVIDIA HDMI, relative to the Realtek | 75.1 ms, 69.6 ms, then 73.4–73.7 ms in 0.3.x, 67.4 ms on 2026-12-23 (twice) | "Measure delays", Logitech C170 webcam microphone |
 | Realtek → Z-540 | 0 ms (reference) | same |
 | Z-540 speakers among themselves | 0.1 / 0 / 1.7 / 1.6 ms (FL FR RL RR) | "Measure each speaker separately", 0.3.0 with the first-arrival fix |
 | Added delay shown by the window, 5.1 source, with the TV | about 135 ms | status line: master period + 30 ms bridge + alignment to the TV |

@@ -30,6 +30,7 @@ a general report: rows marked "not run" have no separate record, so their number
 | 16 | Shared subwoofer | Mute the fronts, play music on the rears | **passed** 2026-12-22 (owner): the Z-540 subwoofer plays from the rear pair too |
 | 17 | Page scrolling | Wheel over fields and over the page while playing | **passed** 2026-12-22 on 0.3.2: fields keep their values, the page stays where it was left |
 | 18 | Auto on real sound | Music, a talk video and a game, one after another; read the line under the Stop button | **passed** 2026-12-23 (owner): on 0.3.4 music from a player was taken for music and all speakers played, a YouTube talk for speech, War Thunder stayed a real 5.1 source. The voice sounded hollow, because the TV, fronts and rears played it together; on 0.3.5 the owner calls it clean |
+| 19 | Measurement of 0.3.6 | C170 webcam microphone above the chair, every speaker separately, −36 dB | **passed** 2026-12-23 (owner): the Z-540 within 1 ms of the saved delays, the TV 67.3 ms instead of 75; the window asked first. Applied and measured again after the restart: 67.4 ms, no question. Confidence of the Z-540 about 25 to 37. Why the TV became 8 ms faster since the morning is unknown |
 | 12 | Response plot | Frequency response… for FC → tv:0 with FC in Small channels: falls off below 80 Hz | not run |
 
 ## Device formats (2026-12-14, Windows 10 22H2)

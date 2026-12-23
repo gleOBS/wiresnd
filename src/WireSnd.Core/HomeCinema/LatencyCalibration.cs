@@ -37,6 +37,9 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
+        /// <summary>Below this the noise starts to hide the direct sound before a speaker counts as not heard (simulated).
+        /// A good measurement with a webcam microphone gave 25 to 37 (2026-12-23).</summary>
+        public const double WeakConfidence = 20;
         /// <summary>Channels of one device share its converter, so only the air path differs. 20 ms is about 7 m; a larger
         /// difference is a wrong arrival, not a speaker.</summary>
         public const double MaxChannelSpreadMs = 20;

@@ -725,7 +725,8 @@ hc.trial=Play test sound
 hc.delaysUse=Use the new ones
 hc.delaysKeep=Keep the current ones
 hc.delaysUndo=Swap with the earlier delays
-hc.delaysAsk=The new delays differ a lot, so they were not applied yet. Perhaps something hid a speaker from the microphone and it heard a reflection. If so, keep the current delays, move the microphone and measure again.
+hc.delaysAsk=The new delays differ a lot, so they were not applied yet. If a speaker is now heard later, something may have hidden it from the microphone, which heard a reflection: keep the current delays, move the microphone and measure again. If it is heard earlier, or you moved something, use the new ones.
+hc.delaysWeak=The microphone hears some speakers weakly. If the sound gets worse, raise the test sound level by 6 dB and measure again.
 hc.delaysList=How much later than the nearest speaker each one is heard (! = changed most):
 hc.delaysChange={0}: current {1} ms, new {2} ms
 hc.delaysKept=The current delays stay.

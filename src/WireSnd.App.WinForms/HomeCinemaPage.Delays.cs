@@ -147,6 +147,7 @@ namespace WireSnd.App.WinForms
             ShowDelays(cal.PerChannel);
             Save();
             lines.Insert(0, L.T("hc.measureApplied"));
+            if (results.Exists(r => r.Confidence < LatencyCalibration.WeakConfidence)) lines.Insert(1, L.T("hc.delaysWeak"));
             return true;
         }
 

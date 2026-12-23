@@ -725,7 +725,8 @@ hc.trial=Testton abspielen
 hc.delaysUse=Neue übernehmen
 hc.delaysKeep=Bisherige behalten
 hc.delaysUndo=Frühere Verzögerungen wiederherstellen
-hc.delaysAsk=Die neuen Verzögerungen weichen stark ab und wurden noch nicht übernommen. Vielleicht war ein Lautsprecher verdeckt und das Mikrofon hat eine Reflexion gehört. Falls ja, behalten Sie die bisherigen Verzögerungen, stellen Sie das Mikrofon um und messen Sie erneut.
+hc.delaysAsk=Die neuen Verzögerungen weichen stark ab und wurden noch nicht übernommen. Ist ein Lautsprecher jetzt später zu hören, war er vielleicht verdeckt und das Mikrofon hat eine Reflexion gehört: Behalten Sie die bisherigen Verzögerungen, stellen Sie das Mikrofon um und messen Sie erneut. Ist er früher zu hören oder haben Sie etwas umgestellt, übernehmen Sie die neuen.
+hc.delaysWeak=Das Mikrofon hört einige Lautsprecher nur schwach. Wird der Klang schlechter, erhöhen Sie den Pegel des Testtons um 6 dB und messen Sie erneut.
 hc.delaysList=So viel später als der nächstgelegene ist jeder Lautsprecher zu hören (! = am stärksten verändert):
 hc.delaysChange={0}: bisher {1} ms, neu {2} ms
 hc.delaysKept=Die bisherigen Verzögerungen bleiben.
