@@ -46,6 +46,8 @@ namespace WireSnd.Core.HomeCinema
         const double DirectRatio = 0.35;
         /// <summary>Repeated sweeps of one speaker must agree within this of their median.</summary>
         const double SteadyMs = 1;
+        /// <summary>Two sound card clocks differ by far less than this (300 ppm).</summary>
+        const double MaxDrift = 300e-6;
         readonly int rounds;
         readonly int[] devChannels;
         readonly (string Key, string Endpoint, int Mask, string[] Roles)[] measured;
@@ -191,6 +193,7 @@ namespace WireSnd.Core.HomeCinema
                 found[d % targets.Count].Add((conf >= MinConfidence
                     ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN, conf));
             }
+            RemoveDrift(found);
             // One slammed door may spoil a round, not the result: most rounds must hear the speaker and agree.
             int most = rounds / 2 + 1;
             var raw = new double[targets.Count];
@@ -208,6 +211,26 @@ namespace WireSnd.Core.HomeCinema
             for (int i = 0; i < results.Count; i++)
                 results[i].LatencyMs = results[i].Heard ? Math.Round(raw[i] - min, 1) : 0;
             return results;
+        }
+
+        /// <summary>
+        /// The microphone and the outputs run on different clocks. Over the seconds between two rounds that moves every
+        /// speaker alike, which must not look like rounds that disagree. All speakers together give the common slope.
+        /// </summary>
+        void RemoveDrift(List<(double Ms, double Confidence)>[] found)
+        {
+            var slopes = new List<double>();
+            double roundMs = 1000.0 * spacing * targets.Count / sampleRate;
+            foreach (var rows in found)
+                for (int a = 0; a < rows.Count; a++)
+                    for (int b = a + 1; b < rows.Count; b++)
+                        if (!double.IsNaN(rows[a].Ms) && !double.IsNaN(rows[b].Ms)) slopes.Add((rows[b].Ms - rows[a].Ms) / ((b - a) * roundMs));
+            if (slopes.Count == 0) return;
+            double slope = Median(slopes);
+            if (Math.Abs(slope) > MaxDrift) return;   // not a clock: something moved, and Steady will say so
+            for (int t = 0; t < found.Length; t++)
+                for (int i = 0; i < found[t].Count; i++)
+                    found[t][i] = (found[t][i].Ms - slope * (i * roundMs + 1000.0 * spacing * t / sampleRate), found[t][i].Confidence);
         }
 
         static double Median(IEnumerable<double> values)
@@ -324,7 +347,10 @@ namespace WireSnd.Core.HomeCinema
                 var target = targets[i];
                 if (!r.Heard || !r.Steady || r.Device != target.Device || r.Channel != (PerChannel ? target.Channel : -1) ||
                     !(r.LatencyMs >= 0 && r.LatencyMs <= 2000)) return false;
-                slowest[r.Device] = Math.Max(slowest[r.Device], r.LatencyMs);
+                // A sweep skips the channel's own delay, playback does not. Measuring one channel per device keeps those
+                // delays, so the device has to count as later by the measured channel's own one.
+                double own = PerChannel ? 0 : Math.Max(0, hardware.Devices[r.Device].Trim(target.Channel).DelayMs);
+                slowest[r.Device] = Math.Max(slowest[r.Device], Math.Min(2000, Math.Round(r.LatencyMs + own, 1)));
             }
             foreach (var r in results)
             {

@@ -38,7 +38,7 @@ the whole system waits for the TV's own processing as well.
 
 ## Method on the PC
 1. Start Home Cinema with the owner's profile, microphone at the listening place.
-2. Press "Measure delays": a sweep plays on the first channel of each device; the result sets each device delay and is
-   applied only if every device was heard (confidence ≥ 6).
+2. Press "Measure delays": three sweeps play on one channel of each device (or on every speaker); the result sets the
+   delays only if most sweeps were heard (confidence ≥ 6) and agree within 1 ms. A result far from the saved one is asked about.
 3. Check by ear with a clap test or a lip-sync video.
 4. Write the numbers per device and per preset into HARDWARE-TESTS.md and this file.

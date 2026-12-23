@@ -25,8 +25,11 @@
   delay. A repeated sweep hears the same reflection, so 0.3.6 also compares with the saved delays: a speaker that moved by
   more than 3 ms against the others, or a first result spread over 5 ms inside one device, is shown before it is used. The
   earlier delays are kept in `homecinema-delays.json` and can be swapped back. Each speaker is swept three times.
+- Until 0.3.6 measuring one channel per device ignored the saved channel delays, although they are played on top: the device
+  came later than the others by the delay of the measured channel.
 - Calibration defaults to one assigned channel per device. Per-speaker measurement is optional and replaces the
-  measured channels' delay trims only on complete detection. The 35–125 Hz LFE sweep may not be picked up by a
+  measured channels' delay trims only when most sweeps of every speaker were heard and agree. A first measurement of one channel per device
+  has nothing to compare with, so a hidden speaker is not noticed there. The 35–125 Hz LFE sweep may not be picked up by a
   microphone with a high-pass filter. The default search window is −0.2…+1.3 s per sweep.
 - The room map measures digital output before the hardware controls. A shared hardware sub has no addressable LFE
   output. Its bass control shapes the low frequencies of the satellite feeds. The Z-540 subwoofer

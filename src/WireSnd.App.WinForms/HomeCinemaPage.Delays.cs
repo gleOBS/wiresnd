@@ -58,15 +58,31 @@ namespace WireSnd.App.WinForms
             undoDelays.Text = L.T("hc.delaysUndo");
             bool free = calibration == null && trial == null && !CinemaRefresh.Busy(Starting, waitingForDevice);
             testLevel.Enabled = calibration == null;
-            btnTrial.Enabled = free && Running && runtime.Test == null && !chkMute.Checked;
+            // In the wizard nothing plays yet: the trial starts Home Cinema by itself, as the measurement does.
+            btnTrial.Enabled = free && selected && !chkMute.Checked && (Running ? runtime.Test == null : step == 4 && !Active);
+            // A start in progress works on a copy of the profile made before the answer.
+            useDelays.Enabled = keepDelays.Enabled = free;
+            ShowQuestion();
             undoDelays.Visible = step == 0 && File.Exists(EarlierDelaysPath);
             undoDelays.Enabled = free;
+        }
+
+        void ShowQuestion()
+        {
             question.Visible = askedResults != null;
+            if (askedResults == null) return;
+            var next = profile.Hardware.Clone();
+            if (!askedCalibration.Apply(next, askedResults)) { ForgetQuestion(); return; }   // the devices are others now
+            var lines = new List<string> { L.T("hc.delaysList") };
+            foreach (var x in DelayChange.Compare(profile.Hardware, next, askedCalibration.PerChannel))
+                lines.Add((x.Moved ? "! " : "") + L.T("hc.delaysChange", SpeakerName(x.Device, x.Channel), x.BeforeMs, x.AfterMs));
+            changes.Text = string.Join(Environment.NewLine, lines);
         }
 
         /// <summary>One short sweep on every device at the chosen level, so that the loudness is no surprise.</summary>
         void PlayTrial()
         {
+            if (step == 4 && !Active) { StartRuntime(afterStart: PlayTrial); return; }
             if (!Running || runtime.Test != null || calibration != null || chkMute.Checked) return;
             try
             {
@@ -110,15 +126,10 @@ namespace WireSnd.App.WinForms
                 else if (results.Exists(r => !r.Steady)) lines.Insert(0, L.T("hc.delaysUnsteady"));
                 return false;
             }
-            if (DelayChange.NeedsQuestion(profile.Hardware, next))
+            if (DelayChange.NeedsQuestion(profile.Hardware, next, cal.PerChannel))
             {
                 askedCalibration = cal;
                 askedResults = results;
-                lines.Clear();
-                foreach (var x in DelayChange.Compare(profile.Hardware, next))
-                    lines.Add((x.Moved ? "! " : "") + L.T("hc.delaysChange", SpeakerName(x.Device, x.Channel), x.BeforeMs, x.AfterMs));
-                // The buttons sit right under this list; the status box is too low for it.
-                changes.Text = L.T("hc.delaysAsk") + Environment.NewLine + string.Join(Environment.NewLine, lines);
                 lines.Clear();
                 lines.Add(L.T("hc.delaysAsk"));
                 return false;
@@ -133,7 +144,7 @@ namespace WireSnd.App.WinForms
             // Checks the devices again: they may have changed while the question was open.
             if (!cal.Apply(profile.Hardware, results)) { lines.Insert(0, L.T("hc.setup.changed")); return false; }
             if (had) KeepEarlier(before);
-            ShowDelays();
+            ShowDelays(cal.PerChannel);
             Save();
             lines.Insert(0, L.T("hc.measureApplied"));
             return true;
@@ -162,9 +173,10 @@ namespace WireSnd.App.WinForms
             try { earlier = ProfileJson.Read(File.ReadAllText(EarlierDelaysPath)).Profile; }
             catch (Exception e) { journal(e.Message); }
             string now = ProfileJson.Write(profile);
-            if (earlier == null || !DelayChange.Copy(earlier.Hardware, profile.Hardware)) { Status(L.T("hc.delaysOther")); ApplyTexts(); return; }
+            if (earlier == null) { Status(L.T("hc.invalid")); return; }
+            if (!DelayChange.Copy(earlier.Hardware, profile.Hardware)) { Status(L.T("hc.delaysOther")); ApplyTexts(); return; }
             KeepEarlier(now);
-            ShowDelays();
+            ShowDelays(true);
             Save();
             ApplyTexts();
             Status(L.T("hc.delaysRestored"));
@@ -178,14 +190,16 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); }
         }
 
-        /// <summary>Puts the profile's delays into the fields. Uncommitted levels and mute edits stay.</summary>
-        void ShowDelays()
+        /// <summary>Puts the profile's delays into the fields. Uncommitted edits stay, except the channel delays when
+        /// <paramref name="channels"/> says that those were replaced.</summary>
+        void ShowDelays(bool channels)
         {
             settingLatency = true;
             try
             {
                 for (int d = 0; d < numLatency.Count; d++)
                     numLatency[d].Value = (decimal)Math.Max(0, Math.Min(2000, profile.Hardware.Devices[d].LatencyMs));
+                if (!channels) return;
                 foreach (var p in positions)
                     p.Edit.DelayMs = profile.Hardware.Devices[p.Device].Trim(p.Channel).DelayMs;
                 ChooseSpeaker();
@@ -195,7 +209,9 @@ namespace WireSnd.App.WinForms
 
         void RestartWithDelays()
         {
-            if (step != 0 || !Running) return;
+            if (step != 0) return;
+            DropStaleAttempt();
+            if (!Running) return;
             StopRuntime(null);
             StartRuntime(keepMeasurement: true);
         }

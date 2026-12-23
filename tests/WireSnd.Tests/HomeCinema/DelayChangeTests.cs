@@ -52,6 +52,84 @@ namespace WireSnd.Tests.HomeCinema
             Assert.False(DelayChange.NeedsQuestion(wide, Room(8.3, [8.3, 8, 0, 0], 73.4)));
         }
 
+        /// <summary>Half of the speakers moved: the later half is the suspicious one, and the whole jump counts.</summary>
+        [Fact]
+        public void AnEvenSplitDoesNotHideHalfOfTheJump()
+        {
+            HardwareProfile Quad(double latency, params double[] trims)
+            {
+                var hw = Room(latency, trims, 0);
+                hw.Devices.RemoveAt(1);
+                return hw;
+            }
+            var before = Quad(3, 0, 0, 3, 3);    // the fronts are 3 ms farther
+            var after = Quad(3, 3, 3, 0, 0);     // the rears are heard 6 ms later than they were
+            Assert.True(DelayChange.NeedsQuestion(before, after));
+            Assert.Equal([2, 3], DelayChange.Compare(before, after).Where(x => x.Moved).Select(x => x.Channel));
+        }
+
+        [Fact]
+        public void WithOneChannelPerDeviceTheWrongDeviceIsNamed()
+        {
+            // the card's only sweep was heard 8 ms late, which shows as an earlier TV
+            var after = Room(0, [0, 0, 0, 0], 65.4);
+            var before = Room(0, [0, 0, 0, 0], 73.4);
+            Assert.True(DelayChange.NeedsQuestion(before, after, perChannel: false));
+            Assert.All(DelayChange.Compare(before, after, perChannel: false), x => Assert.Equal(x.Device == 0, x.Moved));
+        }
+
+        [Fact]
+        public void EveryoneLaterByTheSameIsNoChange() =>
+            Assert.False(DelayChange.NeedsQuestion(Good(), Room(5, [1.6, 1.7, 0, 0.1], 78.4)));
+
+        [Theory]
+        [InlineData(7, false)]
+        [InlineData(6.9, true)]
+        public void ASpeakerMayMoveThreeMilliseconds(double trim, bool asked)
+        {
+            HardwareProfile before = Room(10, [10, 10, 10, 10], 73), after = Room(10, [10, 10, trim, 10], 73);
+            Assert.Equal(asked, DelayChange.NeedsQuestion(before, after));
+            Assert.Equal(asked, DelayChange.NeedsQuestion(after, before));   // earlier counts as well
+        }
+
+        [Theory]
+        [InlineData(5, false)]
+        [InlineData(4.9, true)]
+        public void AFirstResultMaySpreadFiveMilliseconds(double trim, bool asked) =>
+            Assert.Equal(asked, DelayChange.NeedsQuestion(Room(0, [0, 0, 0, 0], 0), Room(10, [10, 10, trim, 10], 73)));
+
+        [Fact]
+        public void ASubwooferAndAnUnusedChannelDoNotCountAsSpread()
+        {
+            foreach (string role in new[] { "LFE", "-" })
+            {
+                HardwareProfile before = Room(0, [0, 0, 0, 0], 0), after = Room(8, [8, 8, 8, 0], 73);
+                foreach (var hw in new[] { before, after }) hw.Devices[0].Assignments = ["FL", "FR", "SL", role];
+                Assert.False(DelayChange.NeedsQuestion(before, after));
+                Assert.Equal(role == "-" ? 5 : 6, DelayChange.Compare(before, after).Count);
+            }
+        }
+
+        [Fact]
+        public void DifferSeesDelaysOnly()
+        {
+            var other = Good();
+            other.Devices[0].Trim(0).GainDb = -2;
+            Assert.False(DelayChange.Differ(Good(), other));
+            other.Devices[0].Trim(3).DelayMs = 0.2;
+            Assert.True(DelayChange.Differ(Good(), other));
+        }
+
+        [Fact]
+        public void RestoringFromAProfileWithoutChannelDelaysClearsThem()
+        {
+            var from = DefaultProfiles.OwnerSetup().Hardware;
+            foreach (var d in from.Devices) d.Trims.Clear();
+            var now = Good();
+            Assert.True(DelayChange.Copy(from, now));
+            Assert.All(now.Devices[0].Trims, t => Assert.Equal(0, t.DelayMs));
+        }
+
         [Fact]
         public void RestoringCopiesDelaysAndNothingElse()
         {

@@ -170,6 +170,100 @@ namespace WireSnd.Tests.HomeCinema
             Assert.True(cal.Apply(hw, r));
         }
 
+        [Theory]
+        [InlineData(8 + 2, 9)]
+        [InlineData(2, -4)]
+        public void AnyOneRoundMayBeWrongEitherWay(int sweep, double ms)
+        {
+            var (cal, _) = QuadRoom([5, 5, 6.6, 6.6], [0, 0, 0, 0], 0.5, 0, 0.0005, 3, (mic, c) => Move(mic, c, sweep, ms));
+            var r = cal.Analyze();
+            double[] expected = [0, 0, 1.6, 1.6];
+            for (int c = 0; c < 4; c++) Assert.InRange(r[c].LatencyMs, expected[c] - 0.2, expected[c] + 0.2);
+            Assert.All(r, x => Assert.True(x.Steady));
+        }
+
+        [Theory]
+        [InlineData(0.8, true)]
+        [InlineData(1.4, false)]
+        public void RoundsMustAgreeWithinAMillisecond(double step, bool steady)
+        {
+            var (cal, _) = QuadRoom([5, 5, 5, 5], [0, 0, 0, 0], 0.5, 0, 0.0005, 3, (mic, c) =>
+            {
+                Move(mic, c, 4 + 2, step);
+                Move(mic, c, 8 + 2, 2 * step);
+            });
+            Assert.Equal(steady, cal.Analyze()[2].Steady);
+        }
+
+        [Fact]
+        public void HeardOnlyOnceIsNotHeard()
+        {
+            var (cal, hw) = QuadRoom([5, 5, 5, 5], [0, 0, 0, 0], 0.5, 0, 0.0005, 3, (mic, c) =>
+            {
+                Array.Clear(mic, c.ScheduledFrame(1), 48000);
+                Array.Clear(mic, c.ScheduledFrame(4 + 1), 48000);
+            });
+            var r = cal.Analyze();
+            Assert.False(r[1].Heard);
+            Assert.False(cal.Apply(hw, r));
+        }
+
+        [Fact]
+        public void ThreeRoundsTakeTheBridgeOutToo()
+        {
+            var hw = DefaultProfiles.OwnerSetup().Hardware;
+            var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30, rounds: 3);
+            Room(cal, hw, [15.0, 80.0], [0.8, 0.3], 7000, 0.01);
+            var r = cal.Analyze();
+            Assert.Equal(0, r[0].LatencyMs, 0.1);
+            Assert.Equal(35, r[1].LatencyMs, 0.1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LatencyCalibration(hw, 48000, 30, rounds: 0));
+        }
+
+        /// <summary>Resamples what the microphone heard as if its clock were off.</summary>
+        static void Drift(float[] mic, double ppm)
+        {
+            var original = (float[])mic.Clone();
+            for (int i = 0; i < mic.Length; i++)
+            {
+                double at = i / (1 + ppm * 1e-6);
+                int k = (int)at;
+                mic[i] = k + 1 < original.Length ? (float)(original[k] + (at - k) * (original[k + 1] - original[k])) : 0;
+            }
+        }
+
+        [Theory]
+        [InlineData(200)]
+        [InlineData(-200)]
+        public void AnotherMicrophoneClockDoesNotLookLikeADisagreement(double ppm)
+        {
+            var (cal, hw) = QuadRoom([5, 5, 6.6, 6.6], [0, 0, 0, 0], 0.5, 0, 0.0005, 3, (mic, _) => Drift(mic, ppm));
+            var r = cal.Analyze();
+            Assert.All(r, x => Assert.True(x.Heard && x.Steady));
+            double[] expected = [0, 0, 1.6, 1.6];
+            for (int c = 0; c < 4; c++) Assert.InRange(r[c].LatencyMs, expected[c] - 0.2, expected[c] + 0.2);
+            Assert.True(cal.Apply(hw, r));
+        }
+
+        /// <summary>The saved channel delays are played on top, but a sweep does not have them.</summary>
+        [Fact]
+        public void MeasuringOneChannelPerDeviceKeepsTheSpeakersOfBothDevicesTogether()
+        {
+            var hw = DefaultProfiles.OwnerSetup().Hardware;
+            double[] trims = [4, 4, 0, 0];
+            for (int c = 0; c < 4; c++) hw.Devices[0].Trim(c).DelayMs = trims[c];
+            hw.Devices[0].LatencyMs = 4;
+            hw.Devices[1].LatencyMs = 77;
+            var before = hw.Clone();
+            var cal = new LatencyCalibration(hw, 48000, bridgeMs: 30);
+            Room(cal, hw, [15.0, 122.0], [0.8, 0.3], 7000, 0.001);   // the TV is 77 ms later than FL after the 30 ms bridge
+            Assert.True(cal.Apply(hw, cal.Analyze()));
+            Assert.Equal(4, hw.Devices[0].LatencyMs, 0.2);
+            Assert.Equal(77, hw.Devices[1].LatencyMs, 0.2);
+            Assert.Equal(trims, hw.Devices[0].Trims.Select(t => t.DelayMs));
+            Assert.False(DelayChange.NeedsQuestion(before, hw, perChannel: false));
+        }
+
         [Fact]
         public void RoundsThatDisagreeAreNotApplied()
         {

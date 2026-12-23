@@ -26,7 +26,8 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Speakers of one device further apart than this (1.7 m) are worth a question even the first time.</summary>
         public const double WideSpreadMs = 5;
 
-        public static List<SpeakerDelay> Compare(HardwareProfile before, HardwareProfile after)
+        /// <param name="perChannel">false: one channel stood for its whole device, so a device counts once</param>
+        public static List<SpeakerDelay> Compare(HardwareProfile before, HardwareProfile after, bool perChannel = true)
         {
             var list = new List<SpeakerDelay>();
             if (!SameDevices(before, after)) return list;
@@ -36,9 +37,11 @@ namespace WireSnd.Core.HomeCinema
                         list.Add(new SpeakerDelay { Device = d, Channel = c, BeforeMs = Lateness(before.Devices[d], c), AfterMs = Lateness(after.Devices[d], c) });
             if (list.Count == 0) return list;
             // Only differences between speakers matter, so take out what all of them did together. The median keeps one
-            // wrong speaker from making the good ones look moved.
-            var shifts = list.Select(x => x.AfterMs - x.BeforeMs).OrderBy(x => x).ToList();
-            double common = (shifts[(shifts.Count - 1) / 2] + shifts[shifts.Count / 2]) / 2;
+            // wrong speaker from making the good ones look moved. In an even split the earlier half is right, because a
+            // reflection can only come later; an average would hide half of the jump.
+            var shifts = (perChannel ? list : list.GroupBy(x => x.Device).Select(g => g.First()))
+                .Select(x => x.AfterMs - x.BeforeMs).OrderBy(x => x).ToList();
+            double common = shifts[(shifts.Count - 1) / 2];
             double oldest = list.Min(x => x.BeforeMs), newest = list.Min(x => x.AfterMs);
             foreach (var x in list)
             {
@@ -50,9 +53,9 @@ namespace WireSnd.Core.HomeCinema
         }
 
         /// <summary>True when the measured delays should be shown to the user before they replace the saved ones.</summary>
-        public static bool NeedsQuestion(HardwareProfile before, HardwareProfile after)
+        public static bool NeedsQuestion(HardwareProfile before, HardwareProfile after, bool perChannel = true)
         {
-            var list = Compare(before, after);
+            var list = Compare(before, after, perChannel);
             if (HasDelays(before) && list.Any(x => x.Moved)) return true;
             // A subwoofer is measured less exactly and its crossover delays the sound.
             return list.Where(x => !IsSub(after.Devices[x.Device], x.Channel)).GroupBy(x => x.Device)
@@ -62,6 +65,19 @@ namespace WireSnd.Core.HomeCinema
 
         public static bool HasDelays(HardwareProfile hardware) =>
             hardware.Devices.Any(d => d.LatencyMs != 0 || d.Trims.Any(t => t.DelayMs != 0));
+
+        /// <summary>True when the same devices have other delays.</summary>
+        public static bool Differ(HardwareProfile a, HardwareProfile b)
+        {
+            if (!SameDevices(a, b)) return false;
+            for (int d = 0; d < a.Devices.Count; d++)
+            {
+                if (a.Devices[d].LatencyMs != b.Devices[d].LatencyMs) return true;
+                for (int c = 0; c < a.Devices[d].Channels; c++)
+                    if (Trim(a.Devices[d], c) != Trim(b.Devices[d], c)) return true;
+            }
+            return false;
+        }
 
         /// <summary>Copies only the delays. Nothing changes unless every device is the same one with the same channels.</summary>
         public static bool Copy(HardwareProfile from, HardwareProfile to)
