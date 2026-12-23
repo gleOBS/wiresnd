@@ -5,7 +5,7 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 1109](https://img.shields.io/badge/tests-1109-brightgreen)
+![Тесты: 1113](https://img.shields.io/badge/tests-1113-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)
@@ -40,7 +40,7 @@ WireSnd берёт звук одного ПК с Windows и воспроизво
 
 **Домашний кинотеатр (предварительная версия)**
 - Один ПК играет схему от 2.0 до 7.1 через несколько выходов Windows сразу, например звуковую карту и телевизор по HDMI.
-- Настоящее 5.1/7.1 идёт по своим каналам, а из стерео окружение рассчитывается. Пресет «Авто» подстраивается под речь, музыку и фильмы.
+- Настоящее 5.1/7.1 идёт по своим каналам, а из стерео окружение рассчитывается. Пресет «Авто» играет музыку в стерео на всех колонках, а голос оставляет на передних.
 - Мастер настройки, проверка каналов, измерение задержек микрофоном, сохранённые профили, включение при запуске программы.
 
 **Безопасность**

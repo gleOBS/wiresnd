@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Tests: 1109](https://img.shields.io/badge/tests-1109-brightgreen)
+![Tests: 1113](https://img.shields.io/badge/tests-1113-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [Русская версия](README.ru.md)
@@ -38,7 +38,7 @@ only link is Ethernet or Wi-Fi, including Wi-Fi bridges (WDS). Phones can also u
 
 **Home Cinema (preview)**
 - One PC plays 2.0 to 7.1 through several Windows outputs at once, for example a sound card and an HDMI TV.
-- Real 5.1/7.1 keeps its channels, surround for stereo is computed. The Auto preset follows speech, music and film.
+- Real 5.1/7.1 keeps its channels, surround for stereo is computed. The Auto preset plays music in stereo on every speaker and keeps voices in the fronts.
 - Setup wizard, channel test, delay measurement with a microphone, saved profiles, start together with the program.
 
 **Security**

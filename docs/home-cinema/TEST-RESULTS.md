@@ -13,3 +13,4 @@ capture and both windows ran.
 | 2026-12-14 | 964f119 | Windows 10 22H2, owner's PC | 646 | 646 | 0 | |
 | 2026-12-14 | 428b590 | Windows 10 22H2, owner's PC | 651 | 651 | 0 | three presets, stereo on all speakers |
 | 2026-12-22 | 0.3.1 build (both fix branches) | Windows 10 22H2, owner's PC | 1109 | 1109 | 0 | run in three parallel parts |
+| 2026-12-23 | 0.3.5 (feature/auto-music-everywhere) | Windows 10 22H2, owner's PC | 1113 | 1113 | 0 | run in four parts, two at a time |
