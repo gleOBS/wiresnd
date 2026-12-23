@@ -28,10 +28,10 @@ namespace WireSnd.App.WinForms.Ui
                 if (label.BackColor.A < 255) return;
                 align = label.TextAlign;
             }
-            else if (c is Button button)
+            else if (c is Button || (c as RadioButton)?.Appearance == Appearance.Button)
             {
                 r.Inflate(-2, -2);   // the border stays
-                align = button.TextAlign;
+                align = ((ButtonBase)c).TextAlign;
             }
             else
             {
@@ -39,7 +39,7 @@ namespace WireSnd.App.WinForms.Ui
                 r = new Rectangle(box, 0, Math.Max(0, r.Width - box), r.Height);
             }
             using (var back = new SolidBrush(c.BackColor)) e.Graphics.FillRectangle(back, r);
-            if (!(c is Button) || align != ContentAlignment.MiddleCenter)
+            if (!(c is ButtonBase) || align != ContentAlignment.MiddleCenter)
                 r = new Rectangle(r.X + c.Padding.Left, r.Y + c.Padding.Top, Math.Max(0, r.Width - c.Padding.Horizontal), Math.Max(0, r.Height - c.Padding.Vertical));
             TextRenderer.DrawText(e.Graphics, c.Text, c.Font, r, Theme.TextDisabled, Flags(align, c));
         }

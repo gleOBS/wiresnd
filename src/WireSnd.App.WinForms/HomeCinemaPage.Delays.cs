@@ -22,6 +22,12 @@ namespace WireSnd.App.WinForms
         readonly Button undoDelays = new Button { AutoSize = true };
         readonly FlowLayoutPanel question = Column();
         readonly Label changes = new Label { AutoSize = true, UseMnemonic = false };
+        // the chosen speaker's own delay; here, not beside the map, so that it is not changed by accident
+        readonly Label lblTrimDelay = new Label { AutoSize = true, Anchor = AnchorStyles.Left, UseMnemonic = false };
+        readonly NumericUpDown trimDelay = Number(0, 2000);
+        FlowLayoutPanel trimDelayRow;
+        // Delays need a restart: once, after the last change.
+        readonly Timer delayTimer = new Timer { Interval = 700 };
         LatencyCalibration trial;
         LatencyCalibration askedCalibration;
         List<DeviceLatencyResult> askedResults;
@@ -46,7 +52,38 @@ namespace WireSnd.App.WinForms
             question.Controls.AddRange(new Control[] { changes, Row(useDelays, keepDelays) });
             question.Visible = false;
             lblMic.MaximumSize = new Size(ScaleWidth(560), 0);
-            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), Row(lblTestLevel, testLevel, btnTrial), perChannel, question, undoDelays });
+            trimDelayRow = Row(lblTrimDelay, trimDelay);
+            trimDelay.ValueChanged += (s, e) => EditDelay();
+            delayTimer.Tick += (s, e) => RestartForDelays();
+            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), Row(lblTestLevel, testLevel, btnTrial), perChannel, trimDelayRow, question, undoDelays });
+        }
+
+        /// <summary>The typed delay goes to the chosen speaker. The other of a pair moves by as much, so that a measured
+        /// difference between the two stays.</summary>
+        void EditDelay()
+        {
+            if (editing || step != 0 || Choice == null) return;
+            double value = (double)trimDelay.Value, moved = value - TrimOf(Choice).DelayMs;
+            if (moved == 0) return;
+            OwnTrim(Choice).DelayMs = value;
+            if (Other != null)
+            {
+                var trim = OwnTrim(Other);
+                trim.DelayMs = Math.Max(0, Math.Min(2000, trim.DelayMs + moved));
+            }
+            Save();
+            DropStaleAttempt();
+            ShowQuestion();   // an open question compares with these
+            delayTimer.Stop();
+            delayTimer.Start();
+        }
+
+        void RestartForDelays(Action afterStart = null)
+        {
+            delayTimer.Stop();
+            if (step != 0 || !Running) return;
+            StopRuntime(null);
+            StartRuntime(afterStart: afterStart);
         }
 
         void DelayTexts()
@@ -84,6 +121,7 @@ namespace WireSnd.App.WinForms
         {
             if (step == 4 && !Active) { StartRuntime(afterStart: PlayTrial); return; }
             if (!Running || runtime.Test != null || calibration != null || chkMute.Checked) return;
+            if (delayTimer.Enabled) { RestartForDelays(PlayTrial); return; }
             try
             {
                 trial = new LatencyCalibration(profile.Hardware, 48000, 0, TestLevelDb, spacingSeconds: 0.6, leadSeconds: 0.1);
@@ -191,8 +229,8 @@ namespace WireSnd.App.WinForms
             catch (Exception e) { journal(e.Message); }
         }
 
-        /// <summary>Puts the profile's delays into the fields. Uncommitted edits stay, except the channel delays when
-        /// <paramref name="channels"/> says that those were replaced.</summary>
+        /// <summary>Puts the profile's delays into the fields; the chosen speaker's too when <paramref name="channels"/>
+        /// says that the channel delays were replaced.</summary>
         void ShowDelays(bool channels)
         {
             settingLatency = true;
@@ -200,10 +238,7 @@ namespace WireSnd.App.WinForms
             {
                 for (int d = 0; d < numLatency.Count; d++)
                     numLatency[d].Value = (decimal)Math.Max(0, Math.Min(2000, profile.Hardware.Devices[d].LatencyMs));
-                if (!channels) return;
-                foreach (var p in positions)
-                    p.Edit.DelayMs = profile.Hardware.Devices[p.Device].Trim(p.Channel).DelayMs;
-                ChooseSpeaker();
+                if (channels) ChooseSpeaker();
             }
             finally { settingLatency = false; }
         }
@@ -211,6 +246,7 @@ namespace WireSnd.App.WinForms
         void RestartWithDelays()
         {
             if (step != 0) return;
+            delayTimer.Stop();
             DropStaleAttempt();
             if (!Running) return;
             StopRuntime(null);

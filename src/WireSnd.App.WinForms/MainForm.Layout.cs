@@ -516,9 +516,9 @@ namespace WireSnd.App.WinForms
                         c.Tag = "warning";
                         c.ForeColor = Theme.Warn;
                     }
-                    else if (c.Parent?.Tag as string != "keepback") c.ForeColor = Theme.Text;
+                    else if (c.Parent?.Tag as string != "keepback") c.ForeColor = tag == "hint" ? Theme.TextSub : Theme.Text;
                 }
-                else c.ForeColor = tag == "warning" ? Color.Firebrick : SystemColors.ControlText;
+                else c.ForeColor = tag == "warning" ? Color.Firebrick : tag == "hint" ? SystemColors.GrayText : SystemColors.ControlText;
             }
             if (c is UserControl || c is TextBoxBase || c is ComboBox || c is ListControl || c is ListView || c is NumericUpDown)
             {
