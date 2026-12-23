@@ -126,7 +126,8 @@ namespace WireSnd.Core.HomeCinema
         /// Discrete sources keep their positions in this preset. StereoAll explicitly folds down first.</summary>
         public const string Universal = "universal";
 
-        /// <summary>As Universal, but the levels follow what is playing: speech, music, or anything else.</summary>
+        /// <summary>As Universal, but the levels follow what is playing: speech goes to the front and the centre,
+        /// music plays in stereo on every speaker, anything else is in between.</summary>
         public const string Auto = "auto";
 
         /// <summary>The same left and right on every pair of speakers: fronts, rears and the TV.</summary>
@@ -148,7 +149,7 @@ namespace WireSnd.Core.HomeCinema
                 Mode = UpmixMode.AdaptiveCinema, DialogFocus = 0.7, CenterWidth = 0.4, SurroundLevelDb = -4, Decorrelation = 0.6,
                 AllSpeakerFill = true, AllSpeakerFillDb = -12,
             }),
-            P(Auto, "Auto", new UpmixSettings { Mode = UpmixMode.Auto, Decorrelation = 0.6 }),
+            P(Auto, "Auto", new UpmixSettings { Mode = UpmixMode.Auto, Decorrelation = 0.6, AllSpeakerMusic = 1 }),
             P(StereoAll, "Stereo on all speakers", new UpmixSettings { Mode = UpmixMode.AllSpeakerStereo, SurroundLevelDb = 0, RearDelayMs = 0 }),
             P("pure-direct", "Pure PCM / Direct", new UpmixSettings { Mode = UpmixMode.Direct }),
             P("gaming", "Gaming", new UpmixSettings { Mode = UpmixMode.MatrixLowLatency, Intensity = 0.6, RearDelayMs = 0, Decorrelation = 0.3, DialogFocus = 0.5 }),
@@ -355,6 +356,7 @@ namespace WireSnd.Core.HomeCinema
                 // Added after v1 files were in use: written only when set, so that other files stay byte for byte the same.
                 if (o is HardwareProfile hardware && p.Name == nameof(HardwareProfile.CenterStereo) && hardware.CenterStereo == 0) continue;
                 if (o is HardwareProfile hw && p.Name == nameof(HardwareProfile.StereoRearBass) && hw.StereoRearBass == 0) continue;
+                if (o is UpmixSettings upmix && p.Name == nameof(UpmixSettings.AllSpeakerMusic) && upmix.AllSpeakerMusic == 0) continue;
                 obj.Set(JsonName(p), ToJson(p.GetValue(o), p.PropertyType));
             }
         }

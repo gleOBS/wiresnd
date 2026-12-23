@@ -74,7 +74,7 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
-        public void SpeechGoesToTheCentreAndMusicStaysWide()
+        public void SpeechGoesToTheCentreAndMusicStaysWideWithoutAllSpeakerMusic()
         {
             var speech = Run(Auto(), Speech, 12);
             Assert.True(Rms(speech[Upmixer.FC]) > 2 * Rms(speech[Upmixer.FL]));
@@ -82,12 +82,53 @@ namespace WireSnd.Tests.HomeCinema
 
             var universal = new Upmixer(FactoryPresets.Get(FactoryPresets.Universal).Upmix, Fs);
             var before = Run(universal, Music, 12);
-            var music = Run(Auto(), Music, 12);
+            var quiet = FactoryPresets.Get(FactoryPresets.Auto).Upmix;
+            quiet.AllSpeakerMusic = 0;
+            var music = Run(new Upmixer(quiet, Fs), Music, 12);
             Assert.True(Rms(music[Upmixer.FC]) < 0.8 * Rms(before[Upmixer.FC]));
             Assert.True(Rms(music[Upmixer.FL]) >= Rms(before[Upmixer.FL]));
 
             var film = Run(Auto(), Film, 12);
             Assert.True(Rms(film[Upmixer.SL]) > Rms(Run(new Upmixer(universal.Settings, Fs), Film, 12)[Upmixer.SL]));
+        }
+
+        [Fact]
+        public void MusicPlaysOnEverySpeakerAndSpeechDoesNot()
+        {
+            var music = Run(Auto(), Music, 25);
+            Assert.InRange(Rms(music[Upmixer.SL]) / Rms(music[Upmixer.FL]), 0.9, 1.1);
+            Assert.InRange(Rms(music[Upmixer.SR]) / Rms(music[Upmixer.FR]), 0.9, 1.1);
+            Assert.True(Rms(music[Upmixer.FC]) > 0.5 * Rms(music[Upmixer.FL]));
+            // the sides stay apart: the left rear plays the left channel, not a mix
+            var left = Run(Auto(), (rnd, i) => (Music(rnd, i).Item1, 0), 25);
+            Assert.True(Rms(left[Upmixer.SR]) < 0.1 * Rms(left[Upmixer.SL]));
+
+            var speech = Run(Auto(), Speech, 25);
+            Assert.True(Rms(speech[Upmixer.SL]) < 0.1 * Rms(speech[Upmixer.FC]));
+            var film = Run(Auto(), Film, 25);
+            Assert.InRange(Rms(film[Upmixer.SL]) / Rms(film[Upmixer.FL]), 0.4, 0.9);
+        }
+
+        [Fact]
+        public void TheCentreCopyOfMusicHasNoBass()
+        {
+            (float, float) Tone(Random rnd, int i) { float x = (float)(0.2 * Math.Sin(2 * Math.PI * 60 * i / Fs)); return (x, x); }
+            // the detector hears the voice band only, so a steady tone keeps it on music
+            var o = Run(Auto(), (rnd, i) => { var (l, r) = Music(rnd, i); var (b, _) = Tone(rnd, i); return (l * 0.01f + b, r * 0.01f + b); }, 25);
+            Assert.True(Rms(o[Upmixer.SL]) > 0.9 * Rms(o[Upmixer.FL]));
+            Assert.True(Rms(o[Upmixer.FC]) < 0.05 * Rms(o[Upmixer.FL]));
+        }
+
+        [Fact]
+        public void AllSpeakerMusicIsSavedAndOldProfilesStayAsTheyWere()
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            p.Sound = FactoryPresets.Get(FactoryPresets.Auto);
+            string json = ProfileJson.Write(p);
+            Assert.Equal(1, ProfileJson.Read(json).Profile.Sound.Upmix.AllSpeakerMusic);
+            string old = System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"allSpeakerMusic\":\\s*1", "");
+            Assert.NotEqual(json, old);
+            Assert.Equal(0, ProfileJson.Read(old).Profile.Sound.Upmix.AllSpeakerMusic);
         }
 
         [Fact]
