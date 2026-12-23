@@ -5,7 +5,7 @@
 ![Платформа: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
 ![Лицензия: MIT](https://img.shields.io/badge/license-MIT-green)
-![Тесты: 1113](https://img.shields.io/badge/tests-1113-brightgreen)
+![Тесты: 1141](https://img.shields.io/badge/tests-1141-brightgreen)
 [![CI](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml/badge.svg)](https://github.com/gleOBS/wiresnd/actions/workflows/ci.yml)
 
 [English version](README.md)

@@ -52,11 +52,15 @@ namespace WireSnd.App.WinForms
         {
             if (step == 0) return;
             if (Active) StopRuntime(null);
+            // Measuring in the wizard replaced the delays of the saved profile; keep those for the way back.
+            string earlier = commit && !protectOriginal && DelayChange.HasDelays(original.Hardware) &&
+                DelayChange.Differ(original.Hardware, profile.Hardware) ? ProfileJson.Write(original) : null;
             if (!commit) profile = original;
             else { router?.Dispose(); router = null; }
             original = setupBase = null;
             draft = null;
             step = 0;
+            if (earlier != null) KeepEarlier(earlier);
             if (commit) { protectOriginal = false; Status(L.T("hc.saved", L.T("hc.start"))); Save(); }
             else Status(L.T("hc.stopped"));
             ClearControls(contents);
@@ -308,8 +312,8 @@ namespace WireSnd.App.WinForms
             advanced.Visible = normal && more.Checked;
             tests.Visible = normal && configured || step == 3;
             delays.Visible = normal && configured && delaysOpen.Checked || step == 4;
-            btnTest.Enabled = !busy && selected && calibration == null && !chkMute.Checked;
-            btnMeasure.Enabled = !busy && selected && !(runtime?.Test is ChannelTest) && !chkMute.Checked;
+            btnTest.Enabled = !busy && selected && trial == null && calibration == null && !chkMute.Checked;
+            btnMeasure.Enabled = !busy && selected && trial == null && !(runtime?.Test is ChannelTest) && !chkMute.Checked;
             btnMeasure.Text = L.T(calibration != null ? "common.cancel" : "hc.measure");
             if (normal) return;
             heading.MaximumSize = new Size(ScaleWidth(600), 0);

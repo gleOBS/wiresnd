@@ -33,7 +33,8 @@ Also done: latency calibration. `LatencyCalibration` (Core, tested with a simula
 first channel of each device in turn while a microphone records (`WasapiLoopbackCapture(id, loopback: false)`,
 `WasapiDevices.CaptureDevices()`), finds each sweep by FFT correlation and sets every `OutputDevice.LatencyMs`
 (the bridge delay is taken out because the runtime adds it). Window: microphone picker + "Measure delays".
-Nothing is applied unless every device was heard. Not verified on a device.
+Nothing is applied unless every device was heard. Since then: every speaker separately, three sweeps, a question before
+a surprising result, and a way back to the earlier delays (0.3.6).
 
 Also done: rate converters at the edges (devices and sources not at 48 kHz), router editor extras (filters column,
 bass row, undo/redo, response plot), all §28 documents that can be written without the PC.

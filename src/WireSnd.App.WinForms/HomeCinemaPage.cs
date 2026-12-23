@@ -161,7 +161,7 @@ namespace WireSnd.App.WinForms
             advanced.Controls.SetChildIndex(tuning, 0);
             devicesBox.Controls.AddRange(new Control[] { lblCapture, cmbCapture, input, outputsPanel });
             tests.Controls.AddRange(new Control[] { Row(map, strip), Row(btnTest, btnNext), lblTest });
-            delays.Controls.AddRange(new Control[] { lblMic, Row(cmbMic, btnMeasure), perChannel });
+            InitDelays(settings);
             txtStatus.Height = 62;
             root.Controls.AddRange(new Control[] { Row(btnStart, setup, refresh), chkAutoPlay, pathText, lblNote,
                 Row(cmbPreset, lblVolume), Row(trkVolume, chkMute), saveWarning, hints, wizard, tests, txtStatus,
@@ -277,6 +277,7 @@ namespace WireSnd.App.WinForms
             ShowVolume();
             MixerTexts();
             LibraryTexts();
+            DelayTexts();
             cmbPreset.AccessibleName = lblPreset.Text;
             trkVolume.AccessibleName = L.T("hc.volume");
             chkMute.Text = L.T("hc.mute");
@@ -300,6 +301,7 @@ namespace WireSnd.App.WinForms
 
         void BuildDeviceControls(DeviceSelection restore = null)
         {
+            ForgetQuestion();   // it was about the devices of the previous profile
             endpoints = restore ?? new DeviceSelection(profile.Hardware) { Microphone = endpoints?.Microphone };
             ClearControls(outputsPanel);
             meters.Clear();
@@ -518,7 +520,8 @@ namespace WireSnd.App.WinForms
 
         /// <summary>
         /// Plays a sweep on one assigned channel of each device in turn while the chosen microphone records, then sets every
-        /// device delay from where the sweeps were heard (LatencyCalibration). Nothing changes unless every device was heard.
+        /// device delay from where the sweeps were heard (LatencyCalibration). Nothing changes unless every device was heard
+        /// in most rounds; a result far from the saved delays is shown first (ReviewDelays).
         /// </summary>
         void StartMeasurement()
         {
@@ -529,10 +532,11 @@ namespace WireSnd.App.WinForms
             if (!(cmbMic.SelectedItem is AudioDeviceInfo mic) || mic.Id != endpoints.Microphone) { Status(L.T("hc.noDevice")); return; }
             try
             {
-                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, Math.Min(-24, Volume), perChannel: perChannel.Checked);
+                var cal = new LatencyCalibration(profile.Hardware, 48000, runtime.BridgeLatencyMs, TestLevelDb, perChannel: perChannel.Checked, rounds: MeasureRounds);
                 var cap = new WasapiLoopbackCapture(mic.Id, false);
                 cap.Data += (b, f, t, fl) => cal.Record(b, f, 2, fl);
                 cap.Failed += e => BeginInvokeSafe(() => { if (calibration == cal && micCapture == cap) EndMeasurement(DeviceError(e)); });
+                ForgetQuestion();
                 calibration = cal;
                 micCapture = cap;
                 runtime.Test = cal;
@@ -580,34 +584,9 @@ namespace WireSnd.App.WinForms
                 string name = profile.Hardware.Devices[r.Device].Name + (r.Channel < 0 ? "" : " · " + (r.Channel + 1));
                 lines.Add(r.Heard ? L.T("hc.measured", name, r.LatencyMs, Math.Round(r.Confidence, 1)) : L.T("hc.notHeard", name));
             }
-            bool applied = cal.Apply(profile.Hardware, results);
-            if (applied)
-            {
-                settingLatency = true;
-                try
-                {
-                    for (int d = 0; d < numLatency.Count; d++)
-                        numLatency[d].Value = (decimal)profile.Hardware.Devices[d].LatencyMs;
-                    // A measurement only replaces delays. Keep uncommitted levels and mute edits.
-                    if (cal.PerChannel)
-                    {
-                        foreach (var p in positions)
-                            p.Edit.DelayMs = profile.Hardware.Devices[p.Device].Trim(p.Channel).DelayMs;
-                        ChooseSpeaker();
-                    }
-                }
-                finally { settingLatency = false; }
-                Save();
-                lines.Insert(0, L.T("hc.measureApplied"));
-            }
-            else if (cal.SpreadTooLarge(results))
-                lines.Insert(0, L.T("hc.measureSpread", LatencyCalibration.MaxChannelSpreadMs));
+            bool applied = ReviewDelays(cal, results, lines);
             EndMeasurement(string.Join(Environment.NewLine, lines));
-            if (step == 0 && applied && Running)
-            {
-                StopRuntime(null);
-                StartRuntime(keepMeasurement: true);
-            }
+            if (applied) RestartWithDelays();
         }
 
         void EndMeasurement(string message)
@@ -632,6 +611,7 @@ namespace WireSnd.App.WinForms
         void CancelSignals()
         {
             if (calibration != null) EndMeasurement(L.T("hc.stopped"));
+            if (trial != null && runtime?.Test == trial) { runtime.Test = null; ShowTest(); }
             if (runtime?.Test is ChannelTest) { runtime.Test = null; ShowTest(); ApplyTexts(); }
         }
 
@@ -847,7 +827,8 @@ namespace WireSnd.App.WinForms
         {
             var t = runtime?.Test as ChannelTest;
             if (t != null && t.Done) { runtime.Test = null; t = null; ApplyTexts(); }
-            testTimer.Enabled = t != null;
+            EndTrialWhenDone();
+            testTimer.Enabled = t != null || trial != null;
             btnNext.Enabled = t != null;
             if (t == null) { map.AccessibleDescription = lblTest.AccessibleName = lblTest.Text = ""; map.Highlight(-1); return; }
             var (d, c) = t.Current;

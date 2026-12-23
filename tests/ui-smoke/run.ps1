@@ -27,6 +27,7 @@ $pages = @(
   @{ Name = 'cinema-dark';Page = 4; Cinema = 1; Dark = 1 }
   @{ Name = 'cinema-more';Page = 4; Cinema = 1; Dark = 0; Click = 'pl.advanced'; Down = $true }
   @{ Name = 'cinema-more-dark';Page = 4; Cinema = 1; Dark = 1; Click = 'pl.advanced'; Down = $true }
+  @{ Name = 'cinema-delays';Page = 4; Cinema = 1; Dark = 0; Click = 'hc.measure'; Down = $true }
   @{ Name = 'cinema-setup';Page = 4; Cinema = 1; Dark = 1; Auto = 0; Click = 'hc.setup' }
   @{ Name = 'program';    Page = 5; Cinema = 0; Dark = 0 }
   @{ Name = 'log';        Page = 6; Cinema = 0; Dark = 0 }

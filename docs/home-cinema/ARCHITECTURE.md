@@ -21,7 +21,8 @@ HomeCinemaEngine.Process
 ```
 
 - `HomeCinemaRuntime` (Core) owns the wiring and takes the capture and outputs as interfaces, so it is tested with mocks.
-- `HomeCinemaForm` (App) makes the Windows objects and stores the profile in `%AppData%\WireSnd\homecinema.json`.
+- `HomeCinemaForm` (App) makes the Windows objects and stores the profile in `%AppData%\WireSnd\homecinema.json`; `homecinema-delays.json` next to it holds the
+  delays from before the last measurement.
 - Everything in the render callbacks is allocation-free; routing changes are swapped with a 10 ms crossfade.
 - Channel test and latency calibration (`IRenderOverride`) replace the engine output while they run.
 - The Frequency Router editor (`RouterForm`) rebuilds the graph with `RouteEditing.Rebuild`, validates it, and the

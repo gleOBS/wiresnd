@@ -26,6 +26,7 @@ namespace WireSnd.Tests
         [InlineData("Source=1")]
         [InlineData("Output0=1|a|2|100|0|0|x")]
         [InlineData("InputRule0=B|id|name")]
+        [InlineData("CinemaTestDb=-36")]
         [InlineData("GroupKeyDpapi=")]
         public void AKnownLineMakesTheFileUsable(string text) => Assert.False(SettingsFile.IsDamaged(text));
 

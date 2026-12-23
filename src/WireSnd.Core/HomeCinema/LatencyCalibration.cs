@@ -23,6 +23,8 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Correlation peak over its surroundings; below <see cref="LatencyCalibration.MinConfidence"/> the sweep was not heard.</summary>
         public double Confidence { get; set; }
         public bool Heard { get; set; }
+        /// <summary>False when the repeated sweeps of this speaker disagree about its delay.</summary>
+        public bool Steady { get; set; } = true;
     }
 
     /// <summary>
@@ -35,6 +37,9 @@ namespace WireSnd.Core.HomeCinema
     public sealed class LatencyCalibration : IRenderOverride
     {
         public const double MinConfidence = 6;
+        /// <summary>Below this the noise starts to hide the direct sound before a speaker counts as not heard (simulated).
+        /// A good measurement with a webcam microphone gave 25 to 37 (2026-12-23).</summary>
+        public const double WeakConfidence = 20;
         /// <summary>Channels of one device share its converter, so only the air path differs. 20 ms is about 7 m; a larger
         /// difference is a wrong arrival, not a speaker.</summary>
         public const double MaxChannelSpreadMs = 20;
@@ -42,6 +47,11 @@ namespace WireSnd.Core.HomeCinema
         const double LookBackMs = 40;
         /// <summary>The direct sound may be this much weaker than the loudest reflection (about −9 dB).</summary>
         const double DirectRatio = 0.35;
+        /// <summary>Repeated sweeps of one speaker must agree within this of their median.</summary>
+        const double SteadyMs = 1;
+        /// <summary>Two sound card clocks differ by far less than this (300 ppm).</summary>
+        const double MaxDrift = 300e-6;
+        readonly int rounds;
         readonly int[] devChannels;
         readonly (string Key, string Endpoint, int Mask, string[] Roles)[] measured;
         readonly List<(int Device, int Channel, bool Sub)> targets = new List<(int, int, bool)>();
@@ -63,8 +73,10 @@ namespace WireSnd.Core.HomeCinema
         public int RecordedFrames => Volatile.Read(ref recorded);
 
         public LatencyCalibration(HardwareProfile hardware, double sampleRate, double bridgeMs, double levelDbfs = -12,
-            double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5, bool perChannel = false)
+            double sweepSeconds = 0.5, double spacingSeconds = 1.5, double leadSeconds = 0.5, bool perChannel = false, int rounds = 1)
         {
+            if (rounds < 1 || rounds > 9) throw new ArgumentOutOfRangeException(nameof(rounds));
+            this.rounds = rounds;
             if (hardware?.Devices == null || hardware.Devices.Count == 0) throw new ArgumentException("the hardware profile has no device", nameof(hardware));
             if (!(levelDbfs <= 0 && levelDbfs >= -60)) throw new ArgumentException("level must be within −60…0 dBFS", nameof(levelDbfs));
             this.sampleRate = sampleRate;
@@ -102,12 +114,12 @@ namespace WireSnd.Core.HomeCinema
             }
             lead = (int)Math.Round(leadSeconds * sampleRate);
             spacing = Math.Max(n + 1, (int)Math.Round(spacingSeconds * sampleRate));
-            total = checked(lead + spacing * targets.Count);
+            total = checked(lead + spacing * targets.Count * rounds);
             // One microphone writer. Allow startup and a trailing second, then stop growing.
             recording = new float[checked(total + (int)(sampleRate * 5))];
         }
 
-        /// <summary>Engine frame at which the sweep of device <paramref name="d"/> starts.</summary>
+        /// <summary>Engine frame at which sweep <paramref name="d"/> starts; every round plays all targets in turn.</summary>
         public int ScheduledFrame(int d) => lead + spacing * d;
 
         public void Fill(float[][] deviceInterleaved, int frames)
@@ -125,7 +137,7 @@ namespace WireSnd.Core.HomeCinema
             {
                 if (pos < lead || pos >= total) continue;
                 long rel = pos - lead;
-                int d = (int)(rel / spacing);
+                int d = (int)(rel / spacing) % targets.Count;
                 int k = (int)(rel % spacing);
                 var target = targets[d];
                 if (k < sweep.Length) deviceInterleaved[target.Device][i * devChannels[target.Device] + target.Channel] =
@@ -156,12 +168,13 @@ namespace WireSnd.Core.HomeCinema
             cancellation.ThrowIfCancellationRequested();
             int samples = RecordedFrames;
             int before = Math.Min((int)(0.2 * sampleRate), spacing / 4);
-            var raw = new double[targets.Count];
+            var found = new List<(double Ms, double Confidence)>[targets.Count];
+            for (int i = 0; i < found.Length; i++) found[i] = new List<(double, double)>();
             var results = new List<DeviceLatencyResult>();
             // sweep d is searched from a little before where it would be with no delay at all (the microphone's own
             // buffering can make it look early) to before the next sweep could begin
             int after = spacing - before;
-            for (int d = 0; d < targets.Count; d++)
+            for (int d = 0; d < targets.Count * rounds; d++)
             {
                 cancellation.ThrowIfCancellationRequested();
                 int expected = Math.Max(0, recordedAtStart) + ScheduledFrame(d);
@@ -170,7 +183,7 @@ namespace WireSnd.Core.HomeCinema
                 int end = Math.Min(samples, expected + after + sweep.Length);
                 var window = new float[Math.Max(0, end - start)];
                 Array.Copy(recording, start, window, 0, window.Length);
-                var target = targets[d];
+                var target = targets[d % targets.Count];
                 var reference = target.Sub ? lowSweep : sweep;
                 var corr = Correlate(window, reference, cancellation);
                 var (peak, conf) = Peak(corr, 0, expected + after - start);
@@ -180,8 +193,20 @@ namespace WireSnd.Core.HomeCinema
                 // The loudest arrival can be a reflection. A bass sweep is too narrow to tell arrivals apart.
                 if (conf >= MinConfidence && !target.Sub) peak = FirstArrival(window, reference, peak, cancellation);
                 peak += start;
-                var r = new DeviceLatencyResult { Device = target.Device, Channel = PerChannel ? target.Channel : -1, Confidence = conf, Heard = conf >= MinConfidence };
-                raw[d] = r.Heard ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN;
+                found[d % targets.Count].Add((conf >= MinConfidence
+                    ? (peak - ScheduledFrame(d)) * 1000.0 / sampleRate - (target.Device == 0 ? 0 : bridgeMs) : double.NaN, conf));
+            }
+            RemoveDrift(found);
+            // One slammed door may spoil a round, not the result: most rounds must hear the speaker and agree.
+            int most = rounds / 2 + 1;
+            var raw = new double[targets.Count];
+            for (int t = 0; t < targets.Count; t++)
+            {
+                var heard = found[t].Where(x => !double.IsNaN(x.Ms)).Select(x => x.Ms).ToList();
+                var r = new DeviceLatencyResult { Device = targets[t].Device, Channel = PerChannel ? targets[t].Channel : -1,
+                    Confidence = Median(found[t].Select(x => x.Confidence)), Heard = heard.Count >= most };
+                raw[t] = r.Heard ? Median(heard) : double.NaN;
+                r.Steady = !r.Heard || heard.Count(x => Math.Abs(x - raw[t]) <= SteadyMs) >= most;
                 results.Add(r);
             }
             double min = double.MaxValue;
@@ -189,6 +214,32 @@ namespace WireSnd.Core.HomeCinema
             for (int i = 0; i < results.Count; i++)
                 results[i].LatencyMs = results[i].Heard ? Math.Round(raw[i] - min, 1) : 0;
             return results;
+        }
+
+        /// <summary>
+        /// The microphone and the outputs run on different clocks. Over the seconds between two rounds that moves every
+        /// speaker alike, which must not look like rounds that disagree. All speakers together give the common slope.
+        /// </summary>
+        void RemoveDrift(List<(double Ms, double Confidence)>[] found)
+        {
+            var slopes = new List<double>();
+            double roundMs = 1000.0 * spacing * targets.Count / sampleRate;
+            foreach (var rows in found)
+                for (int a = 0; a < rows.Count; a++)
+                    for (int b = a + 1; b < rows.Count; b++)
+                        if (!double.IsNaN(rows[a].Ms) && !double.IsNaN(rows[b].Ms)) slopes.Add((rows[b].Ms - rows[a].Ms) / ((b - a) * roundMs));
+            if (slopes.Count == 0) return;
+            double slope = Median(slopes);
+            if (Math.Abs(slope) > MaxDrift) return;   // not a clock: something moved, and Steady will say so
+            for (int t = 0; t < found.Length; t++)
+                for (int i = 0; i < found[t].Count; i++)
+                    found[t][i] = (found[t][i].Ms - slope * (i * roundMs + 1000.0 * spacing * t / sampleRate), found[t][i].Confidence);
+        }
+
+        static double Median(IEnumerable<double> values)
+        {
+            var sorted = values.OrderBy(x => x).ToList();
+            return (sorted[(sorted.Count - 1) / 2] + sorted[sorted.Count / 2]) / 2;
         }
 
         /// <summary>True when the channels of one device differ by more than the air path can explain. Subwoofers are left
@@ -297,9 +348,12 @@ namespace WireSnd.Core.HomeCinema
             {
                 var r = results[i];
                 var target = targets[i];
-                if (!r.Heard || r.Device != target.Device || r.Channel != (PerChannel ? target.Channel : -1) ||
+                if (!r.Heard || !r.Steady || r.Device != target.Device || r.Channel != (PerChannel ? target.Channel : -1) ||
                     !(r.LatencyMs >= 0 && r.LatencyMs <= 2000)) return false;
-                slowest[r.Device] = Math.Max(slowest[r.Device], r.LatencyMs);
+                // A sweep skips the channel's own delay, playback does not. Measuring one channel per device keeps those
+                // delays, so the device has to count as later by the measured channel's own one.
+                double own = PerChannel ? 0 : Math.Max(0, hardware.Devices[r.Device].Trim(target.Channel).DelayMs);
+                slowest[r.Device] = Math.Max(slowest[r.Device], Math.Min(2000, Math.Round(r.LatencyMs + own, 1)));
             }
             foreach (var r in results)
             {
