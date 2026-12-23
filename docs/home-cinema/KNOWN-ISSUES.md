@@ -14,6 +14,8 @@
   on every run since. If it flakes, look at JIT tiering allocations on the first calls before blaming the engine.
 - The engine runs at 48 kHz. A source or device at another rate goes through one `RateConverter` at the edge
   (32-tap windowed sinc, > 60 dB SNR in tests). The converter is prepared before the render client starts.
+- Auto listens to the mix of all programs: while a game sends real 5.1, music played at the same time stays in the fronts. A
+  voice over loud music without pauses can be taken for music and then plays on every speaker.
 - The reported WASAPI latency of each device is not added to the alignment automatically; "Measure delays" (microphone)
   or the "Device delay, ms" field sets it.
 - Found on the PC 2026-12-22: the per-speaker measurement gave 9.8 ms for one Z-540 speaker, then 21.2 ms for another,

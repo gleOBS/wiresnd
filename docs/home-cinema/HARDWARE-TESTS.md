@@ -29,6 +29,7 @@ a general report: rows marked "not run" have no separate record, so their number
 | 15 | Stereo inside a 5.1 source | Source device set to 5.1, music from a browser, preset 5.1 | fix in 964f119; 2026-12-22: the window reports stereo inside 5.1 and all speakers play |
 | 16 | Shared subwoofer | Mute the fronts, play music on the rears | **passed** 2026-12-22 (owner): the Z-540 subwoofer plays from the rear pair too |
 | 17 | Page scrolling | Wheel over fields and over the page while playing | **passed** 2026-12-22 on 0.3.2: fields keep their values, the page stays where it was left |
+| 18 | Auto on real sound | Music, a talk video and a game, one after another; read the line under the Stop button | **passed** 2026-12-23 (owner): on 0.3.4 music from a player was taken for music and all speakers played, a YouTube talk for speech, War Thunder stayed a real 5.1 source. The voice sounded hollow, because the TV, fronts and rears played it together; on 0.3.5 the owner calls it clean |
 | 12 | Response plot | Frequency response… for FC → tv:0 with FC in Small channels: falls off below 80 Hz | not run |
 
 ## Device formats (2026-12-14, Windows 10 22H2)
@@ -39,6 +40,20 @@ a general report: rows marked "not run" have no separate record, so their number
 
 Other channel counts are not accepted as is in shared mode (Windows offers the mix format instead). Both drivers give
 no period below 10 ms, so IAudioClient3 brings no latency gain on this PC.
+
+## Response at the listening place (2026-12-23)
+Quiet sine sweeps, 20 Hz to 20 kHz, one speaker at a time, played past WireSnd; recorded as WAV with a phone at five points
+about 25 cm apart, plus one recording with the phone turned upright. The phone is not calibrated: a 10 dB step was recorded
+right within 0.5 dB (50 Hz to 18 kHz), but its own response is unknown, so differences between speakers are more reliable
+than absolute levels, and nothing below 60 Hz or above 9 kHz was corrected.
+
+- The Z-540 has a peak at 100–125 Hz at every point, the same through all four channels: the subwoofer and the room.
+- The rears are 5–8 dB louder than the fronts at 250–500 Hz. Above 1 kHz the result depends on how the phone is turned.
+- The TV is 4–5 dB louder than the Z-540 in the middle band and more at 6–8 kHz, with the phone turned either way.
+
+The owner's profile has cuts only, as output filters: −10 dB at 117 Hz and −3 dB at 166 Hz on the Z-540, −7 dB at 340 Hz on
+the rears, small cuts near 400 Hz on the fronts, four cuts of 5–6 dB on the TV. The owner likes the result; it was not
+measured again with the filters on. These values fit one room and are not a default.
 
 ## Restore
 Stop Home Cinema; set the Windows default device back to Realtek; to reset the profile delete

@@ -66,6 +66,13 @@ namespace WireSnd.Core.HomeCinema
         /// <summary>Voice Surround and Adaptive Cinema: quiet copy of the mid signal on the rears so mono sound uses every speaker.</summary>
         public bool AllSpeakerFill { get; set; }
         public double AllSpeakerFillDb { get; set; } = -18;
+        /// <summary>Auto only: how far music goes to plain stereo on every speaker (0 = the quiet ambience only, 1 = the rears
+        /// play left and right as loud as the fronts). Only for sound that is clearly music.</summary>
+        public double AllSpeakerMusic { get; set; }
+        /// <summary>Auto only: whatever is not music leaves the fronts as they are, with nothing of the middle in the centre or
+        /// the rears. A voice that comes from several places at once sounds hollow, because the small differences in the
+        /// arrival time cancel some of its frequencies.</summary>
+        public bool VoiceInFront { get; set; }
 
         public UpmixSettings Clone() => (UpmixSettings)MemberwiseClone();
 
@@ -80,7 +87,7 @@ namespace WireSnd.Core.HomeCinema
             R("attack", AttackMs, 1, 500); R("release", ReleaseMs, 5, 5000); R("band low", BandLowHz, 40, 2000); R("band high", BandHighHz, 500, 16000);
             if (BandHighHz <= BandLowHz * 1.5) e.Add("band high must be at least 1.5 × band low");
             R("low band", LowBandIntensity, 0, 1); R("mid band", MidBandIntensity, 0, 1); R("high band", HighBandIntensity, 0, 1);
-            R("fill", AllSpeakerFillDb, -60, 0);
+            R("fill", AllSpeakerFillDb, -60, 0); R("music on all speakers", AllSpeakerMusic, 0, 1);
             return e;
         }
     }
@@ -112,10 +119,12 @@ namespace WireSnd.Core.HomeCinema
         // Auto: the levels for mixed content (films, games), speech and music
         static readonly double[] AutoFocus = { 0.7, 1, 0.35 }, AutoKeep = { 0.4, 0.15, 0.8 };
         static readonly double[] AutoRear = { Gain(-2), Gain(-9), Gain(-4) }, AutoFill = { Gain(-14), Gain(-20), Gain(-10) };
+        const double MusicFrom = 0.5, MusicTo = 0.9;   // the weight of music at which all speakers start to play and all play fully
         static double Gain(double db) => Math.Pow(10, db / 20);
 
         readonly ContentDetector content;
         int contentKind;
+        double lastCopy;    // Auto: where the last block left the stereo on every speaker
         /// <summary>What Auto takes the sound for; Mixed in the other modes. Any thread.</summary>
         public StereoContent Content => (StereoContent)System.Threading.Volatile.Read(ref contentKind);
 
@@ -242,6 +251,7 @@ namespace WireSnd.Core.HomeCinema
             }
 
             double focus = 1;   // the strength of Focus, which the other modes have in the band already
+            double copy = 0;    // Auto: the share of plain stereo on every speaker
             if (content != null)
             {
                 for (int i = 0; i < n; i++) content.Add(bl[1][i], br[1][i]);
@@ -251,6 +261,11 @@ namespace WireSnd.Core.HomeCinema
                 keep = Blend(AutoKeep);
                 rg = Blend(AutoRear);
                 fill = Blend(AutoFill);
+                // the glide of the detector makes this a slow crossfade between the two pictures
+                copy = u.AllSpeakerMusic * Math.Min(1, Math.Max(0, (music - MusicFrom) / (MusicTo - MusicFrom)));
+                if (u.VoiceInFront) { focus = 0; fill = 0; }
+                focus *= 1 - copy;
+                rg *= 1 - copy;
                 System.Threading.Volatile.Write(ref contentKind,
                     (int)(speech > 0.6 ? StereoContent.Speech : music > 0.6 ? StereoContent.Music : StereoContent.Mixed));
             }
@@ -291,6 +306,23 @@ namespace WireSnd.Core.HomeCinema
             // ambience goes out in anti-phase (it is L−R); the mono fill in phase, so it never cancels between the rears
             for (int i = 0; i < n; i++) { sl[i] = s[i] + f[i]; sr[i] = -s[i] + f[i]; }
             RearChain(outs, off, n, true);
+            if (copy > 0 || lastCopy > 0) AddStereo(outs, off, n, copy, wet, cg);
+        }
+
+        // Plain stereo for the rears, neither delayed nor decorrelated, so that it adds up with the fronts. The centre gets
+        // the middle without the low band: bass management would send that to the speakers that have it already.
+        void AddStereo(float[][] outs, int off, int n, double copy, double wet, double cg)
+        {
+            double step = (copy - lastCopy) / n;
+            for (int i = 0; i < n; i++)
+            {
+                int o = off + i;
+                double rear = (lastCopy + step * (i + 1)) * wet, centre = rear * cg;
+                outs[SL][o] += (float)(dryL[i] * rear);
+                outs[SR][o] += (float)(dryR[i] * rear);
+                outs[FC][o] += (float)(0.5 * (bandL[1][i] + bandL[2][i] + bandR[1][i] + bandR[2][i]) * centre);
+            }
+            lastCopy = copy;
         }
 
         void RearChain(float[][] outs, int off, int n, bool decorrelate)

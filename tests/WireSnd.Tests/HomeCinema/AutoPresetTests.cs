@@ -45,6 +45,15 @@ namespace WireSnd.Tests.HomeCinema
 
         static Upmixer Auto() => new Upmixer(FactoryPresets.Get(FactoryPresets.Auto).Upmix, Fs);
 
+        /// <summary>Auto as profiles saved before 0.3.4 have it.</summary>
+        static Upmixer EarlierAuto()
+        {
+            var u = FactoryPresets.Get(FactoryPresets.Auto).Upmix;
+            u.AllSpeakerMusic = 0;
+            u.VoiceInFront = false;
+            return new Upmixer(u, Fs);
+        }
+
         static double Rms(float[] b) => Math.Sqrt(b.Skip(b.Length - Fs).Sum(x => (double)x * x) / Fs);
 
         [Fact]
@@ -74,35 +83,95 @@ namespace WireSnd.Tests.HomeCinema
         }
 
         [Fact]
-        public void SpeechGoesToTheCentreAndMusicStaysWide()
+        public void EarlierAutoSendsSpeechToTheCentreAndKeepsMusicWide()
         {
-            var speech = Run(Auto(), Speech, 12);
+            var speech = Run(EarlierAuto(), Speech, 12);
             Assert.True(Rms(speech[Upmixer.FC]) > 2 * Rms(speech[Upmixer.FL]));
             Assert.True(Rms(speech[Upmixer.SL]) < 0.1 * Rms(speech[Upmixer.FC]));
 
             var universal = new Upmixer(FactoryPresets.Get(FactoryPresets.Universal).Upmix, Fs);
             var before = Run(universal, Music, 12);
-            var music = Run(Auto(), Music, 12);
+            var music = Run(EarlierAuto(), Music, 12);
             Assert.True(Rms(music[Upmixer.FC]) < 0.8 * Rms(before[Upmixer.FC]));
             Assert.True(Rms(music[Upmixer.FL]) >= Rms(before[Upmixer.FL]));
 
-            var film = Run(Auto(), Film, 12);
+            var film = Run(EarlierAuto(), Film, 12);
             Assert.True(Rms(film[Upmixer.SL]) > Rms(Run(new Upmixer(universal.Settings, Fs), Film, 12)[Upmixer.SL]));
+        }
+
+        [Fact]
+        public void MusicPlaysOnEverySpeaker()
+        {
+            var music = Run(Auto(), Music, 25);
+            Assert.InRange(Rms(music[Upmixer.SL]) / Rms(music[Upmixer.FL]), 0.9, 1.1);
+            Assert.InRange(Rms(music[Upmixer.SR]) / Rms(music[Upmixer.FR]), 0.9, 1.1);
+            Assert.True(Rms(music[Upmixer.FC]) > 0.5 * Rms(music[Upmixer.FL]));
+            // the sides stay apart: the left rear plays the left channel, not a mix
+            var left = Run(Auto(), (rnd, i) => (Music(rnd, i).Item1, 0), 25);
+            Assert.True(Rms(left[Upmixer.SR]) < 0.1 * Rms(left[Upmixer.SL]));
+        }
+
+        [Fact]
+        public void AVoiceComesFromTheFrontsOnlyAloneAndOverWideSound()
+        {
+            // the second one is a voice over effects, taken for mixed content: the part common to both channels is the voice
+            (float, float) VoiceOverFilm(Random rnd, int i)
+            {
+                float voice = Speech(rnd, i).Item1, wide = Film(rnd, i).Item1;
+                return (voice + wide, voice - wide);
+            }
+            foreach (var signal in new Func<Random, int, (float, float)>[] { Speech, VoiceOverFilm })
+            {
+                var o = Run(Auto(), signal, 12);
+                Assert.Equal(0, Rms(o[Upmixer.FC]));
+                Assert.True(Rms(o[Upmixer.FL]) > 0.01);
+                var plain = Run(new Upmixer(new UpmixSettings { Mode = UpmixMode.Direct }, Fs), signal, 12);
+                Assert.InRange(Rms(o[Upmixer.FL]) / Rms(plain[Upmixer.FL]), 0.99, 1.01);
+            }
+            var alone = Run(Auto(), Speech, 12);
+            Assert.True(Rms(alone[Upmixer.SL]) < 1e-4 * Rms(alone[Upmixer.FL]));
+            var film = Run(Auto(), Film, 12);
+            Assert.True(Rms(film[Upmixer.SL]) > 0.1 * Rms(film[Upmixer.FL]));   // the ambience stays
+        }
+
+        [Fact]
+        public void TheCentreCopyOfMusicHasNoBass()
+        {
+            (float, float) Tone(Random rnd, int i) { float x = (float)(0.2 * Math.Sin(2 * Math.PI * 60 * i / Fs)); return (x, x); }
+            // the detector hears the voice band only, so a steady tone keeps it on music
+            var o = Run(Auto(), (rnd, i) => { var (l, r) = Music(rnd, i); var (b, _) = Tone(rnd, i); return (l * 0.01f + b, r * 0.01f + b); }, 25);
+            Assert.True(Rms(o[Upmixer.SL]) > 0.9 * Rms(o[Upmixer.FL]));
+            Assert.True(Rms(o[Upmixer.FC]) < 0.05 * Rms(o[Upmixer.FL]));
+        }
+
+        [Fact]
+        public void AllSpeakerMusicIsSavedAndOldProfilesStayAsTheyWere()
+        {
+            var p = DefaultProfiles.OwnerSetup();
+            p.Sound = FactoryPresets.Get(FactoryPresets.Auto);
+            string json = ProfileJson.Write(p);
+            Assert.Equal(1, ProfileJson.Read(json).Profile.Sound.Upmix.AllSpeakerMusic);
+            string old = System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"(allSpeakerMusic|voiceInFront)\":\\s*(1|true)", "");
+            Assert.NotEqual(json, old);
+            Assert.Equal(0, ProfileJson.Read(old).Profile.Sound.Upmix.AllSpeakerMusic);
+            Assert.True(ProfileJson.Read(json).Profile.Sound.Upmix.VoiceInFront);
+            Assert.False(ProfileJson.Read(old).Profile.Sound.Upmix.VoiceInFront);
         }
 
         [Fact]
         public void ChangesAreGradual()
         {
-            // a steady tone in the middle: the level of the centre never jumps, whatever it is taken for
-            var o = Run(Auto(), (rnd, i) => { float x = (float)(0.3 * Math.Sin(2 * Math.PI * 1000 * i / Fs)); return (x, x); }, 12)[Upmixer.FC];
-            double previous = 0;
+            // a steady tone in the middle is taken for music in the end: the centre comes in without a jump
+            var u = new Upmixer(FactoryPresets.Get(FactoryPresets.Auto).Upmix, Fs, Block);
+            var o = Run(u, (rnd, i) => { float x = (float)(0.3 * Math.Sin(2 * Math.PI * 1000 * i / Fs)); return (x, x); }, 12)[Upmixer.FC];
+            double previous = o.Skip(Fs / 2 - Block).Take(Block).Max();
             for (int at = Fs / 2; at + Block <= o.Length; at += Block)
             {
                 double level = o.Skip(at).Take(Block).Max();
-                if (previous > 0) Assert.InRange(level / previous, 0.98, 1.02);
+                Assert.InRange(level - previous, -0.005, 0.005);
                 previous = level;
             }
-            Assert.InRange(previous, 0.05, 0.5);
+            Assert.InRange(previous, 0.35, 0.45);
         }
 
         [Fact]
